@@ -9,15 +9,16 @@ import { save, reloadSetup } from '../store.js';
 import * as kit from '../setup-command-kit.js';
 import { plan, apply, STEPS, Refused } from '../setup-plan.js';
 import { safeError } from '../safe-error.js';
+import { log as decisions } from './poll.js';
 
 const PREFIX = 'kira-setup:ok:';
 const pending = kit.pendings();
 const busy = kit.lock();
 const ephemeral = (content, extra = {}) => ({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] }, ...extra });
-let deps = { rest: () => client.rest, meId: () => client.user?.id, now: () => Date.now() };
+let deps = { rest: () => client.rest, meId: () => client.user?.id, now: () => Date.now(), decisions: () => decisions };
 
 // Setup's ids fresh from disk for every plan (the one shown and the one re-made on confirm).
-const ctx = () => (reloadSetup(), { rest: deps.rest(), guildId: GUILD_ID, meId: deps.meId(), ownerId: OWNER_ID, state, save: () => save({ setup: true }), log: console });
+const ctx = () => (reloadSetup(), { rest: deps.rest(), guildId: GUILD_ID, meId: deps.meId(), ownerId: OWNER_ID, state, save: () => save({ setup: true }), log: console, decisions: deps.decisions() });
 const rolesOf = (member) => [...(member?.roles?.cache?.keys?.() ?? member?.roles ?? [])];
 const check = (i, step) => kit.gate({ step, guildId: i.guildId, wantGuild: GUILD_ID, memberRoles: rolesOf(i.member), ids: kit.roleIds(state) });
 

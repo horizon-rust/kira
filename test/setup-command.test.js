@@ -92,8 +92,12 @@ function mockRest(g, { failAt = -1 } = {}) {
   };
   return { get, post: write('POST'), patch: write('PATCH'), put: write('PUT'), delete: write('DELETE'), writes };
 }
-function ctxOf(rest, state) {
-  return { rest, guildId: GUILD_ID, meId: ME, ownerId: '1', state, save: () => {}, log: { log() {} } };
+// A decisions log in memory (src/decisions-kit.js openLog's shape).
+function memoryLog(entries = []) {
+  return { all: () => entries.map((e) => ({ ...e })), append: (e) => { const x = { ...e, id: `D${entries.length + 1}`, at: 0 }; entries.push(x); return { ...x }; }, entries };
+}
+function ctxOf(rest, state, decisions = memoryLog(), save = () => {}) {
+  return { rest, guildId: GUILD_ID, meId: ME, ownerId: '1', state, save, log: { log() {} }, decisions };
 }
 const proved = (id, login) => ({ links: { [id]: login }, verified: { [id]: login }, proof: { [id]: 'code' } });
 const freshState = (extra = {}) => ({
@@ -215,29 +219,33 @@ test('role-definitions: a role found by name only, @everyone, a managed role, on
   assert.deepEqual(p.ops, []);
   assert.deepEqual(p.notes.sort(), [
     `role ${name('sponsor')} (sponsor): it is not below Kira's highest role; not changed`,
-    'role 🏛️ Council (modder): its id is known as another role; not changed',
+    'binding for modder points at council; not changed',
     'role @everyone (tester): it is @everyone; not changed',
     'role Kira (contributor): Discord or an integration manages it; not changed',
   ].sort());
 });
 
 // ── seats ──────────────────────────────────────────────────────────────────────
-test('seats: one give for the recorded seat; the seat is kept for that id and entered in the registry', async () => {
+test('seats: one give for the recorded seat; reserved, given, entered, logged, completed', async () => {
   const state = freshState();
   const rest = mockRest(guild());
-  const p = await plan('seats', ctxOf(rest, state));
+  const log = memoryLog();
+  const p = await plan('seats', ctxOf(rest, state, log));
   assert.deepEqual(p.ops.map((o) => o.line), ['give 🏛️ Council to duckybertduck (council seat, horizon#17573)']);
   assert.deepEqual(p.notes, []);
   assert.equal(p.deletes, 0);
-  const out = await apply(p, ctxOf(rest, state));
-  assert.deepEqual(out.done, [p.ops[0].line]);
+  const out = await apply(p, ctxOf(rest, state, log));
+  assert.equal(out.failed, null);
+  assert.equal(out.done[0], `${p.ops[0].line} (seat horizon#17573 reserved for ${DUCKY}; role given; entered in the council registry; logged as D1 in the decisions log; seat horizon#17573 completed)`);
   assert.equal(state.seats[SEAT.ref].id, DUCKY);
+  assert.equal(state.seats[SEAT.ref].status, 'completed');
   assert.equal(state.council[DUCKY], 'NikitaMGrimm');
   assert.deepEqual(Object.keys(state.council).sort(), [...FOUNDERS, DUCKY].sort());
-  // run again: nothing left to do
+  assert.deepEqual(log.entries.map(({ type, of, member, login, action }) => ({ type, of, member, login, action })), [{ type: 'council', of: SEAT.ref, member: DUCKY, login: 'NikitaMGrimm', action: 'add' }]);
+  // run again: nothing left to do, and nothing to say
   const g2 = guild();
   g2.members.find((m) => m.user.id === DUCKY).roles.push(COUNCIL);
-  const again = await plan('seats', ctxOf(mockRest(g2), state));
+  const again = await plan('seats', ctxOf(mockRest(g2), state, log));
   assert.deepEqual([again.ops, again.notes], [[], []]);
 });
 
@@ -259,15 +267,15 @@ test('seats is grant only: a holder the lists do not name, a registry that repla
   assert.ok(!rest.writes.some((w) => w.method === 'DELETE'));
 });
 
-test('one vote, one seat: once given, a seat never goes to a second id, even if the GitHub login moved', async () => {
+test('one vote, one seat: a reserved seat retries for its id only, even if the GitHub login moved', async () => {
   const g = guild();
   g.members.push({ user: { id: SECOND, username: 'second' }, roles: [] });
-  // given to DUCKY before; the login is now proved by SECOND
-  const state = freshState({ seats: { [SEAT.ref]: { id: DUCKY, login: SEAT.login, at: '2026-11-22T00:00:00Z' } }, work: proved(SECOND, 'NikitaMGrimm') });
+  // reserved for DUCKY by an apply that stopped before the role; the login is now proved by SECOND
+  const state = freshState({ seats: { [SEAT.ref]: { id: DUCKY, login: SEAT.login, status: 'reserved', at: '2026-11-22T00:00:00Z' } }, work: proved(SECOND, 'NikitaMGrimm') });
   const p = await plan('seats', ctxOf(mockRest(g), state));
   assert.ok(!p.ops.some((o) => o.member === SECOND), 'never to the second id');
-  assert.deepEqual(p.ops.map((o) => o.line), ['give 🏛️ Council to duckybertduck (council seat, horizon#17573)'], 'still owed to the first');
-  assert.match(p.notes.join('\n'), /went to <@900000000000000004>; GitHub NikitaMGrimm is now proved by <@900000000000000005>, who is not given it/);
+  assert.deepEqual(p.ops.map((o) => o.line), ['give 🏛️ Council to duckybertduck (council seat, horizon#17573)'], 'the same id may retry');
+  assert.match(p.notes.join('\n'), /seat horizon#17573 is reserved for <@900000000000000004>; GitHub NikitaMGrimm is now proved by <@900000000000000005>, who is not given it/);
 });
 
 test('a seat needs the owner\'s own proof: a mod-verified or config login waits, and the reply says so', async () => {
@@ -303,7 +311,7 @@ test('seats: a seat holder who has the role already is only entered (and the sea
   assert.deepEqual(p.ops.map((o) => o.line), ['enter duckybertduck (GitHub NikitaMGrimm) in the council registry (horizon#17573); they hold 🏛️ Council already']);
   await apply(p, ctxOf(rest, state));
   assert.equal(rest.writes.length, 0);
-  assert.equal(state.seats[SEAT.ref].id, DUCKY);
+  assert.deepEqual([state.seats[SEAT.ref].id, state.seats[SEAT.ref].status], [DUCKY, 'completed']);
   assert.equal(state.council[DUCKY], 'NikitaMGrimm');
 });
 
@@ -331,7 +339,7 @@ test('a failure midway reports what was done and what was not; a post that went 
     { line: 'edit rules', do: 'editMessage', key: 'rules', channel: '333', id: '444', body: {} },
   ] };
   const out = await apply(p, ctxOf(rest, state));
-  assert.deepEqual(out.done, ['post faq in #faq, pinned: posted']);
+  assert.deepEqual(out.done, ['post faq in #faq, pinned: posted message 600000000000000001', "post faq in #faq, pinned: message 600000000000000001 saved in Kira's state as faq"]);
   assert.deepEqual(out.failed, { line: 'post faq in #faq, pinned: pinned', error: 'DiscordAPIError status 403 code 50013: Missing Permissions' });
   assert.deepEqual(out.notDone, ['edit rules']);
   assert.equal(state.messages.faq, '600000000000000001', 'the post that went up is recorded');
@@ -531,4 +539,122 @@ test('a plan with nothing to do still shows its notes (a seat waiting for a veri
     assert.match(i.said.at(-1)[1].content, /nothing to change\.\n! the council seat of GitHub NikitaMGrimm \(horizon#17573\) waits: no member has proved/);
     assert.deepEqual(i.said.at(-1)[1].components, []);
   } finally { console.log = origLog; }
+});
+
+// ── second review ──────────────────────────────────────────────────────────────
+test('a completed seat is never given again, to anyone, even to the same id after the role was taken away', async () => {
+  const g = guild(); // DUCKY does not hold Council (taken away)
+  g.members.push({ user: { id: SECOND, username: 'second' }, roles: [] });
+  const council = { ...GOVERNANCE.founding };
+  for (const work of [proved(DUCKY, 'NikitaMGrimm'), proved(SECOND, 'NikitaMGrimm')]) {
+    const state = freshState({ council, work, seats: { [SEAT.ref]: { id: DUCKY, login: SEAT.login, status: 'completed', at: '2026-11-22T00:00:00Z' } } });
+    const p = await plan('seats', ctxOf(mockRest(g), state));
+    assert.deepEqual(p.ops, []);
+    assert.deepEqual(p.notes, [`seat ${SEAT.ref} was already given to <@${DUCKY}>; a new decision needs a new seat entry`]);
+  }
+});
+
+test('state.seats lost: the decisions log and the registry still stop a second grant', async () => {
+  const g = guild();
+  g.members.push({ user: { id: SECOND, username: 'second' }, roles: [] });
+  // the decisions log names the seat as given to DUCKY; the login is now SECOND's
+  const log = memoryLog([{ id: 'D7', type: 'council', of: SEAT.ref, member: DUCKY, login: 'NikitaMGrimm', action: 'add', at: 0 }]);
+  let p = await plan('seats', ctxOf(mockRest(g), freshState({ work: proved(SECOND, 'NikitaMGrimm') }), log));
+  assert.deepEqual(p.ops, []);
+  assert.deepEqual(p.notes, [`seat ${SEAT.ref} was already given to <@${DUCKY}> (decisions log D7); a new decision needs a new seat entry`]);
+  // no log either, but the registry has the login under another id
+  p = await plan('seats', ctxOf(mockRest(g), freshState({ council: { ...GOVERNANCE.founding, [DUCKY]: 'NikitaMGrimm' }, work: proved(SECOND, 'NikitaMGrimm') })));
+  assert.ok(!p.ops.some((o) => o.member === SECOND));
+  assert.ok(p.notes.includes(`seat ${SEAT.ref}: GitHub NikitaMGrimm is already on the council as <@${DUCKY}>; not given to <@${SECOND}>`), p.notes.join('\n'));
+});
+
+test('layout: a stale binding pointing at another key\'s pinned or kept channel is reported and written nothing', async () => {
+  const modding = LAYOUT.flatMap((g) => g.channels).find((c) => c.key === 'modding');
+  assert.ok(modding.id && modding.keep);
+  const rest = mockRest(guild());
+  const state = freshState({ channels: { ...BOUND, general: modding.id } });
+  const p = await plan('layout', ctxOf(rest, state));
+  assert.ok(p.notes.includes('binding for general points at modding; not changed'), p.notes.join('\n'));
+  assert.ok(!p.ops.some((o) => o.id === modding.id || (o.body ?? []).some?.((x) => x.id === modding.id)), 'no op on #modding');
+  await apply(p, ctxOf(rest, state));
+  // (other topics may mention <#modding>: a mention, not a write to it)
+  assert.ok(!rest.writes.some((w) => w.route === Routes.channel(modding.id) || (Array.isArray(w.body) && w.body.some((x) => x.id === modding.id))));
+  assert.ok(!p.ops.some((o) => o.line.includes('#💬・general') || o.line.includes('#🧩・modding')), 'nothing planned for general or modding');
+  // two keys bound to one id in state: both are left alone
+  const p2 = await plan('layout', ctxOf(mockRest(guild()), freshState({ channels: { ...BOUND, rules: BOUND.faq } })));
+  assert.ok(p2.notes.includes('binding for rules points at faq; not changed') && p2.notes.includes('binding for faq points at rules; not changed'), p2.notes.join('\n'));
+  assert.ok(!p2.ops.some((o) => o.id === BOUND.faq));
+});
+
+test('role-definitions: a stale binding pointing at another role (mod → Horizon Team) is reported and written nothing', async () => {
+  const g = guild();
+  const team = GOVERNANCE.roles.team;
+  g.roles.push({ id: team, name: '🌌 Horizon Team', color: 1, hoist: true, mentionable: false, permissions: '0', position: 60 });
+  const roles = { ...freshState().roles, mod: team };
+  delete roles.team; // the team key has no stored id: protection follows the target id, from config
+  const rest = mockRest(g);
+  const p = await plan('role-definitions', ctxOf(rest, freshState({ roles })));
+  assert.ok(p.notes.includes('binding for mod points at team; not changed'), p.notes.join('\n'));
+  assert.ok(!p.ops.some((o) => o.id === team));
+  await apply(p, ctxOf(rest, freshState({ roles })));
+  assert.ok(!rest.writes.some((w) => w.route.includes(team)));
+});
+
+test('texts: the old roles message is deleted only after a start post with working role buttons', async () => {
+  const OLD = '555555555555555555';
+  const setup = () => {
+    const g = guild();
+    g.messages[Routes.channelMessage(BOUND.welcome, OLD)] = { id: OLD, author: { id: ME }, content: 'Pick your roles', embeds: [], components: [] };
+    return g;
+  };
+  // the start post is written in this apply, then the old message goes
+  let g = setup();
+  let state = freshState({ messages: { roles: OLD } });
+  let rest = mockRest(g);
+  let p = await plan('texts', ctxOf(rest, state));
+  const del = p.ops.find((o) => o.do === 'deleteMessage');
+  assert.equal(del.after, 'welcome');
+  assert.ok(p.ops.findIndex((o) => o.key === 'welcome') < p.ops.indexOf(del));
+  await apply(p, ctxOf(rest, state));
+  assert.ok(rest.writes.some((w) => w.method === 'DELETE' && w.route === Routes.channelMessage(BOUND.welcome, OLD)));
+  // …and not if that write did not happen in this apply
+  rest = mockRest(setup());
+  const out = await apply({ ops: [del] }, ctxOf(rest, freshState({ messages: { roles: OLD } })));
+  assert.match(out.failed.error, /the welcome message was not written in this apply, so the old roles message stays/);
+  assert.equal(rest.writes.length, 0);
+  // the stored start post is not Kira's: no deletion, and a note says why
+  g = setup();
+  g.messages[Routes.channelMessage(BOUND.welcome, '666666666666666666')] = { id: '666666666666666666', author: { id: OTHER }, content: 'x', embeds: [], components: [] };
+  p = await plan('texts', ctxOf(mockRest(g), freshState({ messages: { roles: OLD, welcome: '666666666666666666' } })));
+  assert.ok(!p.ops.some((o) => o.do === 'deleteMessage'));
+  assert.ok(p.notes.includes("the old roles message is kept: the stored start post is not Kira's, so nothing replaces its buttons"), p.notes.join('\n'));
+  // the start post's buttons would not work (no ids for the roles): no deletion
+  const noRoles = Object.fromEntries(Object.entries(freshState().roles).filter(([k]) => !ROLES.find((r) => r.key === k)?.self));
+  p = await plan('texts', ctxOf(mockRest(setup()), freshState({ roles: noRoles, messages: { roles: OLD } })));
+  assert.ok(!p.ops.some((o) => o.do === 'deleteMessage'));
+  assert.ok(p.notes.includes('the old roles message is kept: the start post has no working role buttons'));
+});
+
+test('a failed read reaches the reply, audit and log without its URL or token', async () => {
+  const rest = mockRest(guild());
+  rest.get = async () => { throw apiError(); };
+  await assert.rejects(plan('layout', ctxOf(rest, freshState())), (e) => {
+    assert.equal(e.message, "could not read the server's channels (DiscordAPIError status 403 code 50013: Missing Permissions): nothing planned");
+    return true;
+  });
+  const src = readFileSync(new URL('../src/setup-plan.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\$\{e\.message\}|e\.message\b(?! \?\?)/, 'setup-plan.js builds a string from a raw error message');
+});
+
+test('a Discord write that worked and a save that failed: one done with the id written, one failed', async () => {
+  const state = freshState();
+  const rest = mockRest(guild());
+  const failing = () => { throw new Error('EACCES: permission denied, rename state.json.tmp'); };
+  const p = { ops: [{ line: 'create role 🧪 Horizon Tester', do: 'createRole', key: 'tester', body: {} }, { line: 'next', do: 'record', key: 'x', id: '1' }] };
+  const out = await apply(p, ctxOf(rest, state, memoryLog(), failing));
+  assert.deepEqual(out.done, ['create role 🧪 Horizon Tester: created role 600000000000000001']);
+  assert.equal(out.failed.line, "create role 🧪 Horizon Tester: role 600000000000000001 saved in Kira's state as tester");
+  assert.match(out.failed.error, /EACCES/);
+  assert.deepEqual(out.notDone, ['next']);
+  assert.equal(rest.writes.length, 1);
 });

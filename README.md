@@ -101,9 +101,9 @@ It is **on by default** (no switch) and gated by role id, never by name:
 | --- | --- | --- |
 | `texts` | Kira's own posts: start post, rules, FAQ, pins, forum guides, forum guidelines | 🔧 Server Manager, 🏛️ Council |
 | `onboarding` | the Onboarding (default channels, questions) | 🔧 Server Manager, 🏛️ Council |
-| `layout` | the channels and categories `LAYOUT` lists and setup bound by id (state, or the `id` pinned in `LAYOUT`): names, types, topics, slowmode, bitrate, overwrites, order; missing ones made. One found by name only is listed and left alone | 🔧 Server Manager, 🏛️ Council |
-| `seats` | gives 🏛️ Council to the council registry and to a seat in `GOVERNANCE.seats` (grant only: it never takes the role from anyone; one vote, one Discord seat; a seat needs the member's own `/verify-github` proof) | 🏛️ Council |
-| `role-definitions` | name, colour, hoist, mentionable, permissions of the roles in `ROLES` bound by setup's stored id (not @everyone, not managed, below Kira, not another known role); missing ones made, one found by name only left alone | 🏛️ Council |
+| `layout` | the channels and categories `LAYOUT` lists and setup bound by id (state, or the `id` pinned in `LAYOUT`; an id another key also names is left alone): names, types, topics, slowmode, bitrate, overwrites, order; missing ones made. One found by name only is listed and left alone | 🔧 Server Manager, 🏛️ Council |
+| `seats` | gives 🏛️ Council to the council registry and to a seat in `GOVERNANCE.seats` (grant only: it never takes the role from anyone; a seat needs the member's own `/verify-github` proof; one vote, one Discord seat: reserved for one id before the role is given, then completed and logged in the decisions log, never given again) | 🏛️ Council |
+| `role-definitions` | name, colour, hoist, mentionable, permissions of the roles in `ROLES` bound by setup's stored id (an id no other role key names, not @everyone, not managed, below Kira); missing ones made, one found by name only left alone | 🏛️ Council |
 
 The first reply is the plan, shown only to the caller (what it leaves alone as `!` notes, a deletion under its own ⚠️ heading), with one button. The
 button is the caller's alone, for 5 minutes, and one use; on confirm Kira plans again and applies only if the plan is

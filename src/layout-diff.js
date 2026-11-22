@@ -104,8 +104,21 @@ export const layoutDiff = (args) => layoutOps(args).map((o) => o.line);
 export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quarantine, trusted = false }) {
   const out = [];
   const push = (line, kind, op) => out.push({ line, kind, ...op });
-  const catBound = (group, cat) => !trusted || (!!cat && [state.channels?.['cat:' + group.key], state.channels?.['cat:' + group.was]].includes(cat.id));
-  const chBound = (spec, ch) => !trusted || (!!ch && [state.channels?.[spec.key], spec.id].includes(ch.id));
+  // Who names each id: a channel's pinned id (LAYOUT) and setup's state, by key. A binding whose id another key also
+  // names (a stale state entry pointing at a pinned or kept channel) is a note, and nothing is written for that key.
+  const claims = new Map();
+  const claim = (key, id) => { if (id) claims.set(id, new Set([...(claims.get(id) ?? []), key])); };
+  for (const g of layout) for (const c of g.channels) claim(c.key, c.id);
+  for (const [k, id] of Object.entries(state.channels ?? {})) claim(k, id);
+  const other = (key, id) => [...(claims.get(id) ?? [])].find((k) => k !== key) ?? null;
+  const conflicts = new Set();
+  const conflict = (key, id) => {
+    const o = trusted && id ? other(key, id) : null;
+    if (o && !conflicts.has(key)) { conflicts.add(key); push(`binding for ${key} points at ${o}; not changed`, 'note', {}); }
+    return !!o;
+  };
+  const catBound = (group, cat) => !trusted || (!!cat && [state.channels?.['cat:' + group.key], state.channels?.['cat:' + group.was]].includes(cat.id) && !conflict('cat:' + group.key, cat.id));
+  const chBound = (spec, ch) => !trusted || (!!ch && [state.channels?.[spec.key], spec.id].includes(ch.id) && !conflict(spec.key, ch.id));
   const byName = (what) => push(`${what} found by name, not adopted; not changed`, 'note', {});
   const rooms = state.rooms ?? {};
   const pool = live.filter((c) => !rooms[c.id]);
@@ -124,11 +137,11 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
     const cat = cats[gi];
     if (group.keep) return; // a `keep` category: never made, renamed or re-permissioned (config.js)
     if (cat && !catBound(group, cat)) {
-      byName(`category "${cat.name}"`);
+      if (!conflicts.has('cat:' + group.key)) byName(`category "${cat.name}"`);
       for (const spec of group.channels) {
         const ch = findChannel(spec, pool, state);
-        if (!ch) push(`#${spec.name} not made: its category ${group.category} was found by name only`, 'note', {});
-        else if (!spec.keep) byName(`#${ch.name}`);
+        if (!ch) push(`#${spec.name} not made: its category ${group.category} is not bound by id`, 'note', {});
+        else if (!spec.keep && !chBound(spec, ch) && !conflicts.has(spec.key)) byName(`#${ch.name}`);
       }
       return;
     }
@@ -146,7 +159,7 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
       const ch = findChannel(spec, pool, state);
       if (!ch) { push(`create #${spec.name} in ${group.category}`, 'create', { do: 'createChannel', group: group.key, spec: spec.key }); continue; }
       if (spec.keep) continue; // left where and as it is (`keep` in config.js)
-      if (!chBound(spec, ch)) { byName(`#${ch.name}`); continue; }
+      if (!chBound(spec, ch)) { if (!conflicts.has(spec.key)) byName(`#${ch.name}`); continue; }
       const label = `#${ch.name}`;
       const patch = (line, body) => push(line, 'edit', { do: 'patch', id: ch.id, body });
       if (ch.name !== spec.name) patch(`rename ${label} → "${spec.name}"`, { name: spec.name });
