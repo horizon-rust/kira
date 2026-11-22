@@ -45,5 +45,18 @@ export function refund(log, login, now) {
 }
 
 // What Kira writes on the issue. `what` is built here; free text from Discord goes through neutralise.
+// Who to ping for a `labeled` webhook delivery (issues or pull_request) in `repo`: [{ number, login, title, label }],
+// leaving out the ones already pinged for that item (`done`: a Set of "number:login", lowercase) and the labeller.
+export function labelPings(name, p, { repo, owners, done = new Set() }) {
+  if (!['issues', 'pull_request'].includes(name) || p?.action !== 'labeled' || p?.repository?.name !== repo) return [];
+  const item = p.issue ?? p.pull_request;
+  const label = String(p.label?.name ?? '');
+  const list = Object.entries(owners).find(([l]) => same(l, label))?.[1] ?? [];
+  if (!item?.number || item.state === 'closed') return [];
+  return list.filter((o) => !same(o.login, p.sender?.login) && !done.has(`${item.number}:${o.login.toLowerCase()}`))
+    .map((o) => ({ number: item.number, login: o.login, title: o.title, label }));
+}
+export const pingComment = ({ login, title, label }) => `${KIRA_MARK}${WORK_MARK}\n🤖 Kira: @${login} (${title}), this was labelled \`${label}\`.`;
+
 export const comment = (login, what) => `${KIRA_MARK}${WORK_MARK}\n🤖 Kira, on behalf of @${login}: ${what}`;
 export const note = (text) => (text ? ` Note: ${neutralise(text, 300)}` : '');

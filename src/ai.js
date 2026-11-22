@@ -238,7 +238,7 @@ export function makeAnswerer({ client, sources, models = kit.MODELS, rules = kit
   };
 }
 
-// A bug report read before it's filed (#horizon-bugs, /report): one call to the fast model, no tools. Returns
+// A bug report read before it's filed (#bugs, /report): one call to the fast model, no tools. Returns
 // { draft, cost, model, input, output, reason? }: draft is checkBugDraft's (null when the model gave nothing usable,
 // and the report is then filed as it is). Throws only for an API error.
 export function makeBugReviewer({ client, model = kit.MODELS.fast }) {

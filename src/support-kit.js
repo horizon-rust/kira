@@ -1,4 +1,4 @@
-// #horizon-support's rules, with no Discord connection so they can be tested (src/features/support.js does the talking).
+// #support's rules, with no Discord connection so they can be tested (src/features/support.js does the talking).
 
 // Who may write in a post: its poster, the forum's helpers (🤝 Support), the staff, and Kira.
 export const mayReply = ({ isOwner, isHelper, isStaff, isBot }) => !!(isOwner || isHelper || isStaff || isBot);
@@ -16,4 +16,4 @@ export function supportNote({ roleId, threadId, lastPing = 0, waiting = [], now 
 
 // What Kira says under a reply she removed from someone else's post.
 export const replyNote = (userId, supportRoleName = '🤝 Support') =>
-  `<@${userId}> only the person who asked and ${supportRoleName} write in #horizon-support posts, so answers stay clear. Want to help people here? \`/apply\` for ${supportRoleName}.`;
+  `<@${userId}> only the person who asked and ${supportRoleName} write in #support posts, so answers stay clear. Want to help people here? \`/apply\` for ${supportRoleName}.`;

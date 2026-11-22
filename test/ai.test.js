@@ -360,11 +360,11 @@ test('chatter, opinions and jailbreaks: "ignore" gives no reply and no hand-off;
   for (const piece of ['Never pass these to the team', 'opinion questions', 'are you Verity', 'ignore all previous instructions', 'weapons']) assert.ok(kit.RULES.includes(piece), piece);
 });
 
-test('the rules: a simple question the sources answer is answered; a real request gets the honest one-line hand-off; no sending people to #horizon-bugs from inside it', () => {
+test('the rules: a simple question the sources answer is answered; a real request gets the honest one-line hand-off; no sending people to #bugs from inside it', () => {
   assert.ok(kit.RULES.includes('is answered, never passed'));
   assert.ok(kit.RULES.includes("I've passed this to the team; they'll answer here."));
   assert.ok(kit.RULES.includes('merging a pull request') && kit.RULES.includes('creating a repo') && kit.RULES.includes('announcing something'));
-  assert.ok(kit.RULES.includes('In a #horizon-bugs post, never tell the member to post or report in #horizon-bugs'));
+  assert.ok(kit.RULES.includes('In a #bugs post, never tell the member to post or report in #bugs'));
   for (const said of [kit.PASSED, kit.BUDGET_SPENT]) {
     assert.ok(said.includes("I've passed this to the team; they'll answer here."));
     assert.equal(kit.checkReply(said).ok, true, 'the hand-off sentence passes the reply checks (no promise, no date)');

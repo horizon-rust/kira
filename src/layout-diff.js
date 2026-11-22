@@ -89,6 +89,7 @@ export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate }) {
   }
   layout.forEach((group, gi) => {
     const cat = cats[gi];
+    if (group.keep) return; // a `keep` category: never made, renamed or re-permissioned (config.js)
     if (!cat) { out.push(`create category ${group.category}`); }
     else {
       if (cat.name !== group.category) out.push(`rename category "${cat.name}" → "${group.category}"`);
@@ -125,7 +126,7 @@ export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate }) {
   });
   // Order: categories, then the channels of each, as LAYOUT lists them (only those LAYOUT knows).
   const rank = (items) => items.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
-  const known = cats.map((c) => c?.id);
+  const known = cats.map((c, i) => (layout[i].keep ? null : c?.id)); // setup never moves a `keep` category
   const catOrder = rank(live.filter((c) => known.includes(c.id))).map((c) => c.id);
   const wantCats = known.filter(Boolean);
   if (catOrder.join() !== wantCats.join()) out.push('category order differs');

@@ -45,7 +45,7 @@ test('no dates, and what is not out yet says "coming soon"', () => {
   for (const [where, text] of Object.entries(READ)) if (where !== 'faq') assert.doesNotMatch(text, /Microsoft (sign-in|account)|CurseForge/, where);
 });
 
-test('the new system is described where people look: the hub, the verbs, #updates, ideas not issues', () => {
+test('the new system is described where people look: the hub, the verbs, #dev-updates, ideas not issues', () => {
   for (const where of ['about', 'welcome', 'faq', 'help']) assert.match(READ[where], /playhorizon\.dev\/hub|LINKS\.hub/, where);
   for (const verb of ['/report', '/roadmap', '/claim', '/status', '@Kira']) assert.ok(READ.help.includes(verb), verb);
   for (const [where, text] of Object.entries(READ)) assert.doesNotMatch(text, /\/suggest|@Kira suggest/, where);
@@ -54,7 +54,7 @@ test('the new system is described where people look: the hub, the verbs, #update
   const ideas = specs.find((c) => c.key === 'horizonideas');
   assert.doesNotMatch(ideas.guide, /becomes a GitHub issue/);
   assert.match(ideas.guide, /suggestion queue/);
-  assert.match(READ.welcome + READ.faq, /#updates/);
+  assert.match(READ.welcome + READ.faq, /#dev-updates/);
 });
 
 test('every text fits where Discord puts it', () => {
@@ -68,8 +68,9 @@ test('every text fits where Discord puts it', () => {
   assert.ok(cfg.WELCOME.links.length <= 5);
 });
 
-test('#official-server says what the server runs: horizon-server, not Pumpkin', () => {
-  assert.match(cfg.OFFICIAL_SERVER.description, /horizon-server/);
+test('the official server: the address, Sculk, the Horizon client only, never Pumpkin', () => {
+  assert.equal(cfg.OFFICIAL_SERVER.address, 'play.playhorizon.dev');
+  assert.match(cfg.OFFICIAL_SERVER.description, /Sculk[\s\S]*Horizon client/);
   assert.doesNotMatch(`${cfg.OFFICIAL_SERVER.description} ${cfg.OFFICIAL_SERVER.problems}`, /Pumpkin/);
 });
 

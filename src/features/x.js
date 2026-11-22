@@ -1,4 +1,4 @@
-// The X poster wired to the journal (src/xposter.js does the work): each journal fetch of #updates hands it the
+// The X poster wired to the journal (src/xposter.js does the work): each journal fetch of #dev-updates hands it the
 // journal; new releases, weekly summaries and announced shipped items are posted once (state.x.seen), 3 at most
 // per round and 10 a day. The first look only records. Off without X credentials, unless X_DRY_RUN=1 (prints).
 import { HUB } from '../config.js';

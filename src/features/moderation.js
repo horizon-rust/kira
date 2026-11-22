@@ -379,7 +379,7 @@ async function moderate(msg) {
 }
 
 // ── The AI check, in every language ─────────────────────────────────────────
-// What the filters let through in the 🌍 languages channels, in AI.modChannels (#horizon-chat, #general), and non-English messages
+// What the filters let through in the Languages channels, in AI.modChannels (#horizon-chat, #general), and non-English messages
 // anywhere is read by Haiku (src/features/ai.js moderateBatch: same client and daily budget as Kira's answers), in
 // batches per channel. "remove" (only clear cases: slurs, hate, threats, sexual content, doxxing, scams, targeted
 // harassment) deletes the message, posts the usual short note in the member's language and logs it; from the second
@@ -387,7 +387,8 @@ async function moderate(msg) {
 // model's say. Off, budget spent or API down: nothing is read, the filters above still run.
 
 const LANG_OF = { russian: 'ru', portuguese: 'pt', spanish: 'es', french: 'fr', german: 'de', italian: 'it', dutch: 'nl', polish: 'pl', turkish: 'tr', chinese: 'zh', japanese: 'ja' };
-const LANG_KEYS = LAYOUT.find((g) => g.key === 'languages')?.channels.map((c) => c.key) ?? [];
+// The language channels only: #translations and #translation-teams sit in the same category but are English.
+const LANG_KEYS = (LAYOUT.find((g) => g.key === 'languages')?.channels.map((c) => c.key) ?? []).filter((k) => k in LANG_OF);
 // The note under a removed message, in the member's language.
 export const AI_NOTES = {
   en: (n) => `your message was removed (rule ${n}, see #rules).`,

@@ -18,7 +18,7 @@ import { applyAutomod } from './automod.js';
 import { overwrites as permissionOverwrites } from './permissions.js';
 import { load, save, claim } from './store.js';
 import { unique, isCopy, ensureThread } from './adopt.js';
-import { linkify, rolesMessage, howToPost, faqMessages, channelTopic } from './texts.js';
+import { linkify, howToPost, faqMessages, channelTopic, startPost, linkRows } from './texts.js';
 import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone } from './layout-diff.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -35,16 +35,6 @@ const state = load();
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
 const log = (...a) => console.log('·', ...a);
 const madeHere = new Set(); // the channels this run created (ensureChannels runs twice: before and after Community)
-
-function linkRows(links) {
-  const rows = [];
-  for (let i = 0; i < links.length; i += 5) {
-    rows.push(new ActionRowBuilder().addComponents(
-      links.slice(i, i + 5).map(([label, url]) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(url)),
-    ));
-  }
-  return rows;
-}
 
 async function ensureRoles(guild) {
   const me = guild.members.me;
@@ -124,6 +114,8 @@ async function ensureChannels(guild, community) {
     if (group.was) delete state.channels['cat:' + group.was];
     let cat = findCategory(group, guild.channels.cache.values(), state);
     if (cat && !state.channels[ckey]) log('category found', group.category);
+    // A `keep` category (empty on the live server, kept by hand): recorded, never made, edited, moved or deleted.
+    if (group.keep) { if (cat) { state.channels[ckey] = cat.id; save(); } continue; }
     const catData = { name: group.category, type: ChannelType.GuildCategory, permissionOverwrites: group.staff ? overwrites(guild, { staff: true }) : [] };
     if (cat) { if (APPLY) await cat.edit(catData); }
     else { cat = await guild.channels.create(catData); log('category created', group.category); }
@@ -184,7 +176,7 @@ async function order(guild) {
   save();
   const positions = [];
   LAYOUT.forEach((group, i) => {
-    positions.push({ channel: state.channels['cat:' + group.key], position: i });
+    if (!group.keep) positions.push({ channel: state.channels['cat:' + group.key], position: i });
     group.channels.forEach((spec, j) => { if (!spec.keep) positions.push({ channel: state.channels[spec.key], position: j }); });
   });
   await guild.channels.setPositions(positions.filter((p) => p.channel && !rooms.has(p.channel)));
@@ -283,11 +275,16 @@ async function howTo(guild, spec) {
 
 async function posts(guild) {
   const L = (t) => linkify(t, state);
-  await upsert(guild, 'welcome', 'welcome', {
-    embeds: [new EmbedBuilder().setColor(COLOR).setTitle(WELCOME.title).setDescription(L(WELCOME.description.replace('Read the rules', 'Read #rules')))],
-    components: linkRows(WELCOME.links),
-  });
-  await upsert(guild, 'roles', 'welcome', rolesMessage(state));
+  // One start post (2026-11-22): the welcome, the official server, the role buttons and the disclaimer. The separate
+  // roles message it replaces is Kira's own and is deleted once; the old #horizon-info and #join-server posts stay
+  // where they are (archived) and are no longer edited.
+  await upsert(guild, 'welcome', 'welcome', startPost(state));
+  if (state.messages.roles) {
+    const old = await guild.channels.cache.get(state.channels.welcome)?.messages.fetch(state.messages.roles).catch(() => null);
+    if (old?.author.id === client.user.id) { await old.delete().catch(() => {}); log('removed', 'the old roles message (now in the start post)'); }
+    delete state.messages.roles;
+  }
+  for (const key of ['horizon', 'officialserver', 'pin:introductions']) delete state.messages[key];
   await upsert(guild, 'rules', 'rules', {
     embeds: [new EmbedBuilder().setColor(COLOR).setTitle('Rules')
       .setDescription(L(RULES.map(([t, d], i) => `**${i + 1}. ${t}**\n${d}`).join('\n\n')))
@@ -306,28 +303,6 @@ async function posts(guild) {
     // Each forum with a template gets ONE locked, pinned "How to post here" post: its guide and template.
     if (spec.type === 'forum' && spec.template) await howTo(guild, spec);
   }
-  await upsert(guild, 'horizon', 'horizoninfo', {
-    embeds: [
-      new EmbedBuilder().setColor(COLOR).setTitle('🌅 Horizon').setURL(LINKS.horizon).setDescription(HORIZON.description)
-        .addFields(
-          { name: 'Get it', value: HORIZON.get },
-          { name: 'Talk about it', value: L('#horizon-chat · help: #horizon-support · bugs: `/report` or #horizon-bugs · ideas: #horizon-ideas') },
-          { name: "What's happening", value: L(`${LINKS.hub}: the roadmap, the kanban, the journal and how to help · what changed: #updates · \`/roadmap\``) },
-        ),
-      new EmbedBuilder().setColor(0x555555).setTitle('⚠️ Disclaimer').setDescription(HORIZON.disclaimer),
-    ],
-    components: linkRows([['playhorizon.dev', LINKS.horizonSite], ['The hub', LINKS.hub], ['Download the launcher', LINKS.horizonLauncher], ['GitHub', LINKS.horizon]]),
-  });
-  await upsert(guild, 'officialserver', 'officialserver', {
-    embeds: [
-      new EmbedBuilder().setColor(COLOR).setTitle(`🏕️ ${OFFICIAL_SERVER.name}`).setDescription(OFFICIAL_SERVER.description)
-        .addFields(
-          { name: 'Address', value: `\`${OFFICIAL_SERVER.address}\`` },
-          { name: 'Join', value: OFFICIAL_SERVER.join },
-          { name: 'A problem?', value: L(OFFICIAL_SERVER.problems) },
-        ),
-    ],
-  });
   // The old catalogue of Ludovic's projects (#projects) was deleted with the server's old scope.
   for (const key of Object.keys(state.messages)) if (key.startsWith('project:')) delete state.messages[key];
   save();
@@ -356,11 +331,11 @@ async function onboarding(guild) {
         {
           id: id(), type: 0, title: 'What brings you to Horizon?', single_select: false, required: false, in_onboarding: true,
           options: [
-            option('🎮', 'Playing it', 'Download, help, chat, share your creations', [], [c.horizoninfo, c.horizonsupport, c.horizonchat, c.showcase]),
+            option('🎮', 'Playing it', 'Download, help, chat, share your creations', [], [c.welcome, c.horizonsupport, c.horizonchat, c.showcase]),
             option('🐛', 'Testing and bug reports', 'Find bugs and report them', [], [c.horizonbugs, c.releases]),
             option('💡', 'Ideas', 'Suggest and vote on what comes next', [], [c.horizonideas]),
             // No role: 🛠️ Contributor is earned with a merged PR and /verify-github (src/features/contributors.js).
-            option('🛠️', 'Contributing code', 'Claim an issue, follow what gets merged, connect your AI agent', [], [c.updates, c.horizoninfo, c.contributors]),
+            option('🛠️', 'Contributing code', 'Claim an issue, follow what gets merged, connect your AI agent', [], [c.updates, c.contributors]),
             option('🧩', 'Modding', 'Make or use mods for Horizon', [r.modder], [c.horizonideas]),
             option('👀', 'Just following', 'News and hanging out', [], [c.general, c.announcements]),
           ],
@@ -389,18 +364,16 @@ async function serverGuide(guild) {
     enabled: true,
     welcome_message: {
       author_ids: [OWNER_ID],
-      message: "Welcome to Horizon! I'm Ludovic: Horizon is Minecraft Java Edition rewritten in Rust, built with AI agents and contributors. Get it at playhorizon.dev, /report what breaks, post ideas in #horizon-ideas, and follow the work at playhorizon.dev/hub. Not affiliated with Mojang or Microsoft.",
+      message: "Welcome to Horizon! I'm Ludovic: Horizon is Minecraft Java Edition rewritten in Rust, built with AI agents and contributors. Get it at playhorizon.dev, play on play.playhorizon.dev, /report bugs, ideas go in #suggestions, see the work at playhorizon.dev/hub. Not affiliated with Mojang or Microsoft.",
     },
     new_member_actions: [
       action('rules', 0, 'Read the rules', 'Kira enforces them, day and night', '📜'),
-      action('horizoninfo', 0, 'Get Horizon', 'Download the launcher, see what it is', '🌅'),
-      action('welcome', 0, 'Pick your roles', 'Pings for news, releases and videos, modder', '🎭'),
-      action('introductions', 1, 'Introduce yourself', 'One message, with the template', '👋'),
+      action('welcome', 0, 'Get Horizon, pick your roles', 'The download, the official server, pings for news and releases', '🌅'),
       action('horizonchat', 1, 'Say hi in #horizon-chat', 'Talk about Horizon', '💬'),
     ],
     // Resource pages must be channels only staff post in.
     resource_channels: [
-      res('horizoninfo', 'Horizon', 'What it is, the download, the disclaimer', '🌅'),
+      res('welcome', 'Play on the official server', 'Horizon, the download, play.playhorizon.dev, the disclaimer', '🎮'),
       res('faq', 'FAQ', 'Downloading, bug reports, contributing, the mods', '❓'),
       res('releases', 'Releases', 'Every new version and launcher', '📦'),
       res('updates', 'Updates', 'What got merged, releases, the week, the board at a glance', '🗞️'),

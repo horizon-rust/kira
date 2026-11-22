@@ -4,7 +4,7 @@ import { SlashCommandBuilder, EmbedBuilder, ChannelType, MessageFlags, ThreadAut
 import { GUILD_ID, LINKS, COLOR, LAYOUT, HORIZON, ROLES, STARBOARD } from '../config.js';
 import { client, state, save, channel, clip, modlog, parseDuration, human } from '../core.js';
 import { levelOf } from './levels.js';
-import { WELCOME_CHANNEL, welcomeMessage, HELP_TITLE, helpText } from '../texts.js';
+import { WELCOME_CHANNEL, welcomeMessage, HELP_TITLE, helpText, playEmbed } from '../texts.js';
 import { isOwnPost } from '../adopt.js';
 import { mailStatus, mailRow, closeMail, isAppealThread } from './modcases.js';
 
@@ -19,6 +19,9 @@ export const commands = [
   new SlashCommandBuilder().setName('help').setDescription('What Kira does here, and its commands'),
   new SlashCommandBuilder().setName('links').setDescription("Horizon's links: website, launcher, GitHub"),
   new SlashCommandBuilder().setName('horizon').setDescription('What Horizon is, where to download it, and the disclaimer'),
+  // Discord has no command aliases: /server is a second command with the same answer.
+  new SlashCommandBuilder().setName('play').setDescription('The official Horizon server: its address, and where to get Horizon'),
+  new SlashCommandBuilder().setName('server').setDescription('The official Horizon server: its address, and where to get Horizon'),
   new SlashCommandBuilder().setName('userinfo').setDescription('About a member').addUserOption((o) => o.setName('member').setDescription('Who')),
   new SlashCommandBuilder().setName('serverinfo').setDescription('About this server'),
   new SlashCommandBuilder().setName('avatar').setDescription("Someone's avatar, full size").addUserOption((o) => o.setName('member').setDescription('Who')),
@@ -40,6 +43,8 @@ const helpEmbed = () => new EmbedBuilder().setColor(COLOR).setTitle(HELP_TITLE).
 export const handlers = {
   help: (i) => i.reply({ embeds: [helpEmbed()], flags: MessageFlags.Ephemeral }),
   links: (i) => i.reply({ embeds: [linksEmbed()] }),
+  play: (i) => i.reply({ embeds: [playEmbed()] }),
+  server: (i) => i.reply({ embeds: [playEmbed()] }),
   horizon: (i) => i.reply({ embeds: [
     new EmbedBuilder().setColor(COLOR).setTitle('🌅 Horizon').setURL(LINKS.horizon).setDescription(`${HORIZON.description}\n\n${HORIZON.get}`),
     new EmbedBuilder().setColor(0x555555).setTitle('⚠️ Disclaimer').setDescription(HORIZON.disclaimer),
@@ -82,7 +87,7 @@ export const handlers = {
   modmail: (i) => i.reply(ephemeral('Send a direct message to **kira** (click its name → Message). Only the mods read it, and they answer through Kira.')),
 };
 
-// Role buttons in #welcome.
+// Role buttons in #start-here.
 export async function onButton(i) {
   if (!i.customId.startsWith('role:')) return false;
   const spec = ROLES.find((r) => r.key === i.customId.slice(5) && r.self);

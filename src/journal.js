@@ -1,5 +1,5 @@
 // The journal (journal.json, generated in the horizon repo from merged pull requests, releases, the roadmap and
-// the weekly summaries) as #updates shows it, and the compact kanban summary at the top of #updates.
+// the weekly summaries) as #dev-updates shows it, and the compact kanban summary at the top of #dev-updates.
 // No Discord, no network: src/features/updates.js fetches and posts.
 //
 // journal.json: { "entries": [ { "id", "kind", "date", "title", "plain"?, "dev"?, "url"?, "item"?, "item_title"?,
@@ -16,7 +16,7 @@ export function isJournal(j) {
 }
 
 // How old an entry may be and still be posted. The journal once grew backwards through the release history and every
-// old release came out in #updates as if new (2026-11-02): an entry older than this is remembered, never posted.
+// old release came out in #dev-updates as if new (2026-11-02): an entry older than this is remembered, never posted.
 export const MAX_AGE_MS = 48 * 3600 * 1000;
 
 // The entries not seen yet, oldest first; unknown kinds and entries older than MAX_AGE_MS are skipped (and remembered,
@@ -137,7 +137,7 @@ export function feedPosts(entries, { hubUrl, releases = null, titleOf = () => nu
   return posts.map((p) => ({ ...(typeof p === 'string' ? { content: p.slice(0, LIMIT) } : p), allowedMentions: { parse: [] }, flags: 4096 })); // 4096: silent
 }
 
-// The message at the top of #updates, edited after each board refresh: the columns' counts, a few good first
+// The message at the top of #dev-updates, edited after each board refresh: the columns' counts, a few good first
 // tasks, the links. `snapshot`: src/board.js's board; `goodFirst`: its cards to show.
 export function summaryText(snapshot, goodFirst, hubUrl) {
   const count = (key) => snapshot.columns.find((c) => c.key === key)?.cards.length ?? 0;

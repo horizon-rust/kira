@@ -18,25 +18,33 @@ Kira live. See [CONTRIBUTING.md](CONTRIBUTING.md); security problems go to [SECU
 
 `npm run setup` makes sure the server has everything [`src/config.js`](src/config.js) lists (it is **additive**, see [Setup is additive](#setup-is-additive)). `LAYOUT` follows the live server, whose names and types are the truth (2026-11-22):
 
-- **Categories** (in the server's order; live names carry an emoji and `・` before the name, "💬・horizon-chat", and texts write
-  the plain #horizon-chat): Start here (#rules, #faq, #announcements, #updates, #ping-roles (key `welcome`), #horizon-info with
-  the download, #sponsors; `LAYOUT` also keeps here #no-text (the honeypot, named so scam bots that skip channels called
-  "do-not-post" still post there; live, above the categories), #new-members (live: in Staff) and #ludovic-videos (live: in
-  Archive)) · Horizon (#support: help, #bugs: reproducible bugs only, #suggestions, #showcase for
-  videos/clips/screenshots/builds made in Horizon, #horizon-chat; `LAYOUT` also keeps here #modding (live: in Topics) and
-  #releases) · Community (#general-chat, #introductions, #hall-of-fame, #memes, #bot-commands) · Official server
-  (#join-server (key `officialserver`: Horizon Official, the SMP hosted by Sculk), #server-chat, the SMP's chat, posted by
-  the server; pinned in `LAYOUT` by its ID) · Development (#contributors: everyone reads, only
-  🛠️ Contributor, the Team and mods write; #horizon-team) · Translations & languages (eleven channels everyone sees: default
-  channels; re-measured 2026-11-11, fewer than ~5 people writing → proposed for removal) · Voice · Staff. The four channels that live outside their group's category (#no-text, #new-members, #ludovic-videos, #modding) carry `keep`: setup records their id and never moves, renames or re-permissions them. The old channels (#projects, #resources, #help, #beats, …) were deleted
+- **Categories** (layout v3, in the server's order; live names carry an emoji and `・` before the name, "💬・general",
+  and texts write the plain #general): Start here (#start-here (key `welcome`): the one start post, with what Horizon
+  is, the download, "Play with us" (the address, the SMP's commands and rules, hosted by Sculk), where to post, the role
+  buttons and the disclaimer; #rules, #faq, #announcements, #releases; `LAYOUT` also keeps here #no-text (the honeypot,
+  named so scam bots that skip channels called "do-not-post" still post there; live, above the categories) and
+  #ludovic-videos (live: in Archive)) · Horizon (#general, #horizon-chat, #support: help, #bugs: reproducible bugs only,
+  #suggestions, #showcase for videos/clips/screenshots/builds made in Horizon) · Community (#memes, #hall-of-fame,
+  #bot-commands, #server-chat: the SMP's chat, posted by the server, pinned by its ID; #sponsors) · Official server
+  and Topics (empty, made by hand: `keep` categories) · Development (#contributors: everyone reads, only 🛠️
+  Contributor, the Team and mods write; #modding, #dev-updates, #horizon-team) · Languages (#translations,
+  #translation-teams (a forum, `keep`), then eleven language channels everyone sees: default channels) · Voice ·
+  Staff (with #new-members, `keep`). Channels outside their group's category, or run by hand, carry `keep`: setup
+  records their id and never moves, renames or re-permissions them. A `keep` group with no channels (Official server,
+  Topics) is recorded when it exists and never made, renamed, re-permissioned or reordered. Not in `LAYOUT`, so never
+  made or touched: the channels archived on 2026-11-22 (#introductions, #horizon-info, #join-server), the group
+  channels, #community-polls, #staff-log and #council-votes. Old names stay in `aka`. The old channels (#projects,
+  #resources, #help, #beats, …) were deleted
   on 2026-10-14 after their messages were exported (`scratch/deleted-channels-2026-10-14/`, not committed).
-  #work-board and #dev-log are replaced by #updates, and #off-topic by #general (`REPLACED` in `config.js`): setup
+  #work-board and #dev-log are replaced by #dev-updates, and #off-topic by #general (`REPLACED` in `config.js`): setup
   exports every message of each to `scratch/replaced-channels-<date>/<name>.json` and `.md`, and every attachment to
   `<name>-files/` (Discord's links expire; not committed), then deletes the channel; a failed export (an attachment
   that won't download included) stops setup with the channel still there.
 - **Forums** each have post guidelines, a template, required tags (some only mods set), a minimum time
   between posts. Kira checks every new post against the template. Each forum with a template also has
-  ONE locked, pinned **📌 How to post here: read me first** post (guide, template, rules). It is Kira's own
+  ONE locked, pinned **📌 How to post here: read me first** post (guide, template, rules). #support has a second
+  template for lag or low FPS (`templates` on the spec), checked like the first; #support and #bugs ask for the
+  game build and launcher version. It is Kira's own
   post: never checked against the template, no reactions, never a GitHub issue, `/done` refuses it.
 - **Roles** (top to bottom): kira · 👑 ludovic · 🌌 Horizon Team · 🛡️ Mod · 🤝 Support · 💚 Sponsor · 🧪 Horizon Tester · 💎 Booster · lvl 50 → lvl 5 ·
   🛠️ Contributor (earned with a merged PR and `/verify-github`, not picked: see [Contributors](#contributors)) · 🧩 Modder · 🎬 Videos · 📣 Big news · 📦 Releases.
@@ -47,7 +55,7 @@ Kira live. See [CONTRIBUTING.md](CONTRIBUTING.md); security problems go to [SECU
   (`assets/horizon-icon.png`, Horizon's mark: the horizon repo's `docs/media/brand/avatar.svg` at 512 px;
   uploaded again only when it changes; the running bot applies it and Kira's own avatar `assets/kira-avatar.png`
   too, on start, when either file changes: `src/brand.js`),
-  the same roles as buttons in `#welcome`, Community mode, **rules screening** (new members read and agree to
+  the same roles as buttons in `#start-here`, Community mode, **rules screening** (new members read and agree to
   the rules before they can talk: one TERMS field with each rule as "Title. first sentence", built from `RULES`
   by [`src/screening.js`](src/screening.js) and sent by setup, which only ever turns it on), Discord AutoMod rules,
   a permanent invite.
@@ -79,7 +87,9 @@ The diff lists every channel and category rename, retype, move, topic, bitrate, 
 order change, and every role change; `--yes` also re-applies the Onboarding, AutoMod rules, rules screening,
 Community settings, role order and the retired and replaced channels (`RETIRED`, `REPLACED`). Read the diff first.
 `--yes` alone is refused. In `config.js`, `aka` lists the names a channel or category went by, `id` pins a channel that
-already exists, and a voice channel's `bitrate` is its own (not "the most the boosts allow").
+already exists, and a voice channel's `bitrate` is its own (not "the most the boosts allow"). The tests check the
+planner against `test/fixtures/live-channels-2026-11-22-v3.json`: rebuilt from the restructure notes of 2026-11-22
+(names, categories, order, ids), not a REST export, and without topics, so every topic shows as differing there.
 
 ## What kira does
 
@@ -100,7 +110,7 @@ already exists, and a voice channel's `bitrate` is its own (not "the most the bo
 | Ludovic's videos | His YouTube channel (@lu4ovic) → `#ludovic-videos`, a read-only channel: every new video, Short or live stream, once, as `<@&🎬 Videos> 🎬 New video: **title**` and its link (Discord shows the player). Pings only the opt-in **🎬 Videos** role (picked in Onboarding's "Want to be pinged?" or with the buttons in `#welcome`; `allowedMentions: { parse: [], roles: [that role] }`, so nothing in a title can ping; the role's key is `newvideos`, not the retired `videos` of the old server). The channel's public Atom feed every 10 minutes ([`src/videos.js`](src/videos.js), channel id in `VIDEOS` in `config.js`); the ids posted are in `state.videos`. The first run only records the videos already out and sets the date before which nothing is ever posted; a feed error is logged and retried 10 minutes later. Giving the role to the members already on the server is a one-off: `scripts/grant-videos-role.js` (below) |
 | Releases | Releases of horizon-rust/horizon → `#releases`: the game (`vX.Y.Z` tags, a summary of New and Fixed) and the launcher (`launcher@X.Y.Z`; before 0.2 `launcher-v…`), nothing else (REST API every 3 minutes, newest 200; [`src/releases.js`](src/releases.js)). One channel since 2026-10-23: every release gets one post, once by release id (`state.releases`; ids posted as Alpha before that, `state.nightlies`, are never posted again). Every post is silent (no role, Discord's `SUPPRESS_NOTIFICATIONS` flag 4096) except one a day: the first game release published after 20:00 UTC pings the 📦 Releases role and lists the game releases since the last ping ("Out since the last ping"; `state.releasePings`). Launcher releases never ping. No dates in the posts. Drafts never. Hand-written posts: `ONE_OFFS` in `config.js`, each posted once |
 | X | Releases, the weekly summary and announced shipped items, from the same journal, ≤ 240 characters; off without credentials, `X_DRY_RUN=1` prints: see below |
-| `#updates` | One feed generated from the hub's journal: merged work grouped by roadmap item, releases (pointing to `#releases`), shipped items, the weekly summary; the board's summary on top: see below |
+| `#dev-updates` | One feed generated from the hub's journal: merged work grouped by roadmap item, releases (pointing to `#releases`), shipped items, the weekly summary; the board's summary on top: see below |
 | Work board | The board behind the hub's kanban, `/claim`, `/unclaim`, `/working`, `/board`, `/move`, `/link-github`, `/mytasks`, `/goodfirst`, `/notify`: see below |
 | Sponsors | 💚 Sponsor for anyone GitHub reports as a sponsor of Ludovic (one-time included). `/sponsor github:<login>`: Kira asks GitHub's `isSponsoredBy`, then gives a code to put in the account's bio or a public gist (`kira.txt`) and a **Verify** button; on success the role and a #mod-log line. A daily recheck takes back only the roles Kira gave, when GitHub stops reporting the sponsorship (a DM says so). Private sponsorships read false: the mods use `/sponsor-grant user: [github:] [remove:]`; roles given by hand are never taken back. 6 tries an hour per member. `SPONSORS` in `config.js`; [`src/features/sponsors.js`](src/features/sponsors.js), rules in [`src/sponsor-kit.js`](src/sponsor-kit.js) |
 | Team roles | A team's leader gives and takes back their team's role, and only it, with `/team add member:<user>`, `/team remove member:<user>` and `/team list` (Ludovic, 2026-11-03: Discord's Manage Roles would also let them edit every channel's overwrites). Refused: bots, 🔒 Quarantined members, a role Kira can't manage, a role that carries a moderation permission (`DANGEROUS` in the kit); 30 changes an hour per member. The mods, the Chief of Mods and 👑 ludovic may run it on any team (`team:`). Ephemeral replies, one line in #mod-log per change. Teams: `TEAMS` in `config.js` (now hexforge-horizons, led by azetech); [`src/features/teamroles.js`](src/features/teamroles.js), rules in [`src/team-roles-kit.js`](src/team-roles-kit.js) |
@@ -112,7 +122,7 @@ already exists, and a voice channel's `bitrate` is its own (not "the most the bo
 | Agents | Kira's MCP server for contributors' AI agents, `/agent connect`, `/agent tokens`, `/agent revoke`, `#agent-log`: see below |
 | AI answers | A message that mentions Kira or replies to her gets one answer from Claude, grounded in the FAQ, Horizon's docs and release notes; what she can't answer goes to the team. Off unless `KIRA_AI` is set; `/kira-ai off\|on\|status`: see [AI answers](#ai-answers) |
 | Game chat | On a Minecraft server with the [kira-pumpkin](https://github.com/horizon-rust/kira-pumpkin) plugin, a chat message starting with `kira` or `@kira` gets one answer in chat (`<Kira> …`): the same sources, budget, off switch and moderation as her Discord answers, at most 256 characters, plain text, links only to playhorizon.dev. `POST /game/ask` with the server's token: see [Game chat](#game-chat) |
-| Info | `/help` (a short tour of the server with channel mentions, then what Kira does and its commands; `helpText()` in `src/texts.js`), `/links`, `/horizon`, `/userinfo`, `/serverinfo`, `/avatar`, `/modmail` |
+| Info | `/help` (a short tour of the server with channel mentions, then what Kira does and its commands; `helpText()` in `src/texts.js`), `/play` and `/server` (the official server's address and the download: `playEmbed()`, from the same `OFFICIAL_SERVER` and `LINKS` as the start post; Discord has no aliases, so they are two commands), `/links`, `/horizon`, `/userinfo`, `/serverinfo`, `/avatar`, `/modmail` |
 
 ## Mod cases, quarantine and appeals
 
@@ -198,7 +208,7 @@ Content intents), owned by Ludovic's account. Token: `op://Agents/Discord bot Ki
 The bot itself runs on ludothinkpad as the system service `kira` (see **Hosting**): `sudo systemctl restart kira`,
 `journalctl -u kira -f`.
 
-## #updates
+## #dev-updates
 
 [`src/features/updates.js`](src/features/updates.js) reads the hub's journal (`HUB_JOURNAL_URL`, default
 `https://playhorizon.dev/data/journal.json`, every 10 minutes) and posts each new entry once (`state.updates.seen`),
@@ -215,7 +225,7 @@ silently and with no pings ([`src/journal.js`](src/journal.js)):
 - each roadmap item that **shipped**, with its `post` (or `plain`) text and the release;
 - the **weekly summary** (written by the maintainers into the horizon repo's `roadmap/journal/`), as an embed.
 
-The first look only records what is already there; until setup has made `#updates` nothing is fetched or recorded.
+The first look only records what is already there; until setup has made `#dev-updates` nothing is fetched or recorded.
 Kira also keeps its own **pinned copy of the whole roadmap** (what `/roadmap` shows, one or two messages): posted and
 pinned once, then edited in place when `roadmap.json` changes (checked every 10 minutes and at every start; the message
 ids and a hash of what they show are `state.roadmapPin`, a message a moderator deletes is posted again at the next check).
@@ -232,7 +242,7 @@ on); `item` is a roadmap id; links outside github.com and playhorizon.dev are no
 ## X (broadcast only)
 
 X only broadcasts: [`src/xposter.js`](src/xposter.js) and [`src/features/x.js`](src/features/x.js) post, from each
-journal fetch of #updates, every new **release**, **weekly summary** and **shipped** item flagged `announce: true`,
+journal fetch of #dev-updates, every new **release**, **weekly summary** and **shipped** item flagged `announce: true`,
 once each (`state.x.seen`; the first look only records), at most 3 a round and 10 a day. Each post is at most 240
 characters: the entry's `post` (or `plain`) cut at a word, then its link (github.com or playhorizon.dev, else the
 hub); `@` names are broken so nobody is mentioned. Nothing is read or answered on X.
@@ -250,7 +260,7 @@ hub); `@` names are broken so nobody is mentioned. Nothing is read or answered o
 
 The board is built from GitHub every 10 minutes, after each command, and 30 s after someone posts a link to a
 Horizon issue or pull request; people see it as the kanban on the hub (built from the same public GitHub data), and
-on Discord through `/board`, `/working`, `/mytasks` and the summary in `#updates`. Each card is the issue or pull
+on Discord through `/board`, `/working`, `/mytasks` and the summary in `#dev-updates`. Each card is the issue or pull
 request (link), who is on it (🔨 = claimed on Discord), its labels, its pull requests and their status (draft, CI,
 review), and when.
 
@@ -278,7 +288,7 @@ review), and when.
 - **CI**: a pull request's author hears about CI starting to fail on its commit through `/notify` (see
   [Notifications](#notifications-notify)). Nothing for what was already failing at Kira's first look.
 - **Good first tasks**: open, unclaimed issues in To do labelled `good first issue` or `help wanted`
-  (`board.goodFirst`); `/goodfirst` lists them, the summary in `#updates` shows three.
+  (`board.goodFirst`); `/goodfirst` lists them, the summary in `#dev-updates` shows three.
 - **For other programs** (the coming agent/MCP feature): [`src/board.js`](src/board.js) has no Discord and no
   network: `build(github, work)` → `{ snapshot, stale }`, `list(snapshot, { column, person, kind })`,
   `find(snapshot, ref)`, `move(work, snapshot, ref, column, by)`, `assign` / `unassign` (claims). Each refresh
@@ -294,8 +304,8 @@ requests: Read-only**, **Commit statuses: Read-only** and **Checks: Read-only**.
 
 Contributors connect their AI coding agent (Claude Code, Codex, Cursor…) to Kira's MCP server at the
 endpoint `KIRA_MCP_URL` (`https://mcp.playhorizon.dev/mcp`). That one value feeds `/agent connect`, the
-announcement in #announcements and the pinned guide in #horizon-info (`ONE_OFFS` `agents-live` and
-`agents-info`, edited in place at every start): switching domains is setting the variable. The old
+announcement in #announcements and the pinned guide in #contributors (`ONE_OFFS` `agents-live` and
+`agents-contributors`, edited in place at every start): switching domains is setting the variable. The old
 `kira-production-500e.up.railway.app` address stopped working when Kira left Railway (2026-11-22): agents set up
 with it must use `mcp.playhorizon.dev`.
 with a personal token from `/agent connect`. Streamable HTTP, stateless, the official SDK
@@ -376,6 +386,12 @@ Online5277, the three with most merged PRs; he edits the list) triage horizon-ru
 - Kira's token needs permission to write issues and pull requests for closing and labelling a pull request; if
   GitHub refuses, the reviewer is told nothing changed.
 
+**Label owners** (`TRIAGE.labelOwners`, off unless `KIRA_LABEL_PINGS=on`): when an issue or pull request in
+horizon-rust/horizon gets one of these labels, Kira assigns its owner and comments "🤖 Kira: @login (title), this was
+labelled `label`.", once per item and person, never for the person who added the label. `translations` →
+CocofireHD, Translations coordinator (interim): a ping and an assignment only, no role, no vote, no `/gh` rights. It
+needs the GitHub webhook to deliver `issues` and `pull_request` events.
+
 ## Notifications (/notify)
 
 Asked by Isloka (2026-11-01): a contributor hears at once when their own pull requests and issues change, so they can
@@ -440,7 +456,7 @@ matching cache tags (`github:horizon:main`, `github:horizon:issues`, `github:hor
 $KIRA_SITE_REVALIDATE_SECRET` (1Password `Site revalidate secret`, sealed on the host; the site's `REVALIDATE_SECRET`).
 At most one call every 30 s per tag; horizon-mods' tag once more 3 minutes later (its registry index is published by a
 Pages build). Then Kira loads the pages that show the data once (`SITE.warm`) so the next visitor gets them fresh, and
-#updates reads the journal again. `KIRA_SITE_DRY_RUN=1` logs the calls instead.
+#dev-updates reads the journal again. `KIRA_SITE_DRY_RUN=1` logs the calls instead.
 
 **The official server's market** ([`src/features/smp.js`](src/features/smp.js), [`src/smp-kit.js`](src/smp-kit.js)):
 the SMP mod writes `world/horizon-smp/web/market.json` and `economy.json` once a minute and POSTs each one that changed

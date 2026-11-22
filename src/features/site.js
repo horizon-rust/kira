@@ -2,7 +2,7 @@
 // caches what it reads from GitHub for 15 minutes or more; when GitHub's webhook (src/webhook.js) says something it
 // shows changed, Kira calls the site's POST /api/revalidate with the cache tags of that data (horizon-site's
 // components/github-fresh.ts), then loads the pages that show it once so the next visitor gets them fresh, and has
-// #updates read the journal again. Off without KIRA_SITE_REVALIDATE_SECRET.
+// #dev-updates read the journal again. Off without KIRA_SITE_REVALIDATE_SECRET.
 import { GITHUB, SITE } from '../config.js';
 import { timingSafeEqual } from 'node:crypto';
 import * as webhook from '../webhook.js';
@@ -63,7 +63,7 @@ export function onDelivery(name, p) {
 
 if (enabled) webhook.on(onDelivery);
 
-// After a revalidation: what else follows the fresh data (#updates reads the journal).
+// After a revalidation: what else follows the fresh data (#dev-updates reads the journal).
 export const afterRevalidate = (fn) => { afterWarm = fn; };
 
 export function setup() {

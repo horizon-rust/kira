@@ -1,8 +1,8 @@
 // Kira as the hub's front desk on Discord: the verbs (report, roadmap, claim, status), as slash commands and as
 // "@Kira <verb>"; the suggestion queue (#roadmap-suggestions, private, its ID in ROADMAP_SUGGESTIONS_CHANNEL_ID); and
-// #horizon-ideas, whose posts go to that queue instead of GitHub. Ludovic, 2026-10-30: ideas reach the queue only as
-// #horizon-ideas posts: /suggest and the hub's form are gone, and "@Kira suggest" only points to #horizon-ideas.
-// Bugs: /report makes a post in #horizon-bugs in the member's name and sends it to GitHub like any other post,
+// #suggestions, whose posts go to that queue instead of GitHub. Ludovic, 2026-10-30: ideas reach the queue only as
+// #suggestions posts: /suggest and the hub's form are gone, and "@Kira suggest" only points to #suggestions.
+// Bugs: /report makes a post in #bugs in the member's name and sends it to GitHub like any other post,
 // so the answer comes back in that post.
 import {
   SlashCommandBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, ButtonBuilder, ButtonStyle,
@@ -22,7 +22,7 @@ import { linkify } from '../texts.js';
 const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 const nameOf = (member, user) => member?.displayName ?? user.globalName ?? user.username;
 const limits = rateLimiter({ report: [HUB.reportPerHour, 3_600_000] });
-state.suggestions ??= {}; // #horizon-ideas posts already in the queue: thread id → the queue message id
+state.suggestions ??= {}; // #suggestions posts already in the queue: thread id → the queue message id
 
 // ── The roadmap, as the website publishes it ────────────────────────────────
 
@@ -55,12 +55,12 @@ export async function queue({ text, userId, who, source, link }) {
 }
 
 
-// A #horizon-ideas post that follows the template: into the queue (once), and Kira says so in the post.
+// A #suggestions post that follows the template: into the queue (once), and Kira says so in the post.
 async function ideaPost(thread, starter) {
   if (thread.guildId !== GUILD_ID || thread.parentId !== state.channels.horizonideas || isOwnPost(thread, client.user?.id)) return;
   if (!HUB.suggestionsChannel || state.suggestions[thread.id]) return;
   const link = `https://discord.com/channels/${GUILD_ID}/${thread.id}`;
-  const msg = await queue({ text: `**${thread.name}**\n${starter.content}`, userId: starter.author.id, who: nameOf(starter.member, starter.author), source: '#horizon-ideas', link });
+  const msg = await queue({ text: `**${thread.name}**\n${starter.content}`, userId: starter.author.id, who: nameOf(starter.member, starter.author), source: '#suggestions', link });
   if (!msg) return;
   state.suggestions[thread.id] = msg.id;
   save();
@@ -76,7 +76,7 @@ export function reportModal() {
 }
 const reportButton = () => new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('hub:report').setStyle(ButtonStyle.Primary).setEmoji('🐛').setLabel('Report a bug'));
 
-// The form's answers → a post in #horizon-bugs (Kira's, in the member's name) → a GitHub issue they own.
+// The form's answers → a post in #bugs (Kira's, in the member's name) → a GitHub issue they own.
 async function submitReport(i) {
   if (!limits.take(i.user.id, 'report')) return i.reply(ephemeral(`That's ${HUB.reportPerHour} reports this hour: add more details in your earlier posts, or report again later.`));
   const forum = channel('horizonbugs');
@@ -145,7 +145,7 @@ export async function onMessage(msg) {
     else await replyAll(msg, hub.roadmapMessages(await roadmap(), HUB.url, rest));
   }
   else if (verb === 'suggest') await reply(msg, hub.ideasElsewhere(state.channels.horizonideas, HUB.url));
-  else if (verb === 'report') await reply(msg, { content: 'Click to fill in the bug form (it becomes a post in #horizon-bugs and a GitHub issue):', components: [reportButton()] });
+  else if (verb === 'report') await reply(msg, { content: 'Click to fill in the bug form (it becomes a post in #bugs and a GitHub issue):', components: [reportButton()] });
   else if (verb === 'claim') {
     const n = board.parseRef(rest);
     if (!wb.enabled) await reply(msg, 'Claims are off right now.');
@@ -161,7 +161,7 @@ export async function onMessage(msg) {
 export const commands = [
   new SlashCommandBuilder().setName('roadmap').setDescription('The whole roadmap, or one area in full: what is being built, what is next, how to help')
     .addStringOption((o) => o.setName('area').setDescription('One area in full: performance, modpacks, servers, mods…').setMaxLength(40)),
-  new SlashCommandBuilder().setName('report').setDescription('Report a Horizon bug: a form, then a post in #horizon-bugs and a GitHub issue'),
+  new SlashCommandBuilder().setName('report').setDescription('Report a Horizon bug: a form, then a post in #bugs and a GitHub issue'),
   new SlashCommandBuilder().setName('status').setDescription('Your claims and reports, an issue or roadmap item, or say what you are on')
     .addStringOption((o) => o.setName('of').setDescription('An issue or pull request (#123) or a roadmap item').setMaxLength(60))
     .addStringOption((o) => o.setName('text').setDescription('Set what you are on right now (agents and /working show it)').setMaxLength(200))

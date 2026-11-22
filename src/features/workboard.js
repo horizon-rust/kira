@@ -1,6 +1,6 @@
 // The work board: Horizon's kanban, built from GitHub (every 10 minutes, after each command, and when a GitHub
 // link is posted). The board itself is data, in src/board.js, written to data/board.json; the kanban people see is
-// on the hub (playhorizon.dev/hub), and Discord gets its summary, one message at the top of #updates edited after
+// on the hub (playhorizon.dev/hub), and Discord gets its summary, one message at the top of #dev-updates edited after
 // each refresh. /claim marks an issue as taken (the "in progress" label and a comment on GitHub); a claim lapses
 // after 14 days without activity, with a DM a few days before. /move: maintainers place a card.
 import { SlashCommandBuilder, MessageFlags, MessageType } from 'discord.js';
@@ -26,7 +26,7 @@ const LABEL = encodeURIComponent(WORK.label);
 export const BOARD_FILE = dataFile('board.json');
 
 // claims: issue number → { user, who, title, url, since, activity, reminded }; links: Discord id → GitHub login;
-// moves: card id → { column, by, at, auto } (src/board.js); summary: the board's message in #updates.
+// moves: card id → { column, by, at, auto } (src/board.js); summary: the board's message in #dev-updates.
 const work = (state.work ??= {});
 work.claims ??= {};
 work.links ??= {};
@@ -282,7 +282,7 @@ function rebuild() {
   return s;
 }
 
-// The board's summary: one message at the top of #updates, pinned, edited in place after each refresh (posted
+// The board's summary: one message at the top of #dev-updates, pinned, edited in place after each refresh (posted
 // again if it was deleted).
 async function render() {
   const ch = channel('updates');

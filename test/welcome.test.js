@@ -7,13 +7,13 @@ import { WELCOME_CHANNEL, welcomeMessage } from '../src/texts.js';
 const specs = LAYOUT.flatMap((g) => g.channels);
 const state = { channels: Object.fromEntries(specs.map((c, i) => [c.key, String(100000000000000000n + BigInt(i))])) };
 
-// On the live server (2026-11-22) it sits in Staff; LAYOUT keeps it in "start here" (the staff group would change its permissions).
-test('the welcome goes to #new-members: a read-only channel in "start here"', () => {
-  const start = LAYOUT.find((g) => g.key === 'start');
-  const keys = start.channels.map((c) => c.key);
+// It sits in Staff on the live server; `keep` there, so setup records it and never re-permissions it as a staff channel.
+test('the welcome goes to #new-members: a read-only channel recorded in Staff (keep)', () => {
+  const staff = LAYOUT.find((g) => g.key === 'staff');
   assert.equal(WELCOME_CHANNEL, 'newmembers');
-  assert.ok(keys.includes('newmembers'));
-  const spec = start.channels.find((c) => c.key === WELCOME_CHANNEL);
+  const spec = staff.channels.find((c) => c.key === WELCOME_CHANNEL);
+  assert.equal(spec.keep, true);
+  assert.equal(spec.id, '1559617302155108412');
   assert.equal(spec.name, 'new-members');
   assert.equal(spec.type, 'text');
   assert.equal(spec.readonly, true);

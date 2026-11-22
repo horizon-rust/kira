@@ -156,7 +156,7 @@ test('one-off announcements: unique keys, within Discord limits, no ping or the 
 test('the agents announcement: one endpoint value, the three setups, only once /agent connect is open', async () => {
   const { ONE_OFFS, MCP_URL, agentSnippets } = await import('../src/config.js');
   const posts = ONE_OFFS.filter((p) => p.when === 'agents');
-  assert.deepEqual(posts.map((p) => [p.channel, p.editable, !!p.pin]), [['announcements', true, false], ['horizoninfo', true, true]]);
+  assert.deepEqual(posts.map((p) => [p.channel, p.editable, !!p.pin]), [['announcements', true, false], ['contributors', true, true]]);
   for (const p of posts) {
     const d = p.embed.description;
     assert.ok(d.length <= 4096 && p.embed.title.length <= 256);

@@ -1,7 +1,7 @@
-// #updates: Horizon's one feed, generated from the hub's journal (journal.json; src/journal.js). Merged work grouped
+// #dev-updates: Horizon's one feed, generated from the hub's journal (journal.json; src/journal.js). Merged work grouped
 // by roadmap item, releases (their notes stay in #releases), shipped items and the weekly summary, each once
 // (state.updates.seen). The kanban summary at the top of the channel is the work board's (src/features/workboard.js).
-// The first look only records what is already in the journal; until setup has made #updates nothing is fetched.
+// The first look only records what is already in the journal; until setup has made #dev-updates nothing is fetched.
 import { createHash } from 'node:crypto';
 import { MessageType } from 'discord.js';
 import { HUB } from '../config.js';
@@ -28,7 +28,7 @@ export async function poll() {
   const data = await fetchJson(HUB.journalJson).catch((e) => { console.error('journal', e.message); return null; });
   if (!journal.isJournal(data)) return;
   for (const fn of hooks) await Promise.resolve(fn(data)).catch((e) => console.error('journal reader', e.message));
-  if (!ch) return; // no #updates yet (run setup): nothing recorded, so the first look after setup seeds
+  if (!ch) return; // no #dev-updates yet (run setup): nothing recorded, so the first look after setup seeds
   const { entries, seen } = journal.newEntries(data, U.seen ?? []);
   U.seen = seen; // marked before posting: a crash never posts an entry twice
   const first = !U.seeded;
@@ -38,13 +38,13 @@ export async function poll() {
   const r = await roadmap();
   const titleOf = (id) => r?.items.find((i) => i.id === id)?.title ?? null;
   for (const post of journal.feedPosts(entries, { hubUrl: HUB.url, releases: state.channels.releases, titleOf })) {
-    await ch.send(post).catch((e) => console.error('#updates', e.message));
+    await ch.send(post).catch((e) => console.error('#dev-updates', e.message));
   }
-  console.log(`#updates: ${entries.length} journal entries posted`);
+  console.log(`#dev-updates: ${entries.length} journal entries posted`);
 }
 
 // ── The roadmap, pinned ──────────────────────────────────────────────────────
-// Kira's own copy of the whole roadmap (what `/roadmap` shows): one or more messages pinned in #updates, edited in
+// Kira's own copy of the whole roadmap (what `/roadmap` shows): one or more messages pinned in #dev-updates, edited in
 // place whenever the roadmap changes (and checked at every start), never posted twice. Their ids are
 // state.roadmapPin.ids, in order, with a hash of what they show; nothing else of the state is touched.
 const P = (state.roadmapPin ??= { ids: [], hash: '' });
@@ -87,7 +87,7 @@ export async function syncRoadmap() {
       const notices = (await ch.messages.fetch({ limit: 10 })).filter((x) => x.type === MessageType.ChannelPinnedMessage && x.author.id === client.user.id);
       for (const x of notices.values()) await x.delete().catch(() => {});
     }
-    console.log(`#updates: pinned roadmap in ${messages.length} message(s): ${posted} posted, ${unpinned.length} pinned`);
+    console.log(`#dev-updates: pinned roadmap in ${messages.length} message(s): ${posted} posted, ${unpinned.length} pinned`);
   } finally {
     syncing = false;
   }
@@ -100,7 +100,7 @@ export const _test = { setFetch: (fn) => { fetchJson = fn; }, state: U, pin: P, 
 
 export function setup() {
   client.once('clientReady', () => {
-    const run = () => poll().catch((e) => console.error('#updates', e.message));
+    const run = () => poll().catch((e) => console.error('#dev-updates', e.message));
     setTimeout(run, 20_000).unref?.();
     setInterval(run, HUB.journalEveryMs).unref?.();
     const pin = () => syncRoadmap().catch((e) => console.error('pinned roadmap', e.message));

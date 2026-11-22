@@ -7,6 +7,7 @@ import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { TRIAGE, GITHUB, WORK, OWNER_ID } from '../config.js';
 import { state, save, isStaff, modlog } from '../core.js';
 import { makeGitHub } from '../github.js';
+import * as webhook from '../webhook.js';
 import { githubToken } from '../github-app.js';
 import * as kit from '../triage-kit.js';
 import * as contributors from '../contributor-kit.js';
@@ -180,5 +181,20 @@ export const handlers = {
     }
   },
 };
+
+// Label owners (TRIAGE.labelOwners): a label on an issue or pull request pings and assigns its owner, once per item.
+// Off unless KIRA_LABEL_PINGS=on. GitHub ignores an assignee without access; the comment's ping still reaches them.
+triage.labelPings ??= [];
+export async function onLabel(name, p) {
+  const done = new Set(triage.labelPings);
+  for (const ping of kit.labelPings(name, p, { repo: WORK.repo, owners: TRIAGE.labelOwners, done })) {
+    const key = `${ping.number}:${ping.login.toLowerCase()}`;
+    triage.labelPings = [...triage.labelPings, key].slice(-500);
+    save(); // before the writes: a retry of the same delivery must not ping twice
+    await gh.write('POST', `${REPO}/issues/${ping.number}/assignees`, { assignees: [ping.login] }).catch((e) => console.error('label owner assign', ping.number, e.message));
+    await gh.write('POST', `${REPO}/issues/${ping.number}/comments`, { body: kit.pingComment(ping) }).catch((e) => console.error('label owner ping', ping.number, e.message));
+  }
+}
+if (enabled && TRIAGE.labelPings) webhook.on((name, p) => { onLabel(name, p).catch((e) => console.error('label owners', e.message)); });
 
 export const _test = { triage, setGitHub: (g) => { gh = g; } };

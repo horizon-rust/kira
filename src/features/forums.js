@@ -11,7 +11,7 @@ state.formatChecks ??= {}; // threadId → { forum, owner, at, notice }
 const forums = LAYOUT.flatMap((g) => g.channels).filter((c) => c.type === 'forum');
 const forumOf = (parentId) => forums.find((f) => state.channels[f.key] === parentId);
 const LINK = /https?:\/\/\S+/i;
-// A member of one of the forum's `helpers` roles (🤝 Support in #horizon-support): closes posts there like a mod.
+// A member of one of the forum's `helpers` roles (🤝 Support in #support): closes posts there like a mod.
 export const isHelper = (spec, member) => !!spec?.helpers?.some((k) => state.roles[k] && member?.roles?.cache?.has(state.roles[k]));
 
 // Called with (thread, starter) when a post passes its template: right away, or once edited to pass.

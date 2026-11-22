@@ -72,7 +72,7 @@ const channelName = (msg) => msg.channel?.name ?? 'unknown';
 const forumThread = (msg) => ['horizonbugs', 'horizonsupport', 'horizonideas'].some((k) => state.channels[k] && msg.channel?.parentId === state.channels[k]);
 const helpChannel = (msg) => AI.helpChannels.some((k) => state.channels[k] && [msg.channelId, msg.channel?.parentId].includes(state.channels[k]));
 
-// Why Kira answers this message: 'mention', 'reply', 'help', or null. A reply in a #horizon-bugs or #horizon-ideas post
+// Why Kira answers this message: 'mention', 'reply', 'help', or null. A reply in a #bugs or #suggestions post
 // answers Kira's own template notices there, so only a mention counts in those.
 export function trigger(msg, me) {
   if (!me || msg.author?.bot || msg.guildId !== GUILD_ID) return null;
@@ -217,7 +217,7 @@ function logGame(server, player, text, r) {
   ], 'kirahandoffs');
 }
 
-// A new #horizon-support post (src/features/support.js): one first answer from the sources, posted in the post, or
+// A new #support post (src/features/support.js): one first answer from the sources, posted in the post, or
 // nothing when they don't settle it (🤝 Support answers; no hand-off for the team). Logged in #mod-log like any answer.
 // Off, budget spent or sources missing: nothing. Returns the reply posted, or null.
 export async function supportAnswer(thread, starter) {
@@ -251,7 +251,7 @@ export async function onMessage(msg) {
   seen.add(msg.id);
   if (seen.size > 1000) seen.delete(seen.values().next().value);
   const inBugPost = !!bugPostHook && state.channels.horizonbugs && msg.channel?.parentId === state.channels.horizonbugs;
-  // A mention inside a #horizon-bugs post is about that post: filed, or linked if it already is (src/features/github.js).
+  // A mention inside a #bugs post is about that post: filed, or linked if it already is (src/features/github.js).
   const handled = inBugPost ? await bugPostHook(msg).catch((e) => { console.error('kira ai bug post', e.message); return null; }) : null;
   if (handled) return true;
   await respond(msg, text).catch((e) => console.error('kira ai', e));
