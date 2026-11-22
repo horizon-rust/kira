@@ -7,7 +7,7 @@
 // GUILD_ID and KIRA_OWNER_ID override these two for a copy run against your own test server (README: Run your own copy).
 const envId = (name) => (/^\d{17,20}$/.test((process.env[name] ?? '').trim()) ? process.env[name].trim() : null);
 export const GUILD_ID = envId('GUILD_ID') ?? '1559227979002028052'; // "Horizon" (was "ludovic's server"), created 2026-10-12
-export const OWNER_ID = envId('KIRA_OWNER_ID') ?? '622720516779802630'; // Ludovic
+export const OWNER_ID = envId('KIRA_OWNER_ID') ?? '437262688930889730'; // Kacper (kacpherek); Ludovic (622720516779802630) left the project
 export const SERVER = {
   name: 'Horizon',
   description: 'Minecraft Java Edition rewritten in Rust. Bugs, ideas, releases. playhorizon.dev · Not affiliated with Mojang/Microsoft.', // 120 max

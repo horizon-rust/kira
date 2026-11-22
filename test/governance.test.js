@@ -17,16 +17,16 @@ const teamroles = await import('../src/features/teamroles.js');
 process.env.KIRA_DECISIONS = join(mkdtempSync(join(tmpdir(), 'kira-governance-')), 'decisions.json');
 const poll = await import('../src/features/poll.js');
 
-const KACPER = '437262688930889730';
+const MEMBER = '777346923232886784'; // rdbtCVS: a founding council member who is not the owner
 const OUTSIDER = '111111111111111111';
 const gov = (on, extra = {}) => ({ ...GOVERNANCE, on, ...extra });
 
 test('off by default: no one is on the council and every power is the owner\'s, as before', () => {
   assert.equal(GOVERNANCE.on, false);
-  assert.equal(kit.isCouncil(KACPER, { state: {}, gov: GOVERNANCE }), false);
+  assert.equal(kit.isCouncil(MEMBER, { state: {}, gov: GOVERNANCE }), false);
   for (const power of Object.keys(kit.POWERS)) {
     assert.equal(kit.may(power, OWNER_ID, { state: {}, gov: GOVERNANCE, ownerId: OWNER_ID }), true, power);
-    assert.equal(kit.may(power, KACPER, { state: {}, gov: GOVERNANCE, ownerId: OWNER_ID }), false, power);
+    assert.equal(kit.may(power, MEMBER, { state: {}, gov: GOVERNANCE, ownerId: OWNER_ID }), false, power);
   }
 });
 
@@ -41,12 +41,12 @@ test('on: the founding six, the founder included, are the council; nobody else',
 
 test('on: council powers go to any council member; the account holder keeps his own', () => {
   const ctx = { state: {}, gov: gov(true), ownerId: OWNER_ID };
-  assert.equal(kit.may('team-vote', KACPER, ctx), true);
+  assert.equal(kit.may('team-vote', MEMBER, ctx), true);
   assert.equal(kit.may('team-vote', OWNER_ID, ctx), true, 'the founder as one of the council');
   assert.equal(kit.may('team-vote', OUTSIDER, ctx), false);
-  assert.equal(kit.may('kira-ai', KACPER, ctx), false, "Kira's AI budget is the account holder's");
+  assert.equal(kit.may('kira-ai', MEMBER, ctx), false, "Kira's AI budget is the account holder's");
   assert.equal(kit.may('kira-ai', OWNER_ID, ctx), true);
-  assert.equal(kit.may('org-chart-owner', KACPER, ctx), false, 'the Founder tier stays his, with no power');
+  assert.equal(kit.may('org-chart-owner', MEMBER, ctx), false, 'the Founder tier stays his, with no power');
   assert.throws(() => kit.may('no-such-power', OWNER_ID, ctx), /unknown power/);
   for (const [name, p] of Object.entries(kit.POWERS)) assert.ok(['council', 'account', 'unchanged'].includes(p.kind), name);
 });
@@ -59,8 +59,8 @@ test('the registry changes only through change(): a stored council wins over the
   assert.equal(Object.keys(GOVERNANCE.founding).length, 6, 'the config list is never written');
   const state = { council: added.council };
   assert.equal(kit.isCouncil(OUTSIDER, { state, gov: g }), true);
-  const removed = kit.change(state, g, { id: KACPER, add: false });
-  assert.equal(kit.isCouncil(KACPER, { state: { council: removed.council }, gov: g }), false);
+  const removed = kit.change(state, g, { id: MEMBER, add: false });
+  assert.equal(kit.isCouncil(MEMBER, { state: { council: removed.council }, gov: g }), false);
   assert.match(kit.change(state, g, { id: OUTSIDER, add: true }).why, /Already/);
   assert.match(kit.change({}, g, { id: OUTSIDER, add: false }).why, /Not on the council/);
   assert.match(kit.change({}, g, { id: 'abc', add: true }).why, /Discord member id/);
