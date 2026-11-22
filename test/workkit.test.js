@@ -84,11 +84,12 @@ test('#releases: only the Horizon game and launcher', () => {
 test('the Horizon-only layout: #updates replaces the board channels, the old scope is gone, retired roles are gone', () => {
   const horizon = LAYOUT.find((g) => g.key === 'horizon');
   const keys = horizon.channels.map((c) => c.key);
-  for (const k of ['horizonbugs', 'horizonideas', 'horizonchat', 'showcase', 'releases', 'updates']) assert.ok(keys.includes(k), k);
-  assert.ok(LAYOUT.find((g) => g.key === 'start').channels.some((c) => c.key === 'horizoninfo'), 'the download is in start here');
-  const official = LAYOUT.find((g) => g.key === 'start').channels.find((c) => c.key === 'officialserver');
-  assert.ok(official?.readonly, 'the official server has a read-only channel in start here');
-  assert.equal(horizon.channels.find((c) => c.key === 'updates').readonly, true);
+  for (const k of ['horizonbugs', 'horizonideas', 'horizonchat', 'showcase', 'releases']) assert.ok(keys.includes(k), k);
+  const start = LAYOUT.find((g) => g.key === 'start');
+  assert.ok(start.channels.some((c) => c.key === 'horizoninfo'), 'the download is in start here');
+  const official = LAYOUT.find((g) => g.key === 'smp').channels.find((c) => c.key === 'officialserver');
+  assert.ok(official?.readonly, 'the official server has a read-only channel in its own category');
+  assert.equal(start.channels.find((c) => c.key === 'updates').readonly, true);
   for (const r of REPLACED) {
     assert.ok(!LAYOUT.some((g) => g.channels.some((c) => c.key === r.key)), `${r.key} is replaced but in the layout`);
     assert.ok(LAYOUT.some((g) => g.channels.some((c) => c.key === r.by)), `${r.key} is replaced by ${r.by}, which is not in the layout`);

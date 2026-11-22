@@ -127,8 +127,8 @@ export const RETIRED_ROLES = ['videos', 'beatmaker', 'rapper', 'singer', 'youtub
 // /done puts on a post (solved, taken, found…); `react` the reactions Kira adds; `every` the minimum time
 // between two posts by the same member (seconds); `gallery` for media forums.
 // `was` on a category: the name it had, so setup moves it instead of making a new one.
-// LAYOUT follows the live server (2026-11-01): `name` is the channel's exact name there, decoration included
-// ("💬│horizon-chat"); texts still write #horizon-chat. `aka`: names the channel or category went by, found by setup
+// LAYOUT follows the live server (2026-11-22): `name` is the channel's exact name there, decoration included
+// ("💬・horizon-chat"); texts still write #horizon-chat. `aka`: names the channel or category went by, found by setup
 // and by texts' #mentions. `id`: pins a channel that exists (setup never makes a second one). `bitrate`: a voice channel's.
 
 const LINK_OR_FILE = 'a file or a link';
@@ -147,31 +147,41 @@ const CLEARED = ' Messages older than a day are cleared every 6 hours; pins stay
 
 export const LAYOUT = [
   {
-    key: 'start', category: 'PLAYHORIZON.DEV', aka: ['👋 start here'],
+    key: 'start', category: 'Start here', aka: ['👋 start here', 'PLAYHORIZON.DEV', 'Horizon Info'],
     channels: [
-      { key: 'welcome', name: 'ping-roles', aka: ['welcome'], type: 'announcement', readonly: true, topic: 'Start here: what Horizon is, where everything is, and your roles (buttons below).' },
-      { key: 'newmembers', name: 'new-members', type: 'text', readonly: true, topic: 'Everyone who joins, welcomed here.' },
-      { key: 'horizoninfo', name: 'horizon-info', type: 'text', readonly: true, topic: 'Horizon: Minecraft Java Edition rewritten in Rust. What it is, the download, the disclaimer.' },
-      // Ludovic, 2026-10-29: Horizon's official survival server; the game and the launcher list it. Hosted by Sculk since 2026-10-31.
-      { key: 'officialserver', name: '🗝️│join-server', aka: ['official-server'], type: 'text', readonly: true, staffPost: true, topic: 'Official Horizon SMP, hosted by https://sculkhosting.com : play.playhorizon.dev' },
-      { key: 'faq', name: 'faq', type: 'text', readonly: true, topic: 'Every question you might have, answered: downloading Horizon, posting a bug, contributing, roles, the mods.' },
-      { key: 'rules', name: 'rules', type: 'text', readonly: true, topic: 'The rules. Kira enforces them, day and night.' },
+      { key: 'rules', name: '📜・rules', type: 'text', readonly: true, topic: 'The rules. Kira enforces them, day and night.' },
+      { key: 'faq', name: '📋・faq', type: 'text', readonly: true, topic: 'Every question you might have, answered: downloading Horizon, posting a bug, contributing, roles, the mods.' },
+      { key: 'announcements', name: '📢・announcements', aka: ['📢│announcements'], type: 'announcement', readonly: true, topic: 'Big Horizon news. Pick the 📣 Big news role to get pinged.' },
+      { key: 'updates', name: '📰・updates', aka: ['📰│updates'], type: 'text', readonly: true, topic: 'What changed in Horizon: merged work grouped by roadmap item, releases, the weekly summary, and the board at a glance. The full kanban and roadmap: playhorizon.dev/hub. Talk about it in #horizon-chat.' },
+      { key: 'welcome', name: '🔔・ping-roles', aka: ['welcome'], type: 'announcement', readonly: true, topic: 'Start here: what Horizon is, where everything is, and your roles (buttons below).' },
+      { key: 'horizoninfo', name: 'ℹ️・horizon-info', type: 'text', readonly: true, topic: 'Horizon: Minecraft Java Edition rewritten in Rust. What it is, the download, the disclaimer.' },
+      // In 👋 start here (Team, 2026-10-28). Ludovic, 2026-10-28: one channel for every way to support him: the Sculk affiliate link, his GitHub Sponsors (also the
+      // org-wide Sponsor button) and, later, a crypto address.
+      { key: 'sponsors', name: '💚・sponsors', aka: ['support-horizon'], type: 'text', readonly: true, topic: 'Every way to support Horizon: Sculk server hosting (affiliate link), GitHub Sponsors, and crypto (Bitcoin, Solana, Ethereum and EVM chains).' },
       // Kacper (kacpherek, Horizon Team) in #horizon-team, 2026-11-01: scam bots post in every channel, so one channel catches
       // them. Everyone sees it and can post in it (no flags: that is the trap). Whoever posts there is soft-banned (banned
       // with the last day of their messages deleted, then unbanned at once), src/features/moderation.js, MOD.honeypot.
-      { key: 'honeypot', name: '🚫│no-text', aka: ['do-not-post', '⚠️│do-not-post'], type: 'text', pin: 'honeypot', topic: '⚠️ DO NOT POST HERE. Anyone who posts in this channel is removed from the server instantly (banned, their last day of messages deleted, then unbanned). It exists to catch scam bots. You can rejoin, but please do not post.' },
-      { key: 'announcements', name: '📢│announcements', type: 'announcement', readonly: true, topic: 'Big Horizon news. Pick the 📣 Big news role to get pinged.' },
+      { key: 'honeypot', name: '🚫・no-text', aka: ['do-not-post', '⚠️│do-not-post', '🚫│no-text'], type: 'text', pin: 'honeypot', topic: '⚠️ DO NOT POST HERE. Anyone who posts in this channel is removed from the server instantly (banned, their last day of messages deleted, then unbanned). It exists to catch scam bots. You can rejoin, but please do not post.' },
+      { key: 'newmembers', name: 'new-members', type: 'text', readonly: true, topic: 'Everyone who joins, welcomed here.' },
       { key: 'ludovicvideos', name: 'ludovic-videos', type: 'announcement', readonly: true, topic: 'Ludovic\'s new YouTube videos, posted by Kira as they come out.' },
-      // In 👋 start here (Team, 2026-10-28). Ludovic, 2026-10-28: one channel for every way to support him: the Sculk affiliate link, his GitHub Sponsors (also the
-      // org-wide Sponsor button) and, later, a crypto address.
-      { key: 'sponsors', name: 'sponsors', aka: ['support-horizon'], type: 'text', readonly: true, topic: 'Every way to support Horizon: Sculk server hosting (affiliate link), GitHub Sponsors, and crypto (Bitcoin, Solana, Ethereum and EVM chains).' },
     ],
   },
   {
-    key: 'horizon', was: 'mine', category: 'HORIZON-GENERAL', aka: ['🌅 horizon'],
+    key: 'horizon', was: 'mine', category: 'Horizon', aka: ['🌅 horizon', 'HORIZON-GENERAL', 'Horizon Client'],
     channels: [
       {
-        key: 'horizonbugs', name: 'horizon-bugs', type: 'forum',
+        // Ludovic, 2026-10-30: help with Horizon, apart from the bugs. Everyone opens posts and writes in their own;
+        // 🤝 Support (and the staff) answer in every post, tag them solved and close them (`helpers`, src/permissions.js;
+        // `replies: 'helpers'`: Kira removes other members' replies, src/features/support.js). Never GitHub issues.
+        key: 'horizonsupport', name: '🆘・support', aka: ['horizon-support'], type: 'forum', helpers: ['support'], replies: 'helpers', done: '✅ solved',
+        topic: 'Help with Horizon: it won\'t start, it runs slowly, the launcher, sign-in, multiplayer. One post per problem, with the template. Kira gives a first answer, 🤝 Support helps.',
+        tags: [['🚀', 'launcher'], ['⛔', "can't start"], ['⚡', 'performance'], ['👤', 'account'], ['🌐', 'multiplayer'], ['❓', 'other'], ['✅', 'solved', true]],
+        guide: 'Something not working? Ask here: Horizon or the launcher won\'t start or install, it runs slowly, sign-in fails, you can\'t join a server. **One problem per post**, and **search first**: someone may have had the same one. Title: the problem in a few words ("Black screen after Play on Windows 11"). Pick a tag. Kira may give a first answer from the FAQ and Horizon\'s docs; then a 🤝 Support member or a mod helps you. Only you and 🤝 Support write in your post. Solved? Type `/done` in it. A bug you can make happen again, with the steps, goes in #horizon-bugs instead. Want to help people here? `/apply` for 🤝 Support.',
+        template: '**What\'s wrong:**\n**What I tried:**\n**Horizon or launcher version:** if you know it\n**OS, CPU, GPU:**\n+ a screenshot or the log file if you have one',
+        check: { min: 40, needs: [["What's wrong", /what'?s wrong|wrong|problem|issue/i], ['OS, CPU, GPU', /\b(os|windows|linux|mac|macos|gpu|nvidia|amd|intel|radeon|geforce)\b/i]] },
+      },
+      {
+        key: 'horizonbugs', name: '🐞・bugs', aka: ['horizon-bugs'], type: 'forum',
         // Ludovic, 2026-10-30: confirmed, reproducible bugs only; "I can't start or play" goes to #horizon-support.
         topic: 'Reproducible bugs in the game or the launcher: something that goes wrong every time you do the same thing. One bug per post, with the template. Can\'t start or play, or need help? #horizon-support. Search first: if it\'s already reported, add your details in that post.',
         tags: [['💥', 'crash'], ['🖼️', 'rendering'], ['🎮', 'gameplay'], ['🌍', 'world gen'], ['⚡', 'performance'], ['🔊', 'sound'], ['🖥️', 'install / launch'], ['🔍', 'confirmed', true], ['🔁', 'duplicate', true], ['✅', 'fixed', true], ['📝', 'via /report', true]],
@@ -180,27 +190,15 @@ export const LAYOUT = [
         check: { min: 80, needs: [['What I did', /what i did|steps/i], ['What happened', /what happened|happen/i], ['What I expected', /expect/i], ['OS, CPU, GPU', /\b(os|windows|linux|mac|macos|gpu|nvidia|amd|intel|radeon|geforce)\b/i]] },
       },
       {
-        // Ludovic, 2026-10-30: help with Horizon, apart from the bugs. Everyone opens posts and writes in their own;
-        // 🤝 Support (and the staff) answer in every post, tag them solved and close them (`helpers`, src/permissions.js;
-        // `replies: 'helpers'`: Kira removes other members' replies, src/features/support.js). Never GitHub issues.
-        key: 'horizonsupport', name: 'horizon-support', type: 'forum', helpers: ['support'], replies: 'helpers', done: '✅ solved',
-        topic: 'Help with Horizon: it won\'t start, it runs slowly, the launcher, sign-in, multiplayer. One post per problem, with the template. Kira gives a first answer, 🤝 Support helps.',
-        tags: [['🚀', 'launcher'], ['⛔', "can't start"], ['⚡', 'performance'], ['👤', 'account'], ['🌐', 'multiplayer'], ['❓', 'other'], ['✅', 'solved', true]],
-        guide: 'Something not working? Ask here: Horizon or the launcher won\'t start or install, it runs slowly, sign-in fails, you can\'t join a server. **One problem per post**, and **search first**: someone may have had the same one. Title: the problem in a few words ("Black screen after Play on Windows 11"). Pick a tag. Kira may give a first answer from the FAQ and Horizon\'s docs; then a 🤝 Support member or a mod helps you. Only you and 🤝 Support write in your post. Solved? Type `/done` in it. A bug you can make happen again, with the steps, goes in #horizon-bugs instead. Want to help people here? `/apply` for 🤝 Support.',
-        template: '**What\'s wrong:**\n**What I tried:**\n**Horizon or launcher version:** if you know it\n**OS, CPU, GPU:**\n+ a screenshot or the log file if you have one',
-        check: { min: 40, needs: [["What's wrong", /what'?s wrong|wrong|problem|issue/i], ['OS, CPU, GPU', /\b(os|windows|linux|mac|macos|gpu|nvidia|amd|intel|radeon|geforce)\b/i]] },
-      },
-      {
-        key: 'horizonideas', name: 'horizon-ideas', type: 'forum', react: ['👍', '👎'],
+        key: 'horizonideas', name: '💡・suggestions', aka: ['horizon-ideas'], type: 'forum', react: ['👍', '👎'],
         topic: 'One idea per post, with the template. Vote with 👍 and 👎. Kira sends each idea to the suggestion queue; picked ones become roadmap items (playhorizon.dev/hub).',
         tags: [['⚡', 'performance'], ['🧩', 'modding'], ['🌐', 'multiplayer'], ['🤖', 'mcp / agents'], ['🎬', 'video studio'], ['🎮', 'gameplay'], ['🚀', 'launcher'], ['💡', 'other'], ['📌', 'planned', true], ['✅', 'done', true], ['❌', "won't do", true]],
         guide: 'One idea per post. **Search first** and vote 👍 on the existing post rather than making a new one. Title: the idea in a few words. Horizon aims at 100% vanilla behaviour first: ideas that change gameplay come after that. Kira closes posts without the template after an hour. Each post goes to the suggestion queue the maintainers read: this forum is the only way in from Discord. The ones they pick become items on the roadmap at playhorizon.dev/hub. Ideas are not GitHub issues.',
         template: '**The idea:**\n**Why:** what it makes better\n**How it could work:** (optional)',
         check: { min: 40, needs: [['The idea', /the idea|idea/i], ['Why', /why/i]] },
       },
-      { key: 'horizonchat', name: '💬│horizon-chat', type: 'text', topic: 'Talk about Horizon. Need help (it won\'t start, it\'s slow, sign-in)? #horizon-support. Bugs go in #horizon-bugs and ideas in #horizon-ideas, so they don\'t get lost here.' + CLEARED },
       {
-        key: 'showcase', was: 'videofeedback', name: 'showcase', type: 'forum', gallery: true, reaction: '🔥', react: ['🔥'],
+        key: 'showcase', was: 'videofeedback', name: '🖼️・showcase', type: 'forum', gallery: true, reaction: '🔥', react: ['🔥'],
         topic: 'Your Horizon creations: YouTube videos, clips, screenshots, builds, worlds, redstone, benchmarks. One post each, with the template.',
         tags: [['🎬', 'video'], ['📸', 'screenshot'], ['🏰', 'build'], ['🎞️', 'clip'], ['🔴', 'redstone'], ['🌍', 'world'], ['⚡', 'benchmark'], ['🧩', 'mod'], ['⭐', 'featured', true]],
         guide: 'Show what you made **in Horizon**: a video, a clip, screenshots, a build, a benchmark. One post per creation (updates go in your own post), one new post every hour at most. Your own YouTube videos about Horizon are welcome here: this is the place for them. A screenshot, a video or a link is required. Content that isn\'t about Horizon goes in #general.',
@@ -208,88 +206,90 @@ export const LAYOUT = [
         // The title and a line of text say what it is; matching the words "what"/"this" closed complete posts.
         check: { media: true, min: 20 },
       },
-      { key: 'modding', name: '🧩│modding', type: 'text', topic: 'Making Horizon mods: content mods (.hmod), native mods, porting Java mods, the registry. Ask for help, share work in progress, compare notes. Finished mods go in #showcase; published ones on playhorizon.dev/mods. Guides: docs/mods.md and docs/native-mods.md.' },
+      { key: 'horizonchat', name: '💬・horizon-chat', aka: ['💬│horizon-chat'], type: 'text', topic: 'Talk about Horizon. Need help (it won\'t start, it\'s slow, sign-in)? #horizon-support. Bugs go in #horizon-bugs and ideas in #horizon-ideas, so they don\'t get lost here.' + CLEARED },
+      { key: 'modding', name: '🧩・modding', aka: ['🧩│modding'], type: 'text', topic: 'Making Horizon mods: content mods (.hmod), native mods, porting Java mods, the registry. Ask for help, share work in progress, compare notes. Finished mods go in #showcase; published ones on playhorizon.dev/mods. Guides: docs/mods.md and docs/native-mods.md.' },
       { key: 'releases', name: '📰│releases', type: 'text', readonly: true, topic: 'Every new Horizon version and launcher, posted by Kira. Pick the 📦 Releases role to get pinged.' },
-      { key: 'updates', name: '📰│updates', type: 'text', readonly: true, topic: 'What changed in Horizon: merged work grouped by roadmap item, releases, the weekly summary, and the board at a glance. The full kanban and roadmap: playhorizon.dev/hub. Talk about it in #horizon-chat.' },
+    ],
+  },
+  {
+    key: 'general', category: 'Community', aka: ['💬 general', 'GENERAL'],
+    channels: [
+      // Ludovic, 2026-10-30: #off-topic merged into #general (REPLACED): one chat for anything.
+      { key: 'general', name: '☕・general-chat', aka: ['general'], type: 'text', topic: 'Talk about anything: other games, music, AI coding, life. Horizon talk is welcome too, though #horizon-chat is its home; problems with Horizon go in #horizon-support. English please, so everyone can follow; other languages have their own channels in 🌍 languages.' + CLEARED },
+      { key: 'introductions', name: '👋・introductions', type: 'text', pin: 'intro', topic: 'Say hi once, with the template in the pinned message. One introduction per person.' },
+      { key: 'halloffame', name: '🏆・hall-of-fame', type: 'text', readonly: true, topic: 'Messages that got 5 ⭐. React ⭐ to a message you love to send it here.' },
+      { key: 'memes', name: '😂・memes', type: 'text', topic: 'Memes and funny stuff (Minecraft ones welcome). SFW only. No XP here.' },
+      { key: 'botcommands', name: '🤖・bot-commands', type: 'text', topic: 'Use Kira here: /rank, /leaderboard, /working, /remind, /userinfo… Level-ups are announced here. No XP here.' },
     ],
   },
   {
     // The official server's chat bridge (asked through Ludovic, 2026-10-31): posted by its horizon-server through a webhook
     // ([discord] in server.toml). `id` pins the channel that exists, so setup never makes a second one.
-    key: 'smp', category: 'HORIZONSMP',
+    key: 'smp', category: 'Official server', aka: ['HORIZONSMP', 'Horizon Official Server'],
     channels: [
-      { key: 'serverchat', id: '1566146381931094148', name: '🌐│server-chat', aka: ['server-chat'], type: 'text', readonly: true, staffPost: true, topic: 'Live chat of the official server (play.playhorizon.dev), drawn as in game. Read-only: talk in game.' },
+      // Ludovic, 2026-10-29: Horizon's official survival server; the game and the launcher list it. Hosted by Sculk since 2026-10-31.
+      { key: 'officialserver', name: '🗝️・join-server', aka: ['official-server', '🗝️│join-server'], type: 'text', readonly: true, staffPost: true, topic: 'Official Horizon SMP, hosted by https://sculkhosting.com : play.playhorizon.dev' },
+      { key: 'serverchat', id: '1566146381931094148', name: '🎮・server-chat', aka: ['server-chat', '🌐│server-chat'], type: 'text', readonly: true, staffPost: true, topic: 'Live chat of the official server (play.playhorizon.dev), drawn as in game. Read-only: talk in game.' },
     ],
   },
   {
     // Ludovic, 2026-10-28 ("rethink the architecture"): the contributors and the Team get a place of their own, apart
     // from the players' channels (horizon-parity agent-state/discord-arch-1.md).
-    key: 'contributing', category: '🛠️ CONTRIBUTORS', aka: ['🛠️ contributing'],
+    key: 'contributing', category: 'Development', aka: ['🛠️ contributing', '🛠️ CONTRIBUTORS'],
     channels: [
       // writers: everyone reads; only the mods and these roles write, open threads and write in them (src/permissions.js).
-      { key: 'contributors', name: 'contributors', type: 'text', writers: ['contributor', 'team'], topic: "Where Horizon's contributors talk. Everyone can read. To write: have a merged PR, then `/link-github` + `/verify-github`." },
+      { key: 'contributors', name: '🛠️・contributors', type: 'text', writers: ['contributor', 'team'], topic: "Where Horizon's contributors talk. Everyone can read. To write: have a merged PR, then `/link-github` + `/verify-github`." },
       // members: only these roles (and Kira, Ludovic) see it, write and open threads (src/permissions.js).
-      { key: 'horizonteam', name: 'horizon-team', type: 'text', members: ['team'], topic: 'Horizon Team only: the maintainers and the core contributors.' },
-    ],
-  },
-  {
-    key: 'general', category: 'GENERAL', aka: ['💬 general'],
-    channels: [
-      // Ludovic, 2026-10-30: #off-topic merged into #general (REPLACED): one chat for anything.
-      { key: 'general', name: 'general-chat', aka: ['general'], type: 'text', topic: 'Talk about anything: other games, music, AI coding, life. Horizon talk is welcome too, though #horizon-chat is its home; problems with Horizon go in #horizon-support. English please, so everyone can follow; other languages have their own channels in 🌍 languages.' + CLEARED },
-      { key: 'introductions', name: 'introductions', type: 'text', pin: 'intro', topic: 'Say hi once, with the template in the pinned message. One introduction per person.' },
-      { key: 'halloffame', name: 'hall-of-fame', type: 'text', readonly: true, topic: 'Messages that got 5 ⭐. React ⭐ to a message you love to send it here.' },
-      { key: 'memes', name: 'memes', type: 'text', topic: 'Memes and funny stuff (Minecraft ones welcome). SFW only. No XP here.' },
-      { key: 'botcommands', name: 'bot-commands', type: 'text', topic: 'Use Kira here: /rank, /leaderboard, /working, /remind, /userinfo… Level-ups are announced here. No XP here.' },
+      { key: 'horizonteam', name: '🌌・horizon-team', type: 'text', members: ['team'], topic: 'Horizon Team only: the maintainers and the core contributors.' },
     ],
   },
   {
     // Ludovic, 2026-10-28: players asked for their language (Russian speakers say they are ~40 %); then "add more
     // different language channels". Everyone sees all of them (default channels; Ludovic, 2026-10-28). Re-measured on
     // 2026-11-11: a channel with fewer than ~5 people writing is proposed for removal.
-    key: 'languages', category: '🌍 languages',
+    key: 'languages', category: 'Translations & languages', aka: ['🌍 languages'],
     channels: [
-      { key: 'russian', name: 'русский', type: 'text', topic: 'Общение на русском: Horizon и всё остальное. Баги — в #horizon-bugs, проблемы (не запускается, тормозит, вход в аккаунт) — в #horizon-support, идеи — в #horizon-ideas.' },
-      { key: 'portuguese', name: 'português', type: 'text', topic: 'Conversa em português: o Horizon e tudo mais. Bugs vão em #horizon-bugs, problemas (não abre, lento, login) em #horizon-support e ideias em #horizon-ideas.' },
-      { key: 'spanish', name: 'español', type: 'text', topic: 'Charla en español: Horizon y todo lo demás. Los bugs van en #horizon-bugs, los problemas (no arranca, va lento, inicio de sesión) en #horizon-support y las ideas en #horizon-ideas.' },
-      { key: 'french', name: 'français', type: 'text', topic: 'On parle français : Horizon et tout le reste. Les bugs vont dans #horizon-bugs, les problèmes (ne démarre pas, lent, connexion) dans #horizon-support et les idées dans #horizon-ideas (en anglais).' },
-      { key: 'german', name: 'deutsch', type: 'text', topic: 'Auf Deutsch: Horizon und alles andere. Bugs gehören in #horizon-bugs, Probleme (startet nicht, langsam, Anmeldung) in #horizon-support, Ideen in #horizon-ideas (auf Englisch).' },
-      { key: 'italian', name: 'italiano', type: 'text', topic: 'Si parla italiano: Horizon e tutto il resto. I bug vanno in #horizon-bugs, i problemi (non si avvia, è lento, accesso) in #horizon-support e le idee in #horizon-ideas (in inglese).' },
-      { key: 'dutch', name: 'nederlands', type: 'text', topic: 'Nederlands gesprek: Horizon en al het andere. Bugs gaan in #horizon-bugs, problemen (start niet, traag, inloggen) in #horizon-support en ideeën in #horizon-ideas (in het Engels). Moderator: yn4p.' },
-      { key: 'polish', name: 'polski', type: 'text', topic: 'Rozmowy po polsku: Horizon i wszystko inne. Błędy zgłaszaj w #horizon-bugs, problemy (nie uruchamia się, działa wolno, logowanie) w #horizon-support, pomysły w #horizon-ideas (po angielsku).' },
-      { key: 'turkish', name: 'türkçe', type: 'text', topic: 'Türkçe sohbet: Horizon ve diğer her şey. Hatalar #horizon-bugs kanalına, sorunlar (açılmıyor, yavaş, giriş) #horizon-support kanalına, fikirler #horizon-ideas kanalına (İngilizce).' },
-      { key: 'chinese', name: '中文', type: 'text', topic: '用中文聊天：Horizon 和其他一切。Bug 请发到 #horizon-bugs，问题（无法启动、卡顿、登录）请发到 #horizon-support，想法请发到 #horizon-ideas（用英文）。' },
-      { key: 'japanese', name: '日本語', type: 'text', topic: '日本語で話そう：Horizon のことも、それ以外も。バグは #horizon-bugs へ、困りごと（起動しない、重い、ログイン）は #horizon-support へ、アイデアは #horizon-ideas へ（英語で）。' },
+      { key: 'russian', name: '🇷🇺・русский', type: 'text', topic: 'Общение на русском: Horizon и всё остальное. Баги — в #horizon-bugs, проблемы (не запускается, тормозит, вход в аккаунт) — в #horizon-support, идеи — в #horizon-ideas.' },
+      { key: 'portuguese', name: '🇵🇹・português', type: 'text', topic: 'Conversa em português: o Horizon e tudo mais. Bugs vão em #horizon-bugs, problemas (não abre, lento, login) em #horizon-support e ideias em #horizon-ideas.' },
+      { key: 'spanish', name: '🇪🇸・español', type: 'text', topic: 'Charla en español: Horizon y todo lo demás. Los bugs van en #horizon-bugs, los problemas (no arranca, va lento, inicio de sesión) en #horizon-support y las ideas en #horizon-ideas.' },
+      { key: 'french', name: '🇫🇷・français', type: 'text', topic: 'On parle français : Horizon et tout le reste. Les bugs vont dans #horizon-bugs, les problèmes (ne démarre pas, lent, connexion) dans #horizon-support et les idées dans #horizon-ideas (en anglais).' },
+      { key: 'german', name: '🇩🇪・deutsch', type: 'text', topic: 'Auf Deutsch: Horizon und alles andere. Bugs gehören in #horizon-bugs, Probleme (startet nicht, langsam, Anmeldung) in #horizon-support, Ideen in #horizon-ideas (auf Englisch).' },
+      { key: 'italian', name: '🇮🇹・italiano', type: 'text', topic: 'Si parla italiano: Horizon e tutto il resto. I bug vanno in #horizon-bugs, i problemi (non si avvia, è lento, accesso) in #horizon-support e le idee in #horizon-ideas (in inglese).' },
+      { key: 'dutch', name: '🇳🇱・nederlands', type: 'text', topic: 'Nederlands gesprek: Horizon en al het andere. Bugs gaan in #horizon-bugs, problemen (start niet, traag, inloggen) in #horizon-support en ideeën in #horizon-ideas (in het Engels). Moderator: yn4p.' },
+      { key: 'polish', name: '🇵🇱・polski', type: 'text', topic: 'Rozmowy po polsku: Horizon i wszystko inne. Błędy zgłaszaj w #horizon-bugs, problemy (nie uruchamia się, działa wolno, logowanie) w #horizon-support, pomysły w #horizon-ideas (po angielsku).' },
+      { key: 'turkish', name: '🇹🇷・türkçe', type: 'text', topic: 'Türkçe sohbet: Horizon ve diğer her şey. Hatalar #horizon-bugs kanalına, sorunlar (açılmıyor, yavaş, giriş) #horizon-support kanalına, fikirler #horizon-ideas kanalına (İngilizce).' },
+      { key: 'chinese', name: '🇨🇳・中文', type: 'text', topic: '用中文聊天：Horizon 和其他一切。Bug 请发到 #horizon-bugs，问题（无法启动、卡顿、登录）请发到 #horizon-support，想法请发到 #horizon-ideas（用英文）。' },
+      { key: 'japanese', name: '🇯🇵・日本語', type: 'text', topic: '日本語で話そう：Horizon のことも、それ以外も。バグは #horizon-bugs へ、困りごと（起動しない、重い、ログイン）は #horizon-support へ、アイデアは #horizon-ideas へ（英語で）。' },
     ],
   },
   {
-    key: 'voice', category: '🔊 voice',
+    key: 'voice', category: 'Voice', aka: ['🔊 voice'],
     channels: [
-      { key: 'lounge', name: 'Lounge', type: 'voice', bitrate: 256000 },
+      { key: 'lounge', name: '🎤・Lounge', type: 'voice', bitrate: 256000 },
+      { key: 'lobby', name: '➕ ・Create A Room', aka: ['➕ create your room'], type: 'voice', bitrate: 256000, lobby: true },
+      { key: 'ludovic', name: '🎙️ ludovic', type: 'voice', bitrate: 256000, locked: true },
       { key: 'gaming', name: 'Gaming', type: 'voice', bitrate: 256000 },
       { key: 'waiting', name: '⏳ waiting room', type: 'voice', bitrate: 256000 },
-      { key: 'ludovic', name: '🎙️ ludovic', type: 'voice', bitrate: 256000, locked: true },
-      { key: 'lobby', name: '➕ create your room', type: 'voice', bitrate: 256000, lobby: true },
     ],
   },
   {
-    key: 'staff', category: '🛡️ staff', staff: true,
+    key: 'staff', category: 'Staff', aka: ['🛡️ staff'], staff: true,
     channels: [
       { key: 'modchat', name: 'mod-chat', type: 'text', staff: true },
-      // Batch moderation's flags and image checks with their buttons, and the weekly accuracy line (rdbt, 2026-11-09: #mod-chat is for the mods talking). Kira makes it at start when missing (src/features/modcases.js).
-      { key: 'modflags', name: 'mod-flags', type: 'text', staff: true, topic: "Kira's batch moderation: the flags (and image checks) with Confirm / Dismiss / Change action, CSAM alerts, and Monday's accuracy line. Mods decide here; talk in #mod-chat." },
       { key: 'modlog', name: 'mod-log', type: 'text', staff: true, topic: 'Kira logs here: joins (and the invite they used), leaves, deleted and edited messages, warnings, timeouts, bans, raids, AutoMod.' },
-      // mod-log split (pointofpressure, 2026-11-01): the numbered cases, joins and leaves, and Kira's AI lines each get their own.
-      { key: 'modactions', name: 'mod-actions', type: 'text', staff: true, topic: 'The numbered cases: every timeout, quarantine, ban, unban and kick, by a mod or by Kira, and the appeals\' outcomes. The one channel to watch.' },
-      { key: 'joinleave', name: 'join-leave', type: 'text', staff: true, topic: 'Joins (account age, the invite they used) and leaves, grouped every minute.' },
-      { key: 'kirahandoffs', name: 'kira-handoffs', type: 'text', staff: true, topic: "Kira's AI: the questions she passes to the team, her answers and their cost." },
-      // Only 🔒 Quarantined members (and the staff) see it, in the staff category; read and press the button only: Kira's pinned "Open appeal" form (src/features/modcases.js).
-      { key: 'appeal', name: 'appeal', type: 'text', quarantine: true, topic: 'Quarantined? Press "Open appeal" below: a short form the mods read and decide on.' },
       { key: 'reports', name: 'reports', type: 'text', staff: true, topic: 'Reports from members: /report-member and "Report to mods" on a message.' },
       { key: 'modmail', name: 'mod-mail', type: 'text', staff: true, topic: "Members DM Kira; each conversation is a thread here. Write in the thread to answer (start with // for a note they don't see, //close to close)." },
       { key: 'discordupdates', name: 'discord-updates', type: 'text', staff: true, topic: 'Messages from Discord to community servers.' },
       { key: 'roadmapsuggestions', name: 'roadmap-suggestions', type: 'text', staff: true, topic: 'The suggestion queue: #horizon-ideas posts. A good one becomes a roadmap item (a pull request to roadmap.toml), never an issue. Kira posts here once ROADMAP_SUGGESTIONS_CHANNEL_ID is this channel\'s ID.' },
       { key: 'agentlog', name: 'agent-log', type: 'text', staff: true, topic: "Every call contributors' AI agents make through Kira's MCP server: who (the token's owner), which tool, the outcome. Tokens: /agent tokens member:." },
+      // Only 🔒 Quarantined members (and the staff) see it, in the staff category; read and press the button only: Kira's pinned "Open appeal" form (src/features/modcases.js).
+      { key: 'appeal', name: 'appeal', type: 'text', quarantine: true, topic: 'Quarantined? Press "Open appeal" below: a short form the mods read and decide on.' },
+      // mod-log split (pointofpressure, 2026-11-01): the numbered cases, joins and leaves, and Kira's AI lines each get their own.
+      { key: 'modactions', name: 'mod-actions', type: 'text', staff: true, topic: 'The numbered cases: every timeout, quarantine, ban, unban and kick, by a mod or by Kira, and the appeals\' outcomes. The one channel to watch.' },
+      { key: 'joinleave', name: 'join-leave', type: 'text', staff: true, topic: 'Joins (account age, the invite they used) and leaves, grouped every minute.' },
+      { key: 'kirahandoffs', name: 'kira-handoffs', type: 'text', staff: true, topic: "Kira's AI: the questions she passes to the team, her answers and their cost." },
+      // Batch moderation's flags and image checks with their buttons, and the weekly accuracy line (rdbt, 2026-11-09: #mod-chat is for the mods talking). Kira makes it at start when missing (src/features/modcases.js).
+      { key: 'modflags', name: 'mod-flags', type: 'text', staff: true, topic: "Kira's batch moderation: the flags (and image checks) with Confirm / Dismiss / Change action, CSAM alerts, and Monday's accuracy line. Mods decide here; talk in #mod-chat." },
     ],
   },
 ];

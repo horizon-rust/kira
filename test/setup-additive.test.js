@@ -16,12 +16,18 @@ const { linkify, handles, plain, channelTopic } = await import('../src/texts.js'
 const { applyAutomod, automodRules } = await import('../src/automod.js');
 const { overwrites } = await import('../src/permissions.js');
 
-const live = JSON.parse(readFileSync(new URL('./fixtures/live-channels-2026-11-01.json', import.meta.url), 'utf8'));
+// 2026-11-22: reconstructed, not a REST export: the 2026-11-01 export with the names, categories and order the 2026-11-22
+// survey and tidy-up recorded (horizon-ops discord-restructure). Channels recorded without an id are left out of it.
+const live = JSON.parse(readFileSync(new URL('./fixtures/live-channels-2026-11-22.json', import.meta.url), 'utf8'));
+const live1101 = JSON.parse(readFileSync(new URL('./fixtures/live-channels-2026-11-01.json', import.meta.url), 'utf8'));
 const specs = LAYOUT.flatMap((g) => g.channels);
 const spec = (key) => specs.find((c) => c.key === key);
 const group = (key) => LAYOUT.find((g) => g.key === key);
-// Added after the 2026-11-01 snapshot (mod cases, src/features/modcases.js): Kira makes them at start when missing.
-const NEW_CHANNELS = ['create #🧩│modding in HORIZON-GENERAL', 'create #mod-flags in 🛡️ staff', 'create #mod-actions in 🛡️ staff', 'create #join-leave in 🛡️ staff', 'create #kira-handoffs in 🛡️ staff', 'create #appeal in 🛡️ staff'];
+// Not in the 2026-11-22 fixture: #releases, Gaming and the waiting room (not on the live server), and the mod-case channels
+// (src/features/modcases.js, made at start when missing; live, but recorded without an id).
+const NEW_CHANNELS = ['create #📰│releases in Horizon', 'create #Gaming in Voice', 'create #⏳ waiting room in Voice', 'create #appeal in Staff', 'create #mod-actions in Staff', 'create #join-leave in Staff', 'create #kira-handoffs in Staff', 'create #mod-flags in Staff'];
+// On the live server these sit where LAYOUT has no group for them (above the categories, Staff, Archive, Topics).
+const MOVES = ['move #🚫・no-text to Start here', 'move #new-members to Start here', 'move #ludovic-videos to Start here', 'move #🧩・modding to Horizon'];
 const structure = (lines) => lines.filter((l) => /^(rename|retype|move|bitrate)/.test(l) || / category /.test(l));
 
 test('arguments: nothing is additive; --apply-layout prints the diff; it only acts with --yes too', () => {
@@ -41,30 +47,33 @@ test('setup.js refuses a bad command line before it touches anything', () => {
   }
 });
 
-test('LAYOUT agrees with the live server of 2026-11-01: no rename, retype, move or bitrate to apply', () => {
+test('LAYOUT agrees with the live server of 2026-11-22: no rename, retype or bitrate to apply, and only the known moves', () => {
   const state = { channels: {}, roles: {} };
-  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), []);
+  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), MOVES);
+  assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => / order /.test(l)), 'categories and channels in the live order');
   // …found by name alone, with an empty state: only the channels added since would be created
   assert.deepEqual(layoutDiff({ layout: LAYOUT, live, state }).filter((l) => l.startsWith('create')), NEW_CHANNELS);
 });
 
 test('the names and types the live server has today', () => {
   const name = (key) => spec(key).name;
-  assert.equal(name('general'), 'general-chat');
-  assert.equal(name('horizonchat'), '💬│horizon-chat');
-  assert.equal(name('updates'), '📰│updates');
+  assert.equal(name('general'), '☕・general-chat');
+  assert.equal(name('horizonchat'), '💬・horizon-chat');
+  assert.equal(name('horizonbugs'), '🐞・bugs');
+  assert.equal(name('horizonsupport'), '🆘・support');
+  assert.equal(name('horizonideas'), '💡・suggestions');
+  assert.equal(name('updates'), '📰・updates');
   assert.equal(name('releases'), '📰│releases');
-  assert.equal(name('announcements'), '📢│announcements');
-  assert.equal(name('officialserver'), '🗝️│join-server');
-  assert.equal(name('welcome'), 'ping-roles');
-  assert.equal(name('sponsors'), 'sponsors');
+  assert.equal(name('announcements'), '📢・announcements');
+  assert.equal(name('officialserver'), '🗝️・join-server');
+  assert.equal(name('welcome'), '🔔・ping-roles');
+  assert.equal(name('sponsors'), '💚・sponsors');
   assert.equal(name('ludovicvideos'), 'ludovic-videos');
-  assert.equal(name('honeypot'), '🚫│no-text');
-  assert.equal(name('serverchat'), '🌐│server-chat');
+  assert.equal(name('honeypot'), '🚫・no-text');
+  assert.equal(name('serverchat'), '🎮・server-chat');
   assert.equal(spec('welcome').type, 'announcement');
   assert.equal(spec('ludovicvideos').type, 'announcement');
-  assert.deepEqual(LAYOUT.map((g) => g.category).slice(0, 4), ['PLAYHORIZON.DEV', 'HORIZON-GENERAL', 'HORIZONSMP', '🛠️ CONTRIBUTORS']);
-  assert.equal(group('general').category, 'GENERAL');
+  assert.deepEqual(LAYOUT.map((g) => g.category), ['Start here', 'Horizon', 'Community', 'Official server', 'Development', 'Translations & languages', 'Voice', 'Staff']);
   assert.ok(spec('lounge').bitrate > 0, 'voice bitrates are LAYOUT\'s, not "the most the boosts allow"');
 });
 
@@ -77,7 +86,15 @@ test('#server-chat: the existing channel is found, with or without state, so set
   assert.equal(findChannel(chat, live, { channels: { serverchat: '1559242412121919620' } }).id, '1559242412121919620', 'the state wins');
   const stateWithMissing = { channels: { serverchat: 'deleted' } };
   assert.equal(findChannel(chat, live, stateWithMissing).id, chat.id, 'a stale id falls back to the name');
-  assert.ok(group('smp').channels.includes(chat), 'its category is HORIZONSMP, where it is');
+  assert.ok(group('smp').channels.includes(chat), 'its category is Official server, where it is');
+});
+
+test('every channel of 2026-11-01 is still found by name alone (its old names are in aka), as the same channel', () => {
+  for (const s of specs) {
+    const then = findChannel(s, live1101, { channels: {} }), now = findChannel(s, live, { channels: {} });
+    if (then && now) assert.equal(then.id, now.id, s.key);
+  }
+  for (const g of LAYOUT) assert.equal(findCategory(g, live1101, { channels: {} })?.id, findCategory(g, live, { channels: {} })?.id, g.key);
 });
 
 test('findChannel: state, then LAYOUT id, then the only match by name; copies stop setup; temporary rooms are skipped', () => {
@@ -94,9 +111,10 @@ test('findChannel: state, then LAYOUT id, then the only match by name; copies st
 
 test('findCategory: by state, else by its name or the name it had', () => {
   const g = group('start');
-  assert.equal(findCategory(g, live, { channels: {} }).name, 'PLAYHORIZON.DEV');
+  assert.equal(findCategory(g, live, { channels: {} }).name, 'Start here');
+  assert.equal(findCategory(g, live1101, { channels: {} }).name, 'PLAYHORIZON.DEV', 'the name of 2026-11-01 (aka)');
   assert.equal(findCategory(g, [{ id: '9', name: '👋 start here', type: 4 }], { channels: {} }).id, '9', 'old name (aka)');
-  assert.equal(findCategory(g, live, { channels: { 'cat:start': '1559242413732536381' } }).name, 'HORIZON-GENERAL', 'the state wins');
+  assert.equal(findCategory(g, live, { channels: { 'cat:start': '1559242413732536381' } }).name, 'Horizon', 'the state wins');
   assert.equal(findCategory(g, [{ id: '9', name: 'nothing', type: 4 }], { channels: {} }), null);
 });
 
@@ -111,17 +129,17 @@ test('layoutDiff lists every change --apply-layout --yes would make', () => {
   by('1559242374948061214').name = '👋 start here';        // category renamed
   stale.push({ id: '777', name: 'Extra', type: 2, parent_id: null, position: 0 });
   const lines = layoutDiff({ layout: LAYOUT, live: stale, state });
-  assert.ok(lines.includes('rename #general → "general-chat"'), lines.join('\n'));
+  assert.ok(lines.includes('rename #general → "☕・general-chat"'), lines.join('\n'));
   assert.ok(lines.some((l) => /^retype #ludovic-videos: text → announcement/.test(l)));
-  assert.ok(lines.some((l) => /^move #ping-roles to PLAYHORIZON.DEV/.test(l)));
-  assert.ok(lines.includes('bitrate of #Lounge: 384000 → 256000'));
-  assert.ok(lines.includes('rename category "👋 start here" → "PLAYHORIZON.DEV"'));
+  assert.ok(lines.some((l) => /^move #🔔・ping-roles to Start here/.test(l)));
+  assert.ok(lines.includes('bitrate of #🎤・Lounge: 384000 → 256000'));
+  assert.ok(lines.includes('rename category "👋 start here" → "Start here"'));
   assert.deepEqual(layoutDiff({ layout: LAYOUT, live, state }).filter((l) => l.startsWith('create')), NEW_CHANNELS);
   // a channel that is missing is a creation; a changed topic and a changed order show
   const fewer = live.filter((c) => c.id !== '1566413848678895626');
-  assert.ok(layoutDiff({ layout: LAYOUT, live: fewer, state }).includes('create #🚫│no-text in PLAYHORIZON.DEV'));
-  const moved = structuredClone(live); moved.find((c) => c.id === '1559242378085146704').position = 0;
-  assert.ok(layoutDiff({ layout: LAYOUT, live: moved, state }).includes('channel order in PLAYHORIZON.DEV differs'));
+  assert.ok(layoutDiff({ layout: LAYOUT, live: fewer, state }).includes('create #🚫・no-text in Start here'));
+  const moved = structuredClone(live); moved.find((c) => c.id === '1559242378085146704').position = 99;
+  assert.ok(layoutDiff({ layout: LAYOUT, live: moved, state }).includes('channel order in Start here differs'));
 });
 
 test('layoutDiff: topics (with their #mentions) and permission overwrites are compared too', () => {
@@ -130,15 +148,15 @@ test('layoutDiff: topics (with their #mentions) and permission overwrites are co
   const chat = topics.find((c) => c.id === '1559242412121919620');
   const want = channelTopic(spec('horizonchat'), { channels: { horizonsupport: '1565697670901800980', horizonbugs: '1559242573552558210', horizonideas: '1559242571929354364' } });
   chat.topic = want;
-  assert.ok(!layoutDiff({ layout: LAYOUT, live: topics, state }).some((l) => /topic of #💬│horizon-chat/.test(l)), 'the mentions resolve to the live ids');
+  assert.ok(!layoutDiff({ layout: LAYOUT, live: topics, state }).some((l) => /topic of #💬・horizon-chat/.test(l)), 'the mentions resolve to the live ids');
   chat.topic = 'something else';
-  assert.ok(layoutDiff({ layout: LAYOUT, live: topics, state }).includes('topic of #💬│horizon-chat differs'));
+  assert.ok(layoutDiff({ layout: LAYOUT, live: topics, state }).includes('topic of #💬・horizon-chat differs'));
 
   const ids = { everyone: GUILD_ID, mod: 'MOD', kira: 'KIRA', owner: OWNER_ID, roles: { team: 'TEAM' } };
   const wanted = (s, g, kind) => (kind === 'category' ? [] : overwrites(ids, s, g.staff));
   const withOw = live.map((c) => ({ ...c, permission_overwrites: [] }));
   const lines = layoutDiff({ layout: LAYOUT, live: withOw, state, wantedOverwrites: wanted });
-  assert.ok(lines.some((l) => /^permission overwrites of #rules differ: \+\[/.test(l)));
+  assert.ok(lines.some((l) => /^permission overwrites of #📜・rules differ: \+\[/.test(l)));
   assert.equal(overwriteLines([{ id: '1', type: 0, allow: '0', deny: '0' }]).length, 0, 'an empty overwrite is none');
   assert.deepEqual(overwriteLines([{ id: '1', type: 1, allow: '2048', deny: '0' }]), ['member:1 +2048 -0']);
 });
@@ -153,6 +171,7 @@ test('rolesDiff: names, colours, hoist and permissions', () => {
 
 test('texts: mentions resolve by the name without its decoration and by the names a channel had', () => {
   assert.deepEqual(handles({ name: '💬│horizon-chat' }), ['💬│horizon-chat', 'horizon-chat']);
+  assert.deepEqual(handles({ name: '💬・horizon-chat' }), ['💬・horizon-chat', 'horizon-chat']);
   assert.equal(plain('plain'), 'plain');
   const state = { channels: Object.fromEntries(specs.map((c, i) => [c.key, String(i + 1)])) };
   const id = (key) => `<#${state.channels[key]}>`;

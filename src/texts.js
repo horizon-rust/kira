@@ -2,9 +2,9 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
 import { COLOR, LAYOUT, ROLES, HOWTO, FAQ, FAQ_MORE, LINKS, WELCOME, RULES, RULES_FOOTER, OFFICIAL_SERVER } from './config.js';
 
-// The names a channel is written with in texts: its name, the name without its decoration ("💬│horizon-chat" is
-// #horizon-chat) and the old names it went by (`aka`). Only text and forum channels are mentioned.
-export const plain = (name) => name.split('│').pop();
+// The names a channel is written with in texts: its name, the name without its decoration ("💬・horizon-chat", and the
+// older "💬│horizon-chat", is #horizon-chat) and the old names it went by (`aka`). Only text and forum channels are mentioned.
+export const plain = (name) => name.split(/[│・]/).pop();
 export const handles = (spec) => [...new Set([spec.name, plain(spec.name), ...(spec.aka ?? [])])];
 const byName = new Map(LAYOUT.flatMap((g) => g.channels).filter((c) => c.type !== 'voice').flatMap((c) => handles(c).map((h) => [h, c.key])));
 
