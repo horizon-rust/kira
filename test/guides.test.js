@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ensureThread, isOwnPost } from '../src/adopt.js';
-import { howToPost, missingMessage } from '../src/texts.js';
+import { howToPost, missingMessage, plain } from '../src/texts.js';
 import { LAYOUT, HOWTO, DEFAULT_CHANNELS } from '../src/config.js';
 
 // A forum with a few posts, as setup sees it: `ensure(id)` is what setup calls for the guide of that forum.
@@ -62,7 +62,7 @@ test('guide: every forum with a template has its text, and the template check po
   assert.deepEqual(forums.map((f) => f.key), ['horizonsupport', 'horizonbugs', 'horizonideas', 'showcase']);
   for (const spec of forums) {
     const embed = howToPost(spec, { channels: {} }).embeds[0].data;
-    assert.match(embed.title, new RegExp(`#${spec.name}`));
+    assert.match(embed.title, new RegExp(`#${plain(spec.name)}$`));
     assert.ok(embed.description.includes(spec.template.replace(/\*\*/g, '').split('\n')[0]));
     const linked = missingMessage(spec, ['x'], '1', { messages: { ['howto:' + spec.key]: '99' } }).embeds[0].data.description;
     assert.match(linked, /<#99>/);

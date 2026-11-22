@@ -28,7 +28,7 @@ Kira live. See [CONTRIBUTING.md](CONTRIBUTING.md); security problems go to [SECU
   (#join-server (key `officialserver`: Horizon Official, the SMP hosted by Sculk), #server-chat, the SMP's chat, posted by
   the server; pinned in `LAYOUT` by its ID) · Development (#contributors: everyone reads, only
   🛠️ Contributor, the Team and mods write; #horizon-team) · Translations & languages (eleven channels everyone sees: default
-  channels; re-measured 2026-11-11, fewer than ~5 people writing → proposed for removal) · Voice · Staff. The old channels (#projects, #resources, #help, #beats, …) were deleted
+  channels; re-measured 2026-11-11, fewer than ~5 people writing → proposed for removal) · Voice · Staff. The four channels that live outside their group's category (#no-text, #new-members, #ludovic-videos, #modding) carry `keep`: setup records their id and never moves, renames or re-permissions them. The old channels (#projects, #resources, #help, #beats, …) were deleted
   on 2026-10-14 after their messages were exported (`scratch/deleted-channels-2026-10-14/`, not committed).
   #work-board and #dev-log are replaced by #updates, and #off-topic by #general (`REPLACED` in `config.js`): setup
   exports every message of each to `scratch/replaced-channels-<date>/<name>.json` and `.md`, and every attachment to

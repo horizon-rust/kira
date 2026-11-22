@@ -140,7 +140,7 @@ async function ensureChannels(guild, community) {
       // Announcement channels may stand where LAYOUT says text (and the other way round), when Community was off at the time.
       let ch = findChannel(spec, guild.channels.cache.values(), state, { type, skip: (c) => !!state.rooms?.[c.id] });
       if (ch && !state.channels[spec.key]) log('channel found', spec.name);
-      if (ch && !APPLY) { state.channels[spec.key] = ch.id; save(); continue; }
+      if (ch && (!APPLY || spec.keep)) { state.channels[spec.key] = ch.id; save(); continue; }
       const data = { name: spec.name, parent: cat.id, permissionOverwrites: overwrites(guild, spec, group.staff) };
       if (spec.type === 'voice') data.bitrate = spec.bitrate ?? bitrate;
       else { data.topic = spec.topic ?? null; data.rateLimitPerUser = spec.slowmode ?? 0; }
@@ -184,7 +184,7 @@ async function order(guild) {
   const positions = [];
   LAYOUT.forEach((group, i) => {
     positions.push({ channel: state.channels['cat:' + group.key], position: i });
-    group.channels.forEach((spec, j) => positions.push({ channel: state.channels[spec.key], position: j }));
+    group.channels.forEach((spec, j) => { if (!spec.keep) positions.push({ channel: state.channels[spec.key], position: j }); });
   });
   await guild.channels.setPositions(positions.filter((p) => p.channel && !rooms.has(p.channel)));
 }

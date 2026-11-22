@@ -130,6 +130,8 @@ export const RETIRED_ROLES = ['videos', 'beatmaker', 'rapper', 'singer', 'youtub
 // LAYOUT follows the live server (2026-11-22): `name` is the channel's exact name there, decoration included
 // ("💬・horizon-chat"); texts still write #horizon-chat. `aka`: names the channel or category went by, found by setup
 // and by texts' #mentions. `id`: pins a channel that exists (setup never makes a second one). `bitrate`: a voice channel's.
+// `keep`: a channel that lives outside its group's category on the live server: setup records its id and leaves it
+// alone, even with --apply-layout (no move, rename, topic or permission change); made in the group only when missing.
 
 const LINK_OR_FILE = 'a file or a link';
 
@@ -161,9 +163,9 @@ export const LAYOUT = [
       // Kacper (kacpherek, Horizon Team) in #horizon-team, 2026-11-01: scam bots post in every channel, so one channel catches
       // them. Everyone sees it and can post in it (no flags: that is the trap). Whoever posts there is soft-banned (banned
       // with the last day of their messages deleted, then unbanned at once), src/features/moderation.js, MOD.honeypot.
-      { key: 'honeypot', name: '🚫・no-text', aka: ['do-not-post', '⚠️│do-not-post', '🚫│no-text'], type: 'text', pin: 'honeypot', topic: '⚠️ DO NOT POST HERE. Anyone who posts in this channel is removed from the server instantly (banned, their last day of messages deleted, then unbanned). It exists to catch scam bots. You can rejoin, but please do not post.' },
-      { key: 'newmembers', name: 'new-members', type: 'text', readonly: true, topic: 'Everyone who joins, welcomed here.' },
-      { key: 'ludovicvideos', name: 'ludovic-videos', type: 'announcement', readonly: true, topic: 'Ludovic\'s new YouTube videos, posted by Kira as they come out.' },
+      { key: 'honeypot', name: '🚫・no-text', aka: ['do-not-post', '⚠️│do-not-post', '🚫│no-text'], keep: true, type: 'text', pin: 'honeypot', topic: '⚠️ DO NOT POST HERE. Anyone who posts in this channel is removed from the server instantly (banned, their last day of messages deleted, then unbanned). It exists to catch scam bots. You can rejoin, but please do not post.' },
+      { key: 'newmembers', name: 'new-members', keep: true, type: 'text', readonly: true, topic: 'Everyone who joins, welcomed here.' },
+      { key: 'ludovicvideos', name: 'ludovic-videos', keep: true, type: 'announcement', readonly: true, topic: 'Ludovic\'s new YouTube videos, posted by Kira as they come out.' },
     ],
   },
   {
@@ -207,7 +209,7 @@ export const LAYOUT = [
         check: { media: true, min: 20 },
       },
       { key: 'horizonchat', name: '💬・horizon-chat', aka: ['💬│horizon-chat'], type: 'text', topic: 'Talk about Horizon. Need help (it won\'t start, it\'s slow, sign-in)? #horizon-support. Bugs go in #horizon-bugs and ideas in #horizon-ideas, so they don\'t get lost here.' + CLEARED },
-      { key: 'modding', name: '🧩・modding', aka: ['🧩│modding'], type: 'text', topic: 'Making Horizon mods: content mods (.hmod), native mods, porting Java mods, the registry. Ask for help, share work in progress, compare notes. Finished mods go in #showcase; published ones on playhorizon.dev/mods. Guides: docs/mods.md and docs/native-mods.md.' },
+      { key: 'modding', name: '🧩・modding', aka: ['🧩│modding'], keep: true, type: 'text', topic: 'Making Horizon mods: content mods (.hmod), native mods, porting Java mods, the registry. Ask for help, share work in progress, compare notes. Finished mods go in #showcase; published ones on playhorizon.dev/mods. Guides: docs/mods.md and docs/native-mods.md.' },
       { key: 'releases', name: '📰│releases', type: 'text', readonly: true, topic: 'Every new Horizon version and launcher, posted by Kira. Pick the 📦 Releases role to get pinged.' },
     ],
   },
@@ -801,7 +803,7 @@ export const WELCOME = {
     '🛠️ **contributing**: #contributors (read by all, written by people with a merged PR)',
     '💬 **general**: #general for anything (other games, music, AI coding, life), introductions, memes, the #hall-of-fame.',
     '🌍 **languages**: #русский, #español, #português, #français, #deutsch, #italiano, #nederlands, #polski, #türkçe, #中文, #日本語',
-    '🔊 **voice**: join **➕ create your room** for your own voice channel',
+    '🔊 **voice**: join **➕ ・Create A Room** for your own voice channel',
     '',
     '**How it works**',
     `• Get Horizon at ${LINKS.horizonSite}: download the launcher; you need your own copy of Minecraft: Java Edition.`,
@@ -846,7 +848,7 @@ export const FAQ = [
   ['Why was my post closed?', 'Forum posts must follow the template in the forum\'s 📌 How to post here post (pinned at the top; the post guidelines have it too). Kira tells you in your post what\'s missing. Edit your first message (⋯ → Edit) within an hour and the post stays; otherwise it\'s closed, and you can post again with the template.'],
   ['How do I get roles?', 'With the buttons in #welcome (click again to remove), or in **Channels & Roles** at the top of the channel list. Level roles come by themselves. 🛠️ **Contributor** (writes in #contributors) is for a merged PR: `/link-github`, then `/verify-github`.'],
   ['What are levels?', 'You earn XP by talking (once a minute) and by hanging out in voice with other people. lvl 5, 10, 20, 30 and 50 give a role. `/rank` shows yours, `/leaderboard` the top 10. #memes and #bot-commands give no XP.'],
-  ['How do I get my own voice channel?', 'Join **➕ create your room**: Kira makes you one and moves you in. `/room lock`, `/room invite @someone`, `/room private`, `/room limit 4`, `/room rename`. It disappears when it\'s empty.'],
+  ['How do I get my own voice channel?', 'Join **➕ ・Create A Room**: Kira makes you one and moves you in. `/room lock`, `/room invite @someone`, `/room private`, `/room limit 4`, `/room rename`. It disappears when it\'s empty.'],
   ['How do I reach the mods?', 'Send a DM to **Kira**: only the mods read it, and they answer through Kira. To report a message: right-click it → Apps → **Report to mods**, or `/report`.'],
   ['Why can\'t I post links?', 'Accounts younger than 3 days can\'t post links: that\'s how most scams arrive. It goes away by itself.'],
 ];

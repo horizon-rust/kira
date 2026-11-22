@@ -96,6 +96,7 @@ export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate }) {
       const wantedType = TYPE_OF[spec.type];
       const ch = findChannel(spec, pool, state);
       if (!ch) { out.push(`create #${spec.name} in ${group.category}`); continue; }
+      if (spec.keep) continue; // left where and as it is (`keep` in config.js)
       const label = `#${ch.name}`;
       if (ch.name !== spec.name) out.push(`rename ${label} → "${spec.name}"`);
       if (ch.type !== wantedType) out.push(`retype ${label}: ${Object.keys(TYPE_OF).find((k) => TYPE_OF[k] === ch.type) ?? ch.type} → ${spec.type}`);
@@ -126,7 +127,7 @@ export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate }) {
   layout.forEach((group, gi) => {
     const cat = cats[gi];
     if (!cat) return;
-    const ids = group.channels.map((spec) => findChannel(spec, pool, state)?.id).filter(Boolean);
+    const ids = group.channels.filter((spec) => !spec.keep).map((spec) => findChannel(spec, pool, state)?.id).filter(Boolean);
     const here = rank(live.filter((c) => c.parent_id === cat.id && ids.includes(c.id))).map((c) => c.id);
     if (here.join() !== ids.filter((id) => live.find((c) => c.id === id)?.parent_id === cat.id).join()) out.push(`channel order in ${group.category} differs`);
   });
