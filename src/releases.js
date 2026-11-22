@@ -51,9 +51,21 @@ export const announced = (repo, release) => kind(repo, release.tag_name) !== 'ge
 // for the game only), mentioning nobody.
 export const releaseChannel = (repo, release) => (kind(repo, release.tag_name) === 'launcher' ? 'updates' : 'releases');
 
+// The launcher route's channel (only this one): #dev-updates from state, else the id LAYOUT pins for it, so launcher
+// releases reach it after a plain restart before setup has recorded it. The pinned channel counts only if it is in
+// Kira's guild: an instance with another GUILD_ID never writes into the live server. Nothing else uses this.
+export function launcherChannel({ fromState, cache, pinnedId, guildId }) {
+  if (fromState) return fromState;
+  const pinned = pinnedId ? cache.get(pinnedId) : null;
+  return pinned && pinned.guildId === guildId ? pinned : null;
+}
+
+export const GIVE_UP_AFTER = 5; // failed sends of one release before it is marked handled
+
 // Posts each new release once, oldest first (bot.js; `send(key, message)` → the sent message, or throws). A release
 // whose send fails stays pending and is tried at the next poll; the ones after it still go out, so a missing or
-// refusing #dev-updates never holds back the game's releases.
+// refusing #dev-updates never holds back the game's releases. After GIVE_UP_AFTER failures (state.releaseFailures)
+// a release is marked handled, with one warning, so it is not tried at every poll forever.
 export async function deliver(repo, list, { state, send, save, role = null, log = console }) {
   for (const release of list) {
     if (!announced(repo, release)) { // another kind of tag (a test, a tool): remembered, never posted
@@ -66,10 +78,21 @@ export async function deliver(repo, list, { state, send, save, role = null, log 
       const msg = await send(releaseChannel(repo, release), releaseMessage(repo, release, plan.ping ? role : null, plan.since));
       state.releasePings = plan.pings;
       state.releases[repo] = remember(state.releases[repo], release.id);
+      if (state.releaseFailures) delete state.releaseFailures[release.id];
       save();
       log.log(`release posted: ${repo} ${release.tag_name} (${release.id})${plan.ping ? ' with the ping' : ''} → message ${msg?.id}`);
     } catch (e) {
-      log.error('release', repo, release.tag_name, e.message);
+      state.releaseFailures ??= {};
+      const tries = (state.releaseFailures[release.id] ?? 0) + 1;
+      if (tries >= GIVE_UP_AFTER) {
+        delete state.releaseFailures[release.id];
+        state.releases[repo] = remember(state.releases[repo], release.id);
+        log.warn(`release given up after ${tries} failed posts: ${repo} ${release.tag_name} (${release.id}): ${e.message}`);
+      } else {
+        state.releaseFailures[release.id] = tries;
+        log.error('release', repo, release.tag_name, e.message);
+      }
+      save();
     }
   }
 }

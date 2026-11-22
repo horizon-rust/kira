@@ -130,6 +130,47 @@ test('a launcher post that fails stays pending; the game release after it still 
   assert.deepEqual(state.releases.horizon, [501, 502]);
 });
 
+test('the launcher route: state first, else the pinned #dev-updates, only in Kira\'s guild', () => {
+  const cache = new Map([['1563944017610408096', { id: '1563944017610408096', guildId: 'G' }]]);
+  const args = { cache, pinnedId: '1563944017610408096', guildId: 'G' };
+  const fromState = { id: 's' };
+  assert.equal(rel.launcherChannel({ ...args, fromState }), fromState);
+  assert.equal(rel.launcherChannel({ ...args, fromState: undefined }).id, '1563944017610408096', 'no state entry: the pinned id');
+  assert.equal(rel.launcherChannel({ ...args, fromState: undefined, guildId: 'OTHER' }), null, 'another guild: never');
+  assert.equal(rel.launcherChannel({ ...args, fromState: undefined, cache: new Map() }), null, 'not visible: nothing');
+  // bot.js uses it for the launcher route only; channel() stays state-only
+  const bot = readFileSync(new URL('../src/bot.js', import.meta.url), 'utf8');
+  assert.equal(bot.match(/launcherChannel\(/g).length, 1);
+  assert.match(bot, /key === 'updates'\r?\n\s+\? launcherChannel/);
+  const core = readFileSync(new URL('../src/core.js', import.meta.url), 'utf8');
+  assert.match(core, /export const channel = \(key\) => client\.channels\.cache\.get\(state\.channels\[key\] \?\? state\.ownChannels\?\.\[key\]\);/);
+  assert.doesNotMatch(core, /LAYOUT|PINNED/);
+});
+
+test('a launcher post that keeps failing is given up after 5 tries, with one warning', async () => {
+  const launcher = { ...byTag('launcher-v0.1.1'), id: 601, tag_name: 'launcher@0.3.0', published_at: '2026-11-22T10:00:00Z' };
+  const state = { releases: {}, releasePings: {} };
+  const warns = [], errors = [];
+  const log = { log: () => {}, error: (...a) => errors.push(a), warn: (m) => warns.push(m) };
+  const send = async () => { throw new Error('Missing Access'); };
+  for (let i = 1; i <= 4; i++) {
+    await rel.deliver('horizon', [launcher], { state, send, save: () => {}, log });
+    assert.equal(state.releaseFailures[601], i);
+    assert.ok(!(state.releases.horizon ?? []).includes(601));
+  }
+  await rel.deliver('horizon', [launcher], { state, send, save: () => {}, log });
+  assert.equal(rel.GIVE_UP_AFTER, 5);
+  assert.deepEqual(state.releases.horizon, [601], 'handled: not tried again');
+  assert.equal(state.releaseFailures[601], undefined);
+  assert.equal(warns.length, 1);
+  assert.match(warns[0], /given up after 5 failed posts: horizon launcher@0\.3\.0 \(601\): Missing Access/);
+  assert.equal(errors.length, 4);
+  // a success clears the count
+  const s2 = { releases: {}, releasePings: {}, releaseFailures: { 602: 3 } };
+  await rel.deliver('horizon', [{ ...launcher, id: 602 }], { state: s2, send: async () => ({ id: 'm' }), save: () => {}, log });
+  assert.equal(s2.releaseFailures[602], undefined);
+});
+
 test('other repos: a simple embed driven by the API', () => {
   const [k] = fixture('kimchi-releases');
   const m = rel.releaseMessage('kimchi', k, ROLE);

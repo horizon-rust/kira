@@ -3,10 +3,10 @@
 // new host. PORT or KIRA_HTTP_PORT: where the MCP server listens (HOST: on which address, 0.0.0.0 by default);
 // none, no server.
 import { MessageFlags, MessageType } from 'discord.js';
-import { GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE } from './config.js';
+import { LAYOUT, GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE } from './config.js';
 import { client, state, save, channel } from './core.js';
 import { newReleases } from './feeds.js';
-import { deliver } from './releases.js';
+import { deliver, launcherChannel } from './releases.js';
 import { makeGitHub, persistEtags } from './github.js';
 import { githubToken } from './github-app.js';
 import * as videos from './videos.js';
@@ -62,6 +62,7 @@ const commands = FEATURES.flatMap((f) => f.commands);
 // release gets one post, mentioning nobody except the day's ping (pingDecision, state.releasePings). state.nightlies holds the
 // ids posted as Alpha before that; it no longer grows, and those ids are never posted again.
 const releasesGh = makeGitHub({ token: githubToken() });
+const DEV_UPDATES_ID = LAYOUT.flatMap((g) => g.channels).find((c) => c.key === 'updates')?.id; // launcherChannel only
 async function checkReleases() {
   state.releases ??= {};
   state.nightlies ??= {};
@@ -70,7 +71,9 @@ async function checkReleases() {
     try {
       const list = await newReleases(releasesGh, repo, state.releases[repo], state.nightlies[repo] ?? []);
       const send = (key, message) => {
-        const ch = channel(key);
+        const ch = key === 'updates'
+          ? launcherChannel({ fromState: channel('updates'), cache: client.channels.cache, pinnedId: DEV_UPDATES_ID, guildId: GUILD_ID })
+          : channel(key);
         if (!ch) throw new Error(`no #${key} (run setup, then restart)`);
         return ch.send(message);
       };
