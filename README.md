@@ -694,8 +694,12 @@ as before. [`src/governance-kit.js`](src/governance-kit.js) holds the rules, `GO
   Team accept then waits for the applicant's 18+ declaration (`age-wait`: Kira DMs them the button) when that switch
   is on.
 - **The decisions log** (`data/decisions.json`, `KIRA_DECISIONS`): append-only (`poll`, `applied`, `council`,
-  `reopen`), served as **`GET /decisions.json`** once the flag is on. Kira makes the file on its first entry;
-  `/kira-setup step:seats` reads it strictly and needs it to exist (`{"decisions": []}` on a host without one). Person polls show only their result and role
+  `reopen`), served as **`GET /decisions.json`** once the flag is on. Kira makes the file on its first entry, and
+  only adds to a file that is exactly what she last read or wrote: one that was damaged when she started (not JSON,
+  no list, a bad entry), or that changed, went missing or was cut short since, gets no entry until a host admin
+  repairs it and restarts her. A poll or vote that ends meanwhile is not lost: it is held with its result, takes no
+  more votes, says so once under the poll, applies nothing, and is recorded after the restart. `/kira-setup
+  step:seats` reads the file strictly and needs it to exist (`{"decisions": []}` on a host without one). Person polls show only their result and role
   change there (no question, ballots or kind). Agents act on a decision only when they find it here.
 - **The Discord side** was created hidden on 2026-11-09: the 🏛️ Council role, nine 🧭 lead roles, eight group roles,
   #council and the 🧭 groups category (ids in `GOVERNANCE.roles` / `GOVERNANCE.channels`).

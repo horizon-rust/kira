@@ -629,7 +629,7 @@ test('seats refuses when the decision history is not readable, and never creates
     ['not JSON', (f) => writeFileSync(f, '{"decisions": ['), /not valid JSON/],
     ['no list', (f) => writeFileSync(f, '{}'), /no decisions list/],
     ['a bad entry', (f) => writeFileSync(f, JSON.stringify({ decisions: [{ id: 'D2', type: 'poll', at: 1 }] })), /entry 1 is not a valid decision/],
-    ['changed since start', (f) => writeFileSync(f, JSON.stringify({ decisions: [{ id: 'D1', type: 'poll', at: 1 }] })), /differs from the copy Kira read at start/],
+    ['changed since start', (f) => writeFileSync(f, JSON.stringify({ decisions: [{ id: 'D1', type: 'poll', at: 1 }] })), /changed on disk since Kira last read or wrote it/],
   ];
   for (const [name, spoil, why] of cases) {
     const log = memoryLog();
@@ -772,4 +772,69 @@ test('a role id another key names stops layout, onboarding and seats: no overwri
   await assert.rejects(plan('layout', ctxOf(mockRest(guild()), freshState({ roles: roles({ mod: GOVERNANCE.roles.team }) }))), /binding for role mod points at team: the layout/);
   await assert.rejects(plan('onboarding', ctxOf(mockRest(guild()), freshState({ roles: roles({ modder: COUNCIL }) }))), /binding for role modder points at council: the Onboarding not planned/);
   await assert.rejects(plan('seats', ctxOf(mockRest(guild()), freshState({ roles: roles({ council: roleId('mod') }) }), memoryLog())), /binding for role council points at mod: seats not planned/);
+});
+
+// ── fourth review ──────────────────────────────────────────────────────────────
+test('the normal sequence on one log: a poll, its outcome, a council change, then the seat', async () => {
+  const log = memoryLog();
+  log.append({ type: 'poll', poll: 'P1', kind: 'member-add', result: { passed: true } }, 1); // what /poll writes on close
+  log.append({ type: 'council', of: 'D1', member: CALLER, action: 'add' }, 2); // the registry change it applied
+  log.append({ type: 'applied', of: 'D1', member: CALLER, role: 'council', action: 'add', ok: true, error: null }, 3);
+  const state = freshState({ council: { ...GOVERNANCE.founding, [CALLER]: '' } });
+  const g = guild();
+  g.members.push({ user: { id: CALLER, username: 'caller' }, roles: [COUNCIL] });
+  const rest = mockRest(g);
+  const p = await plan('seats', ctxOf(rest, state, log));
+  assert.deepEqual(p.ops.map((o) => o.line), [seatLine]);
+  const out = await apply(p, ctxOf(rest, state, log));
+  assert.equal(out.failed, null);
+  assert.deepEqual(JSON.parse(readFileSync(log.file, 'utf8')).decisions.map((d) => `${d.id} ${d.type}`), ['D1 poll', 'D2 council', 'D3 applied', 'D4 council']);
+  assert.equal(log.append({ type: 'poll', poll: 'P2' }, 5).id, 'D5', 'the next poll appends after the seat');
+});
+
+test('a registry give checks the history again right before its write', async () => {
+  const g = guild();
+  g.members.find((m) => m.user.id === FOUNDERS[0]).roles = []; // a founder without the role: a registry give
+  const state = freshState({ work: {} });
+  // the plan sees a clean history…
+  let log = memoryLog();
+  let rest = mockRest(g);
+  let p = await plan('seats', ctxOf(rest, state, log));
+  assert.deepEqual(p.ops.map((o) => o.do), ['giveRole']);
+  // …then the history names that member as seated by this command
+  log.append({ type: 'council', of: 'horizon#1', member: FOUNDERS[0], login: 'x', action: 'add', by: 'kira-setup' }, 1);
+  let out = await apply(p, ctxOf(rest, state, log));
+  assert.match(out.failed.error, /the decision history names <@\d+> as seated by this command \(D1, seat horizon#1\): not given again/);
+  assert.equal(rest.writes.length, 0);
+  // …or can no longer be read
+  log = memoryLog();
+  rest = mockRest(g);
+  p = await plan('seats', ctxOf(rest, state, log));
+  writeFileSync(log.file, '{');
+  out = await apply(p, ctxOf(rest, state, log));
+  assert.match(out.failed.error, /not valid JSON/);
+  assert.equal(rest.writes.length, 0);
+});
+
+test('the seat\'s binding is checked again with the append: a link that moved since the plan writes nothing', async () => {
+  const g = guild();
+  g.members.push({ user: { id: SECOND, username: 'second' }, roles: [] });
+  const state = freshState();
+  const log = memoryLog();
+  const rest = mockRest(g);
+  const p = await plan('seats', ctxOf(rest, state, log));
+  assert.deepEqual(p.ops.map((o) => o.line), [seatLine]);
+  for (const work of [proved(SECOND, 'NikitaMGrimm'), {}, { ...proved(DUCKY, 'NikitaMGrimm'), proof: { [DUCKY]: 'mod' } }]) {
+    state.work = work; // moved, gone, or now only a mod's word
+    const out = await apply(p, ctxOf(rest, state, log));
+    assert.match(out.failed.error, /the seat's binding changed since the plan \(GitHub NikitaMGrimm is now proved by .+, not <@900000000000000004>\): nothing written; run \/kira-setup step:seats again/);
+    assert.deepEqual(log.all(), []);
+    assert.equal(rest.writes.length, 0);
+  }
+  // another id took the login on the council meanwhile
+  state.work = proved(DUCKY, 'NikitaMGrimm');
+  state.council = { ...GOVERNANCE.founding, [SECOND]: 'NikitaMGrimm' };
+  const out = await apply(p, ctxOf(rest, state, log));
+  assert.match(out.failed.error, /binding changed since the plan \(GitHub NikitaMGrimm is on the council as <@900000000000000005>\)/);
+  assert.deepEqual(log.all(), []);
 });

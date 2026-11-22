@@ -11,7 +11,8 @@ import { client, state, save } from '../core.js';
 import { dataFile } from '../store.js';
 import * as kit from '../poll-kit.js';
 import * as gk from '../governance-kit.js';
-import { openLog, route, publicView } from '../decisions-kit.js';
+import { openLog, route, publicView, tryAppend } from '../decisions-kit.js';
+import { safeError } from '../safe-error.js';
 import * as age from './age.js';
 
 export const log = openLog(process.env.KIRA_DECISIONS || dataFile('decisions.json'));
@@ -243,7 +244,8 @@ export function reopen(by, id, now = Date.now()) {
   if (now - d.closedAt >= kit.POLL.repeatDays * 24 * kit.HOUR) return `${d.id} closed more than ${kit.POLL.repeatDays} days ago: it can simply be asked again.`;
   const signed = new Set(log.all().filter((e) => e.type === 'reopen' && e.of === d.id).map((e) => e.by));
   if (signed.has(by)) return `You already signed (${signed.size} of ${kit.POLL.reopenSigners}).`;
-  log.append({ type: 'reopen', of: d.id, by }, now);
+  const r = tryAppend(log, { type: 'reopen', of: d.id, by }, now);
+  if (r.error) { console.error('decisions log: reopen', d.id, r.error); return `Not signed: ${r.error}.`; }
   const n = signed.size + 1;
   return n >= kit.POLL.reopenSigners ? `Signed: ${d.id} can be asked again now with \`/poll start\`.` : `Signed (${n} of ${kit.POLL.reopenSigners}): one more council member is needed.`;
 }
@@ -253,6 +255,7 @@ export async function onButton(i, now = Date.now()) {
   const [, id, verb] = i.customId.split(':');
   const p = polls()[id];
   if (!p) return i.reply(ephemeral('This poll is closed.'));
+  if (p.held) return i.reply(ephemeral(`This poll is closed; its result waits until the decisions log can be written (${p.held.error}).`));
   if (!isCouncil(i.user.id)) return i.reply(ephemeral('Only council members vote. Anyone may comment in the thread.'));
   let text;
   if (verb === 'two-thirds') {
@@ -276,14 +279,41 @@ export async function onButton(i, now = Date.now()) {
 }
 
 // Ends a poll: the decisions log, the role change if it passed, the result under the poll, the buttons locked.
+// When the decisions log refuses the entry (damaged or changed on disk: src/decisions-kit.js), the poll stays in
+// state, `held` with its result as it was at the close, takes no more votes, and says so once under the poll and in
+// the process log; the timer tries again each minute, and records that same result once the file is repaired and
+// Kira restarted. Nothing is applied before the decision is logged.
 export async function close(p, now = Date.now()) {
   if (!polls()[p.id]) return null; // closed already (a button and the timer at once)
+  if (closing.has(p.id)) return null;
+  closing.add(p.id);
+  try { return await closeNow(p, now); } finally { closing.delete(p.id); }
+}
+const closing = new Set();
+async function closeNow(p, now) {
+  const held = p.held;
+  const closedAt = held?.closedAt ?? now;
+  const ids = held?.eligible ?? kit.eligible(council(), p);
+  const result = held?.result ?? kit.outcome({ ballots: p.ballots, eligible: ids, threshold: p.threshold });
+  const ballots = held?.ballots ?? Object.fromEntries(Object.entries(p.ballots).filter(([id]) => ids.includes(id)));
+  let d;
+  try {
+    d = log.append({ type: 'poll', poll: p.id, kind: p.kind, where: p.where, key: p.key, question: p.question, threshold: p.threshold, openedBy: p.openedBy, startedAt: p.startedAt, closedAt, outcome: p.outcome, result, ballots, ...(p.ref ? { ref: p.ref } : {}) }, now);
+  } catch (e) {
+    const error = safeError(e);
+    const first = !held;
+    p.held = { closedAt, eligible: ids, result, ballots, error };
+    save();
+    if (first) {
+      console.error('decisions log: poll', p.id, 'not recorded:', error);
+      const ch = await getChannel(p.channelId);
+      await ch?.send({ content: `⚠️ Poll ${p.id} has ended, but its result could not be written to the decisions log (${error}). The result is kept and nothing is applied; it is recorded once data/decisions.json is repaired and Kira restarted.`.slice(0, 2000), allowedMentions: { parse: [] }, reply: { messageReference: p.messageId, failIfNotExists: false } }).catch(() => {});
+    }
+    return null;
+  }
   delete polls()[p.id];
-  p.closedAt = now;
-  const ids = kit.eligible(council(), p);
-  const result = kit.outcome({ ballots: p.ballots, eligible: ids, threshold: p.threshold });
-  const ballots = Object.fromEntries(Object.entries(p.ballots).filter(([id]) => ids.includes(id)));
-  const d = log.append({ type: 'poll', poll: p.id, kind: p.kind, where: p.where, key: p.key, question: p.question, threshold: p.threshold, openedBy: p.openedBy, startedAt: p.startedAt, closedAt: now, outcome: p.outcome, result, ballots, ...(p.ref ? { ref: p.ref } : {}) }, now);
+  p.closedAt = closedAt;
+  delete p.held;
   save();
   for (const fn of closedHooks) await Promise.resolve().then(() => fn(p, d)).catch((e) => console.error('poll closed hook', p.id, e.message));
   const applied = result.passed && p.outcome ? await apply(d, p.outcome, now) : '';
@@ -301,6 +331,7 @@ export async function close(p, now = Date.now()) {
 
 // Applies a passed poll's role change on Discord, and on the council registry for 🏛️ Council. → a line for the result.
 async function apply(d, o, now) {
+  const unlogged = []; // why an entry after the decision could not be logged
   const member = await client.guilds.cache.get(GUILD_ID)?.members.fetch(o.member).catch(() => null);
   let error = member ? null : 'not in the server';
   // No declaration, no role of trust (GOVERNANCE.md 9): the member confirms with /age-declaration, then it is applied.
@@ -316,13 +347,16 @@ async function apply(d, o, now) {
     if (next.council) {
       state.council = next.council;
       save();
-      log.append({ type: 'council', of: d.id, member: o.member, action: o.action }, now);
+      unlogged.push(tryAppend(log, { type: 'council', of: d.id, member: o.member, action: o.action }, now).error);
     } else error = next.why;
   }
-  log.append({ type: 'applied', of: d.id, member: o.member, role: o.role, action: o.action, ok: !error, error }, now);
-  if (error) return `⚠️ Kira could not ${kit.outcomeText(o)} (${error}): a council member applies it by hand, citing ${d.id}.`;
+  unlogged.push(tryAppend(log, { type: 'applied', of: d.id, member: o.member, role: o.role, action: o.action, ok: !error, error }, now).error);
+  const missing = unlogged.filter(Boolean);
+  if (missing.length) console.error('decisions log: after', d.id, missing[0]);
+  const note = missing.length ? ` ⚠️ Not in the decisions log: ${missing[0]}.` : '';
+  if (error) return `⚠️ Kira could not ${kit.outcomeText(o)} (${error}): a council member applies it by hand, citing ${d.id}.${note}`;
   const github = o.role === 'team' ? ` On GitHub, an organisation owner ${o.action === 'add' ? 'adds them to' : 'removes them from'} \`horizon-team\`.` : '';
-  return `Kira ${o.action === 'add' ? 'gave' : 'took'} ${kit.roleName(o.role)} ${o.action === 'add' ? 'to' : 'from'} <@${o.member}> (${d.id}).${github}`;
+  return `Kira ${o.action === 'add' ? 'gave' : 'took'} ${kit.roleName(o.role)} ${o.action === 'add' ? 'to' : 'from'} <@${o.member}> (${d.id}).${github}${note}`;
 }
 
 // Every minute: the polls whose time is up, then the reminders by DM.

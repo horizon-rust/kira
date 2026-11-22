@@ -520,7 +520,8 @@ async function run(o, ctx, made, part) {
     }
     case 'record': return remember('messages', o.key, o.id);
     case 'giveRole': {
-      if (!o.seat) return write('given', () => rest.put(Routes.guildMemberRole(guildId, o.member, o.role), { reason: 'kira-setup seats' }));
+      // The history again, right before this write: a member seated by this command is never given the role again.
+      if (!o.seat) return write('given', () => { notSeatedHere(ctx, o.member); return rest.put(Routes.guildMemberRole(guildId, o.member, o.role), { reason: 'kira-setup seats' }); });
       const d = await logSeat(ctx, o, part);
       return afterLog(o, d, async () => {
         await write('role given', () => rest.put(Routes.guildMemberRole(guildId, o.member, o.role), { reason: `kira-setup seats, decision ${d.id}` }));
@@ -537,13 +538,31 @@ async function run(o, ctx, made, part) {
 
 // A seat, first: the decisions log entry, before any Discord write. Checked and appended in one synchronous step: the
 // log on disk is readable, the same as the copy Kira holds, and has no entry for this seat yet.
+// The seat's binding as the plan had it is checked again in the same synchronous step as the append (no await between):
+// the seat still names that login, exactly this one member has proved it, nobody else holds it on the council.
 function logSeat(ctx, o, part) {
   return part((d) => (d ? `decision ${d.id} logged: seat ${o.seat.ref} to ${o.member}` : 'logged in the decisions log'), () => {
     const entries = checkedEntries(ctx.decisions);
     const used = seatEntry(entries, o.seat.ref);
     if (used) throw new Error(`seat ${o.seat.ref} is in the decision history already (${used.id}); nothing granted`);
+    const changed = seatMoved(ctx, o);
+    if (changed) throw new Error(`the seat's binding changed since the plan (${changed}): nothing written; run /kira-setup step:seats again for a new plan and confirm it`);
     return ctx.decisions.append({ type: 'council', of: o.seat.ref, member: o.member, login: o.seat.login, action: 'add', by: 'kira-setup' });
   });
+}
+function seatMoved(ctx, o) {
+  const s = (GOVERNANCE.seats ?? []).find((x) => x.ref === o.seat.ref);
+  if (!s || s.role !== 'council' || !same(s.login, o.seat.login)) return `seat ${o.seat.ref} no longer names GitHub ${o.seat.login}`;
+  const proved = contributorKit.selfProvedPairs(ctx.state.work ?? {}).filter(([, login]) => same(login, s.login)).map(([id]) => id);
+  if (proved.length !== 1 || proved[0] !== o.member) return `GitHub ${s.login} is now proved by ${proved.length ? proved.map((id) => `<@${id}>`).join(', ') : 'nobody'}, not <@${o.member}>`;
+  const holder = Object.entries(gk.registry(ctx.state, GOVERNANCE)).find(([id, login]) => id !== o.member && same(login, s.login));
+  if (holder) return `GitHub ${s.login} is on the council as <@${holder[0]}>`;
+  return null;
+}
+// For a registry give: throws when the decision history can't be read, or names this member as seated by this command.
+function notSeatedHere(ctx, member) {
+  const seated = checkedEntries(ctx.decisions).find((d) => d.type === 'council' && d.action === 'add' && d.by === 'kira-setup' && d.member === member);
+  if (seated) throw new Error(`the decision history names <@${member}> as seated by this command (${seated.id}, seat ${seated.of}): not given again`);
 }
 async function afterLog(o, d, fn) {
   try { return await fn(); } catch (e) {
