@@ -608,6 +608,38 @@ test('seats: the role grant fails after the log entry: the report says the seat 
   assert.match(again.notes[0], /^seat horizon#17573 is in the decision history \(D1/);
 });
 
+test('seats on a host with no decisions log: its seat append makes it, as a first poll would; one that appears later is refused', async () => {
+  const { unlinkSync } = await import('node:fs');
+  const file = join(dirname(process.env.KIRA_STATE), `decisions-new-${++logs}.json`);
+  assert.equal(existsSync(file), false);
+  const log = openLog(file); // no file when Kira started
+  const state = freshState();
+  const rest = mockRest(guild());
+  const p = await plan('seats', ctxOf(rest, state, log));
+  assert.deepEqual(p.ops.map((o) => o.line), [seatLine]);
+  assert.equal(existsSync(file), false, 'planning writes nothing');
+  const out = await apply(p, ctxOf(rest, state, log));
+  assert.equal(out.failed, null);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).decisions.map((d) => [d.id, d.type, d.member]), [['D1', 'council', DUCKY]]);
+  assert.deepEqual(routes(rest), [`PUT ${Routes.guildMemberRole(GUILD_ID, DUCKY, COUNCIL)}`]);
+  // a file that turns up after a start without one is not this process's: refused, untouched
+  const other = join(dirname(process.env.KIRA_STATE), `decisions-new-${++logs}.json`);
+  const late = openLog(other);
+  writeFileSync(other, '{"decisions": []}');
+  await assert.rejects(plan('seats', ctxOf(mockRest(guild()), freshState(), late)), /a decisions log appeared since Kira started/);
+  assert.equal(readFileSync(other, 'utf8'), '{"decisions": []}');
+  // and one made at plan time but gone before the write: nothing granted
+  const third = join(dirname(process.env.KIRA_STATE), `decisions-new-${++logs}.json`);
+  const log3 = openLog(third);
+  const rest3 = mockRest(guild());
+  const p3 = await plan('seats', ctxOf(rest3, freshState(), log3));
+  writeFileSync(third, '{"decisions": []}');
+  const out3 = await apply(p3, ctxOf(rest3, freshState(), log3));
+  assert.match(out3.failed.error, /a decisions log appeared since Kira started/);
+  assert.equal(rest3.writes.length, 0);
+  unlinkSync(third);
+});
+
 test('seats: the log append fails: nothing granted', async () => {
   const state = freshState();
   const rest = mockRest(guild());
@@ -625,7 +657,7 @@ test('seats: the log append fails: nothing granted', async () => {
 test('seats refuses when the decision history is not readable, and never creates or rewrites it', async () => {
   const { unlinkSync } = await import('node:fs');
   const cases = [
-    ['missing', (f) => unlinkSync(f), /the file does not exist: the host creates it first/],
+    ['gone after it existed', (f) => unlinkSync(f), /the decisions log is gone since Kira last wrote it/],
     ['not JSON', (f) => writeFileSync(f, '{"decisions": ['), /not valid JSON/],
     ['no list', (f) => writeFileSync(f, '{}'), /no decisions list/],
     ['a bad entry', (f) => writeFileSync(f, JSON.stringify({ decisions: [{ id: 'D2', type: 'poll', at: 1 }] })), /entry 1 is not a valid decision/],

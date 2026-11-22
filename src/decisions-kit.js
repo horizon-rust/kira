@@ -85,12 +85,14 @@ export function tryAppend(log, entry, now) {
   try { return { entry: log.append(entry, now) }; } catch (e) { return { error: safeError(e) }; }
 }
 
-// The log as it is on disk, read strictly (/kira-setup step:seats): the file exists, is valid JSON with a `decisions`
-// list, and every entry has a known type, its id in order (D1, D2…) and a time. Throws with the reason otherwise.
+// The log as it is on disk, read strictly (/kira-setup step:seats): valid JSON with a `decisions` list, and every
+// entry has a known type, its id in order (D1, D2…) and a time. → the entries, or null when there is no file. Throws
+// with the reason otherwise.
 export function readStrict(file) {
   let text;
   try { text = readFileSync(file, 'utf8'); } catch (e) {
-    throw new Error(e?.code === 'ENOENT' ? 'the file does not exist: the host creates it first, as {"decisions": []}' : `the file could not be read (${e?.code ?? 'error'})`);
+    if (e?.code === 'ENOENT') return null;
+    throw new Error(`the file could not be read (${e?.code ?? 'error'})`);
   }
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('the file is not valid JSON'); }
@@ -98,14 +100,18 @@ export function readStrict(file) {
   if (bad) throw new Error(bad);
   return data.decisions;
 }
-// The entries, for a step that must not act on a damaged history: the file exists, reads strictly, and is exactly the
-// copy this log holds (the one its next append writes, plus one). Throws otherwise.
+// The entries, for a step that must not act on a damaged history: exactly the copy this log holds and its next append
+// writes, plus one. The one empty start is the writer's own: no file when Kira started and still none (a new log: [],
+// and the step's append makes the file). Throws otherwise (damaged at start, changed, cut short, or gone after it
+// existed: a host repair).
 export function checkedEntries(log) {
   if (!log?.file) throw new Error('no decisions log');
   const disk = readStrict(log.file);
   const no = log.refusal?.();
-  if (no) throw new Error(`${no}: restart Kira once the file is right`);
-  if (JSON.stringify(disk) !== JSON.stringify(log.all())) throw new Error('the file differs from the copy Kira read at start: restart Kira first');
+  if (no) throw new Error(`${no}: a host admin repairs data/decisions.json and restarts Kira`);
+  const held = log.all();
+  if (disk === null && held.length === 0) return [];
+  if (JSON.stringify(disk) !== JSON.stringify(held)) throw new Error('the file differs from the copy Kira read at start: a host admin repairs data/decisions.json and restarts Kira');
   return disk;
 }
 
