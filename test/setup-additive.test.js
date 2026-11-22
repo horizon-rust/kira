@@ -11,7 +11,8 @@ import { join } from 'node:path';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-additive-')), 'state.json');
 const { LAYOUT, ROLES, GUILD_ID, OWNER_ID } = await import('../src/config.js');
-const { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, overwriteLines, TYPE_OF, leaveAlone } = await import('../src/layout-diff.js');
+const { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags } = await import('../src/layout-diff.js');
+const { HOWTO } = await import('../src/config.js');
 const { linkify, handles, plain, channelTopic } = await import('../src/texts.js');
 const { applyAutomod, automodRules } = await import('../src/automod.js');
 const { overwrites } = await import('../src/permissions.js');
@@ -29,7 +30,7 @@ const NEW_CHANNELS = ['create #⏳ waiting room in Voice'];
 // Made after 2026-11-01 (#modding, the mod-case channels, the two translation channels), or not live (the waiting room).
 const SKIPPED = ['appeal', 'joinleave', 'kirahandoffs', 'modactions', 'modding', 'modflags', 'translations', 'translationteams', 'waiting'];
 // Recorded, never moved or edited: outside their group's category (no-text, ludovic-videos) or managed by hand.
-const KEPT = ['honeypot', 'ludovicvideos', 'translationteams', 'newmembers'];
+const KEPT = ['honeypot', 'ludovicvideos', 'modding', 'translationteams', 'newmembers'];
 const structure = (lines) => lines.filter((l) => /^(rename|retype|move|bitrate)/.test(l) || / category /.test(l));
 
 test('arguments: nothing is additive; --apply-layout prints the diff; it only acts with --yes too', () => {
@@ -133,6 +134,51 @@ test('keep: a channel outside its group\'s category is recorded, never moved, re
   // and a channel without keep is still moved back
   const away = structuredClone(live); away.find((c) => c.id === '1559242412121919620').parent_id = '1573936465371598878';
   assert.ok(layoutDiff({ layout: LAYOUT, live: away, state }).includes('move #🌅・horizon-chat to Horizon'));
+});
+
+test('apply keeps the 🔒 Quarantined deny on every managed channel and category; the planner agrees', () => {
+  const Q = '1566489487654002763';
+  const deny = { id: Q, type: 0, allow: '0', deny: '3072' };
+  const ids = { everyone: GUILD_ID, mod: 'MOD', kira: 'KIRA', owner: OWNER_ID, roles: { team: 'TEAM', quarantined: Q } };
+  const wanted = (s, g, kind) => (kind === 'category' ? (g.staff ? overwrites(ids, { staff: true }) : []) : overwrites(ids, s, g.staff));
+  // every channel and category already as LAYOUT wants it, plus the deny modcases.js added at start (not on #appeal)
+  const byId = new Map(specs.filter((s) => s.id).map((s) => [s.id, s]));
+  const groupOf = (s) => LAYOUT.find((g) => g.channels.includes(s));
+  const json = (list) => JSON.parse(JSON.stringify(list, (k, v) => (typeof v === 'bigint' ? v.toString() : v)));
+  const withDeny = live.map((c) => {
+    const s = byId.get(c.id) ?? specs.find((x) => !x.id && findChannel(x, live, { channels: {} })?.id === c.id);
+    const g = c.type === 4 ? LAYOUT.find((x) => findCategory(x, live, { channels: {} })?.id === c.id) : null;
+    const base = s ? wanted(s, groupOf(s), 'channel') : g ? wanted(null, g, 'category') : [];
+    return { ...c, permission_overwrites: [...json(base), ...(s?.quarantine ? [] : [deny])] };
+  });
+  const lines = layoutDiff({ layout: LAYOUT, live: withDeny, state: { channels: {}, roles: {} }, wantedOverwrites: wanted, quarantine: Q });
+  assert.deepEqual(lines.filter((l) => /overwrites/.test(l)), [], 'nothing to change: the deny is kept');
+  // without the rule, applying would drop it from #translations and the others
+  assert.ok(layoutDiff({ layout: LAYOUT, live: withDeny, state: { channels: {}, roles: {} }, wantedOverwrites: wanted }).some((l) => /^permission overwrites of #🌐・translations differ/.test(l)));
+  // keepQuarantine: REST overwrites and discord.js ones (bitfields); never a second one; nothing to keep, nothing added
+  const want = overwrites(ids, spec('translations'), false);
+  assert.deepEqual(keepQuarantine(want, [deny], Q).at(-1), deny);
+  assert.deepEqual(keepQuarantine(want, [{ id: Q, type: 0, allow: { bitfield: 0n }, deny: { bitfield: 3072n } }], Q).at(-1), deny);
+  assert.equal(keepQuarantine(want, [], Q), want);
+  assert.equal(keepQuarantine(want, [deny], null), want);
+  const appeal = overwrites(ids, spec('appeal'), true);
+  assert.equal(keepQuarantine(appeal, [deny], Q), appeal, '#appeal: LAYOUT\'s own overwrite for the role wins');
+  // setup applies it to both channel and category edits
+  const src = readFileSync(new URL('../src/setup.js', import.meta.url), 'utf8');
+  assert.match(src, /cat\.edit\(\{ \.\.\.catData, permissionOverwrites: keepQuarantine\(/);
+  assert.match(src, /permissionOverwrites: keepQuarantine\(overwrites\(guild, spec, group\.staff\), existingOverwrites\(ch\)/);
+});
+
+test('a kept forum with no tags (#translation-teams) is made when missing, without stopping setup', () => {
+  const teams = spec('translationteams');
+  assert.equal(teams.type, 'forum');
+  assert.equal(teams.tags, undefined);
+  assert.deepEqual(forumTags(teams, [], HOWTO.tag), []);
+  assert.ok(layoutDiff({ layout: LAYOUT, live: live.filter((c) => c.id !== teams.id), state: { channels: {}, roles: {} } }).includes('create #🌐・translation-teams in Languages'));
+  for (const s of specs.filter((x) => x.type === 'forum')) assert.ok(Array.isArray(forumTags(s, [], HOWTO.tag)), s.key);
+  const support = forumTags(spec('horizonsupport'), [{ id: '9', name: 'launcher' }], HOWTO.tag);
+  assert.equal(support[0].name, HOWTO.tag[1]);
+  assert.equal(support.find((t) => t.name === 'launcher').id, '9', 'existing tags keep their id');
 });
 
 test('keep categories (Official server, Topics): recorded when there, never made, renamed, re-permissioned or reordered', () => {

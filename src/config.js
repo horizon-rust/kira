@@ -242,7 +242,7 @@ export const LAYOUT = [
     channels: [
       // writers: everyone reads; only the mods and these roles write, open threads and write in them (src/permissions.js).
       { key: 'contributors', name: '🛠️・contributors', type: 'text', writers: ['contributor', 'team'], topic: "Where Horizon's contributors talk. Everyone can read. To write: have a merged PR, then `/link-github` + `/verify-github`." },
-      { key: 'modding', id: '1566806648712855683', name: '🧩・modding', aka: ['🧩│modding'], type: 'text', topic: 'Making Horizon mods: content mods (.hmod), native mods, porting Java mods, the registry. Ask for help, share work in progress, compare notes. Finished mods go in #showcase; published ones on playhorizon.dev/mods. Guides: docs/mods.md and docs/native-mods.md.' },
+      { key: 'modding', id: '1566806648712855683', keep: true, name: '🧩・modding', aka: ['🧩│modding'], type: 'text', topic: 'Making Horizon mods: content mods (.hmod), native mods, porting Java mods, the registry. Ask for help, share work in progress, compare notes. Finished mods go in #showcase; published ones on playhorizon.dev/mods. Guides: docs/mods.md and docs/native-mods.md.' },
       { key: 'updates', name: '📰・dev-updates', aka: ['📰│updates', '📰・updates', 'updates'], type: 'text', readonly: true, topic: 'What changed in Horizon: merged work grouped by roadmap item, releases, the weekly summary, and the board at a glance. The full kanban and roadmap: playhorizon.dev/hub. Talk about it in #horizon-chat.' },
       // members: only these roles (and Kira, Ludovic) see it, write and open threads (src/permissions.js).
       { key: 'horizonteam', name: '🌌・horizon-team', type: 'text', members: ['team'], topic: 'Horizon Team only: the maintainers and the core contributors.' },

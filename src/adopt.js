@@ -20,6 +20,24 @@ export function isCopy(message, meId, payload) {
 
 // A post Kira made itself (the "How to post here" guides, the project catalogue): never a member post, so it is
 // not checked against a template, gets no reactions, and never becomes a GitHub issue.
+// A message Kira stored the id of: the message, 'missing' (Discord says it is gone: 10008 Unknown Message, 10003
+// Unknown Channel) or 'unknown' (any other failure, a timeout or a 5xx): then nothing is posted again, or a
+// transient failure would post a second copy.
+export async function fetchStored(channel, id) {
+  if (!channel) return 'unknown';
+  try {
+    return (await channel.messages.fetch(id)) ?? 'missing';
+  } catch (e) {
+    return [10008, 10003].includes(e?.code) ? 'missing' : 'unknown';
+  }
+}
+
+// Edit a stored post in place and pin it again if it should be pinned and isn't (a pin that failed is retried).
+export async function refreshPost(msg, payload, { pin = false } = {}) {
+  await msg.edit(payload);
+  if (pin && !msg.pinned) await msg.pin().catch((e) => console.error('pin', msg.id, e.message));
+}
+
 export const isOwnPost = (thread, meId) => !!meId && thread?.ownerId === meId;
 
 // The one post of a kind (a forum guide): the one the state remembers, else the one already there that

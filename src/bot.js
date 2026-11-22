@@ -11,6 +11,7 @@ import { makeGitHub, persistEtags } from './github.js';
 import { githubToken } from './github-app.js';
 import * as videos from './videos.js';
 import { linkify } from './texts.js';
+import { fetchStored, refreshPost } from './adopt.js';
 import * as moderation from './features/moderation.js';
 import * as levels from './features/levels.js';
 import * as rooms from './features/rooms.js';
@@ -107,9 +108,10 @@ async function postOneOffs() {
     try {
       if (state.oneOffs[post.key]) {
         if (!post.editable) continue;
-        const old = await channel(post.channel)?.messages.fetch(state.oneOffs[post.key]).catch(() => null);
-        if (old) { await old.edit({ ...payload, content: payload.content ?? '' }); continue; }
-        if (old === null && !post.pin) continue; // deleted by hand: not posted again (pinned guides are)
+        const old = await fetchStored(channel(post.channel), state.oneOffs[post.key]);
+        if (old === 'unknown') continue; // Discord didn't answer: try again at the next start, never a second copy
+        if (old !== 'missing') { await refreshPost(old, { ...payload, content: payload.content ?? '' }, { pin: post.pin }); continue; }
+        if (!post.pin) continue; // deleted by hand: not posted again (pinned guides are)
       }
       const msg = await channel(post.channel).send(payload);
       state.oneOffs[post.key] = msg.id;

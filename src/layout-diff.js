@@ -67,12 +67,30 @@ export function overwriteLines(list) {
     .map((o) => `${o.type === 0 ? 'role' : 'member'}:${o.id} +${o.allow} -${o.deny}`)
     .sort();
 }
+// The 🔒 Quarantined role's deny (src/features/modcases.js adds it to every channel and category at start) is not in
+// LAYOUT. Applying LAYOUT replaces a channel's whole overwrite list, so the one the channel already has is kept: a
+// quarantined member must never see a channel again because setup ran. `existing`: REST overwrites or discord.js ones.
+export function keepQuarantine(wanted, existing, qid) {
+  if (!qid || wanted.some((o) => o.id === qid)) return wanted;
+  const had = [...(existing ?? [])].find((o) => o.id === qid);
+  const str = (v) => String(v?.bitfield ?? v ?? 0);
+  return had ? [...wanted, { id: had.id, type: Number(had.type), allow: str(had.allow), deny: str(had.deny) }] : wanted;
+}
+
+// A forum's tags as setup sets them: the "read me" tag first when it has a template, the existing tags' ids kept.
+// A forum LAYOUT gives no tags (#translation-teams) gets none, rather than stopping setup.
+export function forumTags(spec, existing = [], howtoTag) {
+  const tags = spec.template ? [howtoTag, ...(spec.tags ?? [])] : (spec.tags ?? []);
+  return tags.map(([emoji, name, staffOnly]) => ({ ...(existing.find((t) => t.name === name) ?? {}), name, emoji: { id: null, name: emoji }, moderated: !!staffOnly }));
+}
+
 const names = (bitfield) => new PermissionsBitField(bitfield).toArray().join(', ') || 'nothing';
 
 // What differs between the server and LAYOUT. Every line is one change setup --apply-layout --yes would make.
 //   layout: LAYOUT; live: the guild's channels (REST); state: setup's state; wantedOverwrites(spec, group, kind) →
-//   the overwrites it would set (kind 'category' or 'channel'); bitrate: the bitrate it sets on voice channels.
-export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate }) {
+//   the overwrites it would set (kind 'category' or 'channel'); bitrate: the bitrate it sets on voice channels;
+//   quarantine: the 🔒 Quarantined role's id, whose existing deny is kept (keepQuarantine).
+export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate, quarantine }) {
   const out = [];
   const rooms = state.rooms ?? {};
   const pool = live.filter((c) => !rooms[c.id]);
@@ -94,7 +112,7 @@ export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate }) {
     else {
       if (cat.name !== group.category) out.push(`rename category "${cat.name}" → "${group.category}"`);
       if (wantedOverwrites) {
-        const have = overwriteLines(cat.permission_overwrites), want = overwriteLines(wantedOverwrites(null, group, 'category'));
+        const have = overwriteLines(cat.permission_overwrites), want = overwriteLines(keepQuarantine(wantedOverwrites(null, group, 'category'), cat.permission_overwrites, quarantine));
         if (have.join('\n') !== want.join('\n')) out.push(`category ${group.category}: permission overwrites differ (now ${have.length}, wanted ${want.length})`);
       }
     }
@@ -116,7 +134,7 @@ export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate }) {
         if ((ch.rate_limit_per_user ?? 0) !== (spec.slowmode ?? 0) && spec.type !== 'forum') out.push(`slowmode of ${label}: ${ch.rate_limit_per_user ?? 0} → ${spec.slowmode ?? 0}`);
       }
       if (wantedOverwrites) {
-        const have = overwriteLines(ch.permission_overwrites), want = overwriteLines(wantedOverwrites(spec, group, 'channel'));
+        const have = overwriteLines(ch.permission_overwrites), want = overwriteLines(keepQuarantine(wantedOverwrites(spec, group, 'channel'), ch.permission_overwrites, quarantine));
         if (have.join('\n') !== want.join('\n')) {
           const only = (a, b) => a.filter((l) => !b.includes(l));
           out.push(`permission overwrites of ${label} differ: +[${only(want, have).join('; ')}] -[${only(have, want).join('; ')}]`);

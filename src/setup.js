@@ -12,14 +12,14 @@ import {
   GuildVerificationLevel, GuildExplicitContentFilter, GuildDefaultMessageNotifications,
   ForumLayoutType, SortOrderType, ChannelFlags,
 } from 'discord.js';
-import { GUILD_ID, OWNER_ID, SERVER, LINKS, COLOR, ROLES, RETIRED_ROLES, LAYOUT, RETIRED, REPLACED, PINS, WELCOME, RULES, RULES_FOOTER, FAQ, FAQ_MORE, HORIZON, OFFICIAL_SERVER, HOWTO, DEFAULT_CHANNELS, CHANNEL_MODS } from './config.js';
+import { TEAMS, GUILD_ID, OWNER_ID, SERVER, LINKS, COLOR, ROLES, RETIRED_ROLES, LAYOUT, RETIRED, REPLACED, PINS, WELCOME, RULES, RULES_FOOTER, FAQ, FAQ_MORE, HORIZON, OFFICIAL_SERVER, HOWTO, DEFAULT_CHANNELS, CHANNEL_MODS } from './config.js';
 import { screeningBody, screeningUpToDate } from './screening.js';
 import { applyAutomod } from './automod.js';
 import { overwrites as permissionOverwrites } from './permissions.js';
 import { load, save, claim } from './store.js';
 import { unique, isCopy, ensureThread } from './adopt.js';
 import { linkify, howToPost, faqMessages, channelTopic, startPost, linkRows } from './texts.js';
-import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone } from './layout-diff.js';
+import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine, forumTags } from './layout-diff.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { exportChannel } from './archive.js';
@@ -76,6 +76,9 @@ async function ensureRoles(guild) {
 const overwrites = (guild, spec, staffCategory) => permissionOverwrites(
   { everyone: guild.roles.everyone.id, mod: state.roles.mod, kira: guild.members.me.id, owner: OWNER_ID, roles: state.roles }, spec, staffCategory,
   CHANNEL_MODS[spec.key]);
+// The 🔒 Quarantined role (src/features/modcases.js): its deny on an existing channel is kept when LAYOUT is applied.
+const quarantineId = () => state.roles?.quarantined || state.ownRoles?.quarantined || TEAMS.quarantinedRole;
+const existingOverwrites = (ch) => [...(ch?.permissionOverwrites?.cache.values() ?? [])];
 
 // Channels another one replaced (REPLACED): every message exported to scratch/replaced-channels-<date>/ (not
 // committed), then the channel deleted. A failed export keeps the channel (setup stops, nothing is lost).
@@ -117,7 +120,7 @@ async function ensureChannels(guild, community) {
     // A `keep` category (empty on the live server, kept by hand): recorded, never made, edited, moved or deleted.
     if (group.keep) { if (cat) { state.channels[ckey] = cat.id; save(); } continue; }
     const catData = { name: group.category, type: ChannelType.GuildCategory, permissionOverwrites: group.staff ? overwrites(guild, { staff: true }) : [] };
-    if (cat) { if (APPLY) await cat.edit(catData); }
+    if (cat) { if (APPLY) await cat.edit({ ...catData, permissionOverwrites: keepQuarantine(catData.permissionOverwrites, existingOverwrites(cat), quarantineId()) }); }
     else { cat = await guild.channels.create(catData); log('category created', group.category); }
     state.channels[ckey] = cat.id;
     save();
@@ -134,13 +137,11 @@ async function ensureChannels(guild, community) {
       let ch = findChannel(spec, guild.channels.cache.values(), state, { type, skip: (c) => !!state.rooms?.[c.id] });
       if (ch && !state.channels[spec.key]) log('channel found', spec.name);
       if (ch && leaveAlone(spec, ch, { apply: APPLY, madeHere })) { state.channels[spec.key] = ch.id; save(); continue; }
-      const data = { name: spec.name, parent: cat.id, permissionOverwrites: overwrites(guild, spec, group.staff) };
+      const data = { name: spec.name, parent: cat.id, permissionOverwrites: keepQuarantine(overwrites(guild, spec, group.staff), existingOverwrites(ch), quarantineId()) };
       if (spec.type === 'voice') data.bitrate = spec.bitrate ?? bitrate;
       else { data.topic = spec.topic ?? null; data.rateLimitPerUser = spec.slowmode ?? 0; }
       if (spec.type === 'forum') {
-        const existing = ch?.availableTags ?? [];
-        const tags = spec.template ? [HOWTO.tag, ...spec.tags] : spec.tags; // the guide post carries the "read me" tag
-        data.availableTags = tags.map(([emoji, name, staffOnly]) => ({ ...(existing.find((t) => t.name === name) ?? {}), name, emoji: { id: null, name: emoji }, moderated: !!staffOnly }));
+        data.availableTags = forumTags(spec, ch?.availableTags ?? [], HOWTO.tag); // the guide post carries the "read me" tag
         data.topic = channelTopic(spec, state);
         data.defaultForumLayout = spec.gallery ? ForumLayoutType.GalleryView : ForumLayoutType.ListView;
         data.defaultSortOrder = SortOrderType.CreationDate;
@@ -426,7 +427,7 @@ async function dryRun(guild) {
   const wantedOverwrites = (spec, group, kind) => kind === 'category'
     ? (group.staff ? permissionOverwrites(ids, { staff: true }, undefined) : [])
     : permissionOverwrites(ids, spec, group.staff, CHANNEL_MODS[spec.key]);
-  const lines = [...layoutDiff({ layout: LAYOUT, live, state, wantedOverwrites, bitrate }), ...rolesDiff({ roles: ROLES, live: roles, state })];
+  const lines = [...layoutDiff({ layout: LAYOUT, live, state, wantedOverwrites, bitrate, quarantine: quarantineId() }), ...rolesDiff({ roles: ROLES, live: roles, state })];
   for (const l of lines) console.log('~', l);
   console.log(lines.length ? `${lines.length} change(s) to channels and roles.` : 'Channels and roles already match LAYOUT.');
   console.log('Also re-applied by --yes: Onboarding questions, server guide, AutoMod rules, rules screening, Community settings, role order, channel order, retired and replaced channels.');
