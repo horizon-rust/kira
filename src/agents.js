@@ -114,11 +114,12 @@ export const LIMITS = {
   launcherGithub: [60, 60_000], // GET /github/public/… per address (src/launcher-github.js)
 };
 
-// The caller's address for the failed-login limit (N5). Railway's edge sets X-Real-IP to the address it
-// saw, and appends that same address as the LAST X-Forwarded-For entry; the first entries are whatever the
-// client sent, so they never count.
+// The caller's address for the failed-login limit (N5). Kira listens on 127.0.0.1 behind a Cloudflare Tunnel:
+// Cloudflare's edge sets CF-Connecting-IP to the address it saw (overwriting one a client sent) and appends
+// that same address as the LAST X-Forwarded-For entry; the first entries are whatever the client sent, so they
+// never count.
 export function clientIp(req) {
-  const real = String(req.headers['x-real-ip'] ?? '').trim();
+  const real = String(req.headers['cf-connecting-ip'] ?? '').trim();
   if (real) return real;
   const hops = String(req.headers['x-forwarded-for'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   return hops.at(-1) ?? req.socket?.remoteAddress ?? '';

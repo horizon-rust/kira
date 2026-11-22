@@ -1,6 +1,7 @@
 // Kira at runtime: wires the feature modules, the commands, the releases, the one-off posts and the MCP server.
 // KIRA_DISCORD=off: no Discord connection at all, only the board (from GitHub) and the MCP server, to test a
-// new host. PORT (Railway) or KIRA_HTTP_PORT: where the MCP server listens; none, no server.
+// new host. PORT or KIRA_HTTP_PORT: where the MCP server listens (HOST: on which address, 0.0.0.0 by default);
+// none, no server.
 import { MessageFlags, MessageType } from 'discord.js';
 import { GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE } from './config.js';
 import { client, state, save, channel } from './core.js';

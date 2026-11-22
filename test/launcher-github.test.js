@@ -6,7 +6,7 @@ import { makeHandler } from '../src/mcp.js';
 import { rateLimiter } from '../src/agents.js';
 
 const fakeRes = () => ({ status: 0, headers: {}, body: '', writeHead(st, h) { this.status = st; this.headers = h ?? {}; }, end(b) { this.body = b; } });
-const req = (url, ip = '1.2.3.4') => ({ method: 'GET', url, headers: { 'x-real-ip': ip }, socket: { remoteAddress: ip } });
+const req = (url, ip = '1.2.3.4') => ({ method: 'GET', url, headers: { 'cf-connecting-ip': ip }, socket: { remoteAddress: ip } });
 
 test('only the launcher\'s release reads of horizon-rust/horizon are allowed', () => {
   const t = lg.target;

@@ -32,10 +32,9 @@ export const LINKS = {
 
 export const COLOR = 0xf2a33a; // sunrise orange, for Horizon
 
-// Kira's MCP endpoint, for contributors' agents: one value (Railway variable KIRA_MCP_URL) used by /agent
-// connect, /help and the announcements, which Kira edits in place when it changes. Railway's generated
-// domain keeps working after the custom one is added, so configs made with it never break.
-export const MCP_URL = process.env.KIRA_MCP_URL || 'https://kira-production-500e.up.railway.app/mcp';
+// Kira's MCP endpoint, for contributors' agents: one value (KIRA_MCP_URL) used by /agent connect, /help and the
+// announcements, which Kira edits in place when it changes.
+export const MCP_URL = process.env.KIRA_MCP_URL || 'https://mcp.playhorizon.dev/mcp';
 
 // How to add Kira to an agent. `token`: the real one (in /agent connect's private answer) or a placeholder.
 export const agentSnippets = (url, token) => [

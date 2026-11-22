@@ -71,7 +71,7 @@ export function setup() {
 }
 
 // ── The site's GitHub reads, through Kira ─────────────────────────────────────
-// The site has no GitHub token of its own (60 requests an hour for Railway's address): with revalidations on every
+// The site has no GitHub token of its own (60 requests an hour for its address): with revalidations on every
 // change it would run out. It reads through GET /github/proxy/<API path> instead, with the same bearer secret: Kira's
 // GitHub App client with its ETag cache (a 304 costs nothing) and its public reserve (src/github.js makePublicGitHub).
 // Only the few public reads the site makes are allowed.

@@ -282,5 +282,5 @@ export function startServer(port, options) {
   const server = createServer(makeHandler(options));
   server.headersTimeout = 15_000;
   server.requestTimeout = 30_000;
-  return new Promise((resolve) => server.listen(port, '0.0.0.0', () => resolve(server)));
+  return new Promise((resolve) => server.listen(port, process.env.HOST || '0.0.0.0', () => resolve(server)));
 }

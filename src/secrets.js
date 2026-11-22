@@ -1,4 +1,4 @@
-// Sealed secrets, for a host (Railway) whose variables are set through tools that would otherwise see them.
+// Sealed secrets, for a host whose variables are set through tools that would otherwise see them.
 // At its first start Kira makes an RSA key pair on its own volume (seal-key.pem, never leaves it) and serves
 // the public half at GET /seal-key. On the machine that holds the secret:
 //
