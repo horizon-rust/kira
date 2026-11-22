@@ -171,6 +171,21 @@ test('a launcher post that keeps failing is given up after 5 tries, with one war
   assert.equal(s2.releaseFailures[602], undefined);
 });
 
+test('a game release is never given up: after 5 failed sends it is still pending, and goes out once sends work', async () => {
+  const nightly = { ...byTag('v2026.10.13.1'), id: 701, tag_name: 'nightly', prerelease: true, published_at: '2026-11-22T12:00:00Z' };
+  const state = { releases: {}, releasePings: {} };
+  const warns = [];
+  const log = { log: () => {}, error: () => {}, warn: (m) => warns.push(m) };
+  for (let i = 1; i <= 6; i++) await rel.deliver('horizon', [nightly], { state, send: async () => { throw new Error('Missing Access'); }, save: () => {}, log });
+  assert.ok(!(state.releases.horizon ?? []).includes(701), 'still pending');
+  assert.equal(warns.length, 0);
+  const sent = [];
+  await rel.deliver('horizon', [nightly], { state, send: async (key) => { sent.push(key); return { id: 'm' }; }, save: () => {}, log });
+  assert.deepEqual(sent, ['releases']);
+  assert.deepEqual(state.releases.horizon, [701]);
+  assert.equal(state.releaseFailures[701], undefined);
+});
+
 test('other repos: a simple embed driven by the API', () => {
   const [k] = fixture('kimchi-releases');
   const m = rel.releaseMessage('kimchi', k, ROLE);

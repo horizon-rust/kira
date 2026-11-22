@@ -64,8 +64,9 @@ export const GIVE_UP_AFTER = 5; // failed sends of one release before it is mark
 
 // Posts each new release once, oldest first (bot.js; `send(key, message)` → the sent message, or throws). A release
 // whose send fails stays pending and is tried at the next poll; the ones after it still go out, so a missing or
-// refusing #dev-updates never holds back the game's releases. After GIVE_UP_AFTER failures (state.releaseFailures)
-// a release is marked handled, with one warning, so it is not tried at every poll forever.
+// refusing #dev-updates never holds back the game's releases. A launcher release is marked handled after
+// GIVE_UP_AFTER failures (state.releaseFailures), with one warning, so it is not tried at every poll forever; a game
+// release is never given up: it stays pending until #releases takes it, as before.
 export async function deliver(repo, list, { state, send, save, role = null, log = console }) {
   for (const release of list) {
     if (!announced(repo, release)) { // another kind of tag (a test, a tool): remembered, never posted
@@ -84,7 +85,7 @@ export async function deliver(repo, list, { state, send, save, role = null, log 
     } catch (e) {
       state.releaseFailures ??= {};
       const tries = (state.releaseFailures[release.id] ?? 0) + 1;
-      if (tries >= GIVE_UP_AFTER) {
+      if (kind(repo, release.tag_name) === 'launcher' && tries >= GIVE_UP_AFTER) {
         delete state.releaseFailures[release.id];
         state.releases[repo] = remember(state.releases[repo], release.id);
         log.warn(`release given up after ${tries} failed posts: ${repo} ${release.tag_name} (${release.id}): ${e.message}`);
