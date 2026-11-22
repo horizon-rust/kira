@@ -1,4 +1,4 @@
-// Voice rooms: join "➕ create your room" and Kira makes you your own voice channel, which you control
+// Voice rooms: join "➕ ・Create A Room" and Kira makes you your own voice channel, which you control
 // with /room and which disappears when it's empty. And /pull, to bring someone into your voice channel.
 // The owner gets no MuteMembers: with it, a member the staff server-muted could make a room and unmute themselves.
 import { SlashCommandBuilder, ChannelType, PermissionFlagsBits as P, MessageFlags, OverwriteType } from 'discord.js';
@@ -55,7 +55,7 @@ export const handlers = {
   async room(i) {
     const sub = i.options.getSubcommand();
     const room = i.member.voice.channel;
-    if (!room || !state.rooms[room.id]) return i.reply(ephemeral('Join your room first (join **➕ create your room** to make one).'));
+    if (!room || !state.rooms[room.id]) return i.reply(ephemeral('Join your room first (join **➕ ・Create A Room** to make one).'));
     const owner = state.rooms[room.id];
     if (sub === 'claim') {
       if (room.members.has(owner)) return i.reply(ephemeral('Its owner is still here.'));

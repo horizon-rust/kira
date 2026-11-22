@@ -19,7 +19,7 @@ import { overwrites as permissionOverwrites } from './permissions.js';
 import { load, save, claim } from './store.js';
 import { unique, isCopy, ensureThread } from './adopt.js';
 import { linkify, rolesMessage, howToPost, faqMessages, channelTopic } from './texts.js';
-import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff } from './layout-diff.js';
+import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone } from './layout-diff.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { exportChannel } from './archive.js';
@@ -34,6 +34,7 @@ claim('setup');
 const state = load();
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
 const log = (...a) => console.log('·', ...a);
+const madeHere = new Set(); // the channels this run created (ensureChannels runs twice: before and after Community)
 
 function linkRows(links) {
   const rows = [];
@@ -140,7 +141,7 @@ async function ensureChannels(guild, community) {
       // Announcement channels may stand where LAYOUT says text (and the other way round), when Community was off at the time.
       let ch = findChannel(spec, guild.channels.cache.values(), state, { type, skip: (c) => !!state.rooms?.[c.id] });
       if (ch && !state.channels[spec.key]) log('channel found', spec.name);
-      if (ch && !APPLY) { state.channels[spec.key] = ch.id; save(); continue; }
+      if (ch && leaveAlone(spec, ch, { apply: APPLY, madeHere })) { state.channels[spec.key] = ch.id; save(); continue; }
       const data = { name: spec.name, parent: cat.id, permissionOverwrites: overwrites(guild, spec, group.staff) };
       if (spec.type === 'voice') data.bitrate = spec.bitrate ?? bitrate;
       else { data.topic = spec.topic ?? null; data.rateLimitPerUser = spec.slowmode ?? 0; }
@@ -158,7 +159,7 @@ async function ensureChannels(guild, community) {
       } else if (spec.type !== 'voice' && spec.topic) data.topic = channelTopic(spec, state);
       if (ch && ch.type !== type) await ch.setType(type);
       if (ch) await ch.edit(data);
-      else { ch = await guild.channels.create({ ...data, type }); log('channel created', spec.name); }
+      else { ch = await guild.channels.create({ ...data, type }); madeHere.add(ch.id); log('channel created', spec.name); }
       state.channels[spec.key] = ch.id;
       save(); // right away: a crash later must not make it create the channel again
     }
@@ -184,7 +185,7 @@ async function order(guild) {
   const positions = [];
   LAYOUT.forEach((group, i) => {
     positions.push({ channel: state.channels['cat:' + group.key], position: i });
-    group.channels.forEach((spec, j) => positions.push({ channel: state.channels[spec.key], position: j }));
+    group.channels.forEach((spec, j) => { if (!spec.keep) positions.push({ channel: state.channels[spec.key], position: j }); });
   });
   await guild.channels.setPositions(positions.filter((p) => p.channel && !rooms.has(p.channel)));
 }

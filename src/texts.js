@@ -2,9 +2,9 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
 import { COLOR, LAYOUT, ROLES, HOWTO, FAQ, FAQ_MORE, LINKS, WELCOME, RULES, RULES_FOOTER, OFFICIAL_SERVER } from './config.js';
 
-// The names a channel is written with in texts: its name, the name without its decoration ("💬│horizon-chat" is
-// #horizon-chat) and the old names it went by (`aka`). Only text and forum channels are mentioned.
-export const plain = (name) => name.split('│').pop();
+// The names a channel is written with in texts: its name, the name without its decoration ("💬・horizon-chat", and the
+// older "💬│horizon-chat", is #horizon-chat) and the old names it went by (`aka`). Only text and forum channels are mentioned.
+export const plain = (name) => name.split(/[│・]/).pop();
 export const handles = (spec) => [...new Set([spec.name, plain(spec.name), ...(spec.aka ?? [])])];
 const byName = new Map(LAYOUT.flatMap((g) => g.channels).filter((c) => c.type !== 'voice').flatMap((c) => handles(c).map((h) => [h, c.key])));
 
@@ -71,7 +71,7 @@ export function howToPost(spec, state) {
     '• Kira checks each new post. If something is missing, it tells you in the post: edit your first message within an hour, or the post is closed.',
     spec.done ? `• When you're done, type \`/done\` in your post: it gets the **${spec.done}** tag and closes.` : null,
   ].filter((l) => l !== null).join('\n');
-  return { embeds: [new EmbedBuilder().setColor(COLOR).setTitle(`How to post in #${spec.name}`).setDescription(linkify(rules, state).slice(0, 4096))] };
+  return { embeds: [new EmbedBuilder().setColor(COLOR).setTitle(`How to post in #${plain(spec.name)}`).setDescription(linkify(rules, state).slice(0, 4096))] };
 }
 
 // The "How to post here" post of a forum as a link (plain words until setup has made it).
@@ -86,7 +86,7 @@ export function missingMessage(spec, missing, userId, state = {}) {
     content: `<@${userId}>`,
     embeds: [new EmbedBuilder().setColor(0xffb020).setTitle('📝 Your post is missing something')
       .setDescription([
-        `To keep #${spec.name} easy to read, every post follows the template. Missing: **${missing.join('**, **')}**.`,
+        `To keep #${plain(spec.name)} easy to read, every post follows the template. Missing: **${missing.join('**, **')}**.`,
         '',
         `Edit your first message (⋯ → **Edit**) and add it. It is all in ${howToLink(spec, state)} at the top of the forum; here is the template:`,
         '```',
@@ -133,7 +133,7 @@ const HELP = [
   '• `/claim <issue>` before you start, `/unclaim` · `/status`: your claims and reports, an issue, a roadmap item, or set what you are on',
   '**Contributing**: `/goodfirst` · `/working` · `/board` · `/mytasks` · `/link-github` (`credit:True` lists you on the hub) · `/verify-github` proves the account is yours, and with a merged PR it gives you 🛠️ Contributor; ranks above it count merged PRs in every public horizon-rust repo, summed: ⛏️ Iron 10, 🥇 Gold 40, 💎 Diamond 100, 🟪 Netherite 200 (`/rank` yours, `/ranks` the top 10, both private to you) · `/notify dm:on` DMs you when your pull requests and issues change (reviews, comments, merged, CI failing, conflicts; needs `/verify-github`) · `/agent connect` gives your AI coding agent the board (setup in #horizon-info). Maintainers: `/move`.',
   '**Horizon**: `/horizon` what it is and where to get it · `/links` · `/sponsor github:<you>`: you sponsor Horizon on GitHub? Get 💚 Sponsor',
-  '**You**: `/rank`, `/leaderboard`, `/remind`, `/userinfo`, `/avatar`, `/room` (your own voice channel: join ➕ create your room).',
+  '**You**: `/rank`, `/leaderboard`, `/remind`, `/userinfo`, `/avatar`, `/room` (your own voice channel: join ➕ ・Create A Room).',
   '**Help run the server**: `/apply` for 🤝 Support or 🛡️ Mod. The 🌌 Horizon Team is decided by its own vote (`/team-vote`, in #horizon-team).',
   '**The mods**: DM me to reach them privately, `/report-member` or right-click a message → Apps → Report to mods. `/modmail`.',
 ].join('\n\n');
@@ -147,13 +147,13 @@ export function serverGuideText() {
     if (c.type === 'voice') return `- ${c.name} (voice)${c.lobby ? ': join it and Kira makes you your own voice room (`/room` to lock, invite, rename it)' : c.locked ? ': nobody joins by themselves; a mod moves people in' : ''}`;
     const who = c.readonly ? ' Only the staff and Kira post here.' : c.writers ? ' Everyone reads; only the roles that may write post.' : c.members ? ' Only its members see it.' : '';
     const topic = (c.topic ?? '').replace(/([^.!?])$/, '$1.');
-    const lines = [`- #${c.name}${c.type === 'forum' ? ' (forum: one post per topic)' : ''}: ${topic}${who}`];
+    const lines = [`- #${plain(c.name)}${c.type === 'forum' ? ' (forum: one post per topic)' : ''}: ${topic}${who}`];
     if (c.guide) lines.push(`  How to post (${HOWTO.name}, pinned at the top): ${c.guide}`);
     if (c.template) lines.push(`  Template: ${c.template.replace(/\*\*/g, '').replace(/\n/g, ' | ')}`);
     return lines.join('\n');
   };
   const categories = LAYOUT.map((g) => (g.staff
-    ? `### ${g.category}\nOnly the mods, the Horizon Team and Kira see these: ${g.channels.map((c) => `#${c.name}`).join(', ')}. Members reach the mods by DMing Kira.`
+    ? `### ${g.category}\nOnly the mods, the Horizon Team and Kira see these: ${g.channels.map((c) => `#${plain(c.name)}`).join(', ')}. Members reach the mods by DMing Kira.`
     : `### ${g.category}\n${g.channels.map(channel).join('\n')}`));
   const levels = ROLES.filter((r) => r.level);
   const roles = [

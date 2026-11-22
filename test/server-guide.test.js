@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-guide-')), 'state.json');
 const ai = await import('../src/ai.js');
-const { serverGuideText, helpText } = await import('../src/texts.js');
+const { serverGuideText, helpText, plain } = await import('../src/texts.js');
 const { LAYOUT, RULES, FAQ_MORE, ROLES } = await import('../src/config.js');
 
 // A GitHub that fails every call and counts them.
@@ -37,7 +37,7 @@ test('server guide: every channel the members see and what it is for, the roles,
   for (const group of LAYOUT) {
     assert.ok(g.includes(group.category), group.category);
     for (const c of group.channels) {
-      assert.ok(g.includes(c.type === 'voice' ? c.name : `#${c.name}`), c.name);
+      assert.ok(g.includes(c.type === 'voice' ? c.name : `#${plain(c.name)}`), c.name);
       if (c.topic && !group.staff) assert.ok(g.includes(c.topic.replace(/([^.!?])$/, '$1.')), `topic of #${c.name}`);
       if (c.guide) assert.ok(g.includes(c.guide), `how to post in #${c.name}`);
     }

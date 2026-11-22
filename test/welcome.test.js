@@ -7,11 +7,12 @@ import { WELCOME_CHANNEL, welcomeMessage } from '../src/texts.js';
 const specs = LAYOUT.flatMap((g) => g.channels);
 const state = { channels: Object.fromEntries(specs.map((c, i) => [c.key, String(100000000000000000n + BigInt(i))])) };
 
-test('the welcome goes to #new-members: a read-only channel in "start here", right after #welcome', () => {
+// On the live server (2026-11-22) it sits in Staff; LAYOUT keeps it in "start here" (the staff group would change its permissions).
+test('the welcome goes to #new-members: a read-only channel in "start here"', () => {
   const start = LAYOUT.find((g) => g.key === 'start');
   const keys = start.channels.map((c) => c.key);
   assert.equal(WELCOME_CHANNEL, 'newmembers');
-  assert.equal(keys.indexOf('newmembers'), keys.indexOf('welcome') + 1);
+  assert.ok(keys.includes('newmembers'));
   const spec = start.channels.find((c) => c.key === WELCOME_CHANNEL);
   assert.equal(spec.name, 'new-members');
   assert.equal(spec.type, 'text');

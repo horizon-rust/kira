@@ -42,6 +42,11 @@ export function findChannel(spec, channels, state, { type = TYPE_OF[spec.type], 
   return found[0] ?? null;
 }
 
+// Whether setup only records an existing channel's id and leaves it as it is: always without --apply-layout, and for a
+// `keep` entry. A channel this same run made (madeHere: its ids) is setup's own to finish: the second pass, with
+// Community on, turns the text channel it made for an announcement entry into an announcement channel.
+export const leaveAlone = (spec, ch, { apply, madeHere }) => !madeHere.has(ch.id) && (!apply || !!spec.keep);
+
 // The category of a group: state, else a category with its name (or old name).
 export function findCategory(group, channels, state) {
   const all = [...channels].filter((c) => c.type === TYPE_OF.category);
@@ -96,6 +101,7 @@ export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate }) {
       const wantedType = TYPE_OF[spec.type];
       const ch = findChannel(spec, pool, state);
       if (!ch) { out.push(`create #${spec.name} in ${group.category}`); continue; }
+      if (spec.keep) continue; // left where and as it is (`keep` in config.js)
       const label = `#${ch.name}`;
       if (ch.name !== spec.name) out.push(`rename ${label} → "${spec.name}"`);
       if (ch.type !== wantedType) out.push(`retype ${label}: ${Object.keys(TYPE_OF).find((k) => TYPE_OF[k] === ch.type) ?? ch.type} → ${spec.type}`);
@@ -126,7 +132,7 @@ export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate }) {
   layout.forEach((group, gi) => {
     const cat = cats[gi];
     if (!cat) return;
-    const ids = group.channels.map((spec) => findChannel(spec, pool, state)?.id).filter(Boolean);
+    const ids = group.channels.filter((spec) => !spec.keep).map((spec) => findChannel(spec, pool, state)?.id).filter(Boolean);
     const here = rank(live.filter((c) => c.parent_id === cat.id && ids.includes(c.id))).map((c) => c.id);
     if (here.join() !== ids.filter((id) => live.find((c) => c.id === id)?.parent_id === cat.id).join()) out.push(`channel order in ${group.category} differs`);
   });
