@@ -186,7 +186,7 @@ test('a poll already in the log is only finished: no second entry, no close hook
   assert.equal(decisions().length, count, 'no second entry, no applied entry');
   assert.deepEqual(hooked, [], 'no close hook');
   assert.equal(members.get(CAND2).set.has(R.team), false, 'no role change');
-  assert.match(sent.filter(([c]) => c === p.channelId).at(-1)[1].content, new RegExp(`Decision \\*\\*${logged.id}\\*\\*[\\s\\S]*Recorded as ${logged.id} before Kira finished closing the poll: nothing is applied again`));
+  assert.match(sent.filter(([c]) => c === p.channelId).at(-1)[1].content, new RegExp(`Decision \\*\\*${logged.id}\\*\\*[\\s\\S]*Recorded as ${logged.id} before Kira finished closing the poll: nothing that follows it \\(a role change, a veto, an application\\) runs again`));
 }));
 
 test('an election already in the log is only finished: no second entry or role change; the result and announcement go out', () => quiet(async () => {

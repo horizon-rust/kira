@@ -320,9 +320,8 @@ async function closeNow(p, now) {
   save();
   if (done) console.error('decisions log: poll', p.id, 'was already', d.id, '- closed without a second entry, hooks or apply');
   else for (const fn of closedHooks) await Promise.resolve().then(() => fn(p, d)).catch((e) => console.error('poll closed hook', p.id, e.message));
-  const applied = !result.passed || !p.outcome ? ''
-    : done ? `Recorded as ${d.id} before Kira finished closing the poll: nothing is applied again; a council member checks that it is done, citing ${d.id}.`
-      : await apply(d, p.outcome, now);
+  const applied = done ? `Recorded as ${d.id} before Kira finished closing the poll: nothing that follows it (a role change, a veto, an application) runs again; a council member checks it, citing ${d.id}.`
+    : result.passed && p.outcome ? await apply(d, p.outcome, now) : '';
   const ch = await getChannel(p.channelId);
   const msg = await ch?.messages.fetch(p.messageId).catch(() => null);
   await msg?.edit(render(p)).catch(() => {});

@@ -76,7 +76,7 @@ async function checkReleases() {
         const ch = key === 'updates'
           ? launcherChannel({ fromState: channel('updates'), cache: client.channels.cache, pinnedId: DEV_UPDATES_ID, guildId: GUILD_ID })
           : channel(key);
-        if (!ch) throw new Error(`no #${key} (run setup, then restart)`);
+        if (!ch) throw new Error(`no #${key} (/kira-setup step:layout makes it)`);
         return ch.send(message);
       };
       await deliver(repo, list, { state, send, save, role: state.roles.releases });
@@ -90,7 +90,7 @@ async function checkReleases() {
 // the channel nothing is fetched or recorded, so the first poll after setup is the one that records what is out.
 async function checkVideos() {
   const target = channel('ludovicvideos');
-  if (!target) return console.log('videos: no #ludovic-videos yet (run setup, then restart)');
+  if (!target) return console.log('videos: no #ludovic-videos yet (/kira-setup step:layout makes it)');
   await videos.poll({ state, save, role: state.roles.newvideos, send: (msg) => target.send(msg) });
 }
 

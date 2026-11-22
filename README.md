@@ -120,11 +120,14 @@ Without the host: every step plans, confirms and applies from Discord. A channel
 once (features look ids up when they run, `channel()` in `src/core.js`), and a restart only drops a plan waiting for
 its button (run the command again). What a Discord member does instead: Kira's role sits above 🏛️ Council and the
 roles she defines (a server admin drags it); a seat waits for the member's own `/verify-github` and, when the 18+
-switch is on, their `/age-declaration`; a used seat is given by hand by someone with Manage Roles; a channel or role
-found by name only is renamed or removed so the step makes its own. A new `GOVERNANCE.seats` entry is a merged pull
-request (a push to `main` goes live by itself). What still needs the host: a damaged or changed decisions log (repaired
-on the host, then Kira restarted; until then polls, elections and seats hold, and seats refuses), and two setup keys
-naming one id in `state.json` (Kira can't tell which is right, so the step refuses until the file is fixed). The
+switch is on, their `/age-declaration`; a used seat is given by hand by someone with Manage Roles. A new
+`GOVERNANCE.seats` entry is a merged pull request (a push to `main` goes live by itself). What still needs the host: a
+damaged or changed decisions log (repaired on the host, then Kira restarted; until then polls, elections and votes hold,
+and seats refuses); two setup keys naming one id in `state.json` (Kira can't tell which is right, so the step refuses
+until the file is fixed); and adopting a channel or role found by name only (anyone with Manage Channels or Manage
+Roles could make a lookalike, so a step writes only to ids setup stored or `LAYOUT` pins; from Discord, renaming the
+lookalike lets the step make a new one, without the old one's messages or holders). The command-line-only work above
+stays with `npm run setup`. The
 switches (`KIRA_GOVERNANCE`, `KIRA_AGE_DECLARATION`) and secrets are the host's on purpose: no command changes them.
 
 ## What kira does
