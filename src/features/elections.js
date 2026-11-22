@@ -216,6 +216,7 @@ export async function startElection(starter, args, { now = Date.now() } = {}) {
 
 // A further nominee for the same seat: an approval ballot from now on (Yes ballots approve the first candidate).
 async function join(e, member, now) {
+  if (!E().open[e.id] || e.held) return { ok: false, why: `${e.id} has ended: its result decides the seat.` }; // frozen: no nominee
   e.candidates.push(member);
   e.voters = e.voters.filter((id) => !e.candidates.includes(id));
   if (e.stage === 'vote' && e.candidates.length === 2) {
@@ -339,16 +340,20 @@ async function end(e, now, why) {
 export async function close(e, now = Date.now()) {
   if (!E().open[e.id]) return null;
   if (e.stage === 'nominating') return endNominations(e, now);
-  const r = countOf(e);
-  if (e.kind === 'election' && e.stage === 'vote' && e.candidates.length > 1 && r.runoff) return startRunoff(e, r, now);
   // The decisions log first (as /poll: src/features/poll.js close). Refused (damaged or changed on disk), the vote stays
-  // open but `held` with its result as at the close, takes no more ballots, says so once, and is recorded later.
-  const closedAt = e.held?.closedAt ?? now;
-  const ballots = e.held?.ballots ?? Object.fromEntries(Object.entries(e.ballots).filter(([id]) => e.voters.includes(id)));
-  const winner = e.kind === 'vote' ? null : r.winner ?? (r.passed ? e.candidates[0] : null);
-  const result = e.held?.result ?? { passed: r.passed, why: r.why, voted: r.voted, size: r.size, needed: r.needed, winner, ...(r.counts ? { counts: r.counts } : { yes: r.yes, no: r.no, abstain: r.abstain }) };
-  let d;
-  try {
+  // open but `held` with its result as at the close: frozen (no ballot, nominee or decline), said once, and recorded
+  // later with that result, never a recount. One already in the log (logged, then Kira stopped before it left the open
+  // ones) is only finished: no second entry, and nothing applied again.
+  const done = poll.log.all().find((d) => (e.kind === 'vote' ? d.type === 'bodyvote' && d.vote === e.id : d.type === 'election' && d.election === e.id) && d.startedAt === e.startedAt);
+  const frozen = done ?? e.held;
+  const r = frozen?.result ?? countOf(e);
+  if (!frozen && e.kind === 'election' && e.stage === 'vote' && e.candidates.length > 1 && r.runoff) return startRunoff(e, r, now);
+  const closedAt = frozen?.closedAt ?? now;
+  const ballots = frozen?.ballots ?? Object.fromEntries(Object.entries(e.ballots).filter(([id]) => e.voters.includes(id)));
+  const winner = frozen ? frozen.result.winner ?? null : e.kind === 'vote' ? null : r.winner ?? (r.passed ? e.candidates[0] : null);
+  const result = frozen?.result ?? { passed: r.passed, why: r.why, voted: r.voted, size: r.size, needed: r.needed, winner, ...(r.counts ? { counts: r.counts } : { yes: r.yes, no: r.no, abstain: r.abstain }) };
+  let d = done;
+  if (!d) try {
     d = e.kind === 'vote'
       ? poll.log.append({ type: 'bodyvote', vote: e.id, body: e.body, question: e.question, private: e.private, startedBy: e.startedBy, startedAt: e.startedAt, closedAt, result, ballots }, now)
       : poll.log.append({ type: 'election', election: e.id, post: e.post, group: e.group, action: e.action, body: e.body, candidates: e.candidates, startedBy: e.startedBy, startedAt: e.startedAt, closedAt, vacancy: !!e.vacancy, result, ballots }, now);
@@ -368,7 +373,10 @@ export async function close(e, now = Date.now()) {
   e.closedAt = closedAt;
   delete e.held;
   save();
-  const applied = e.kind === 'election' && r.passed ? await apply(e, winner, d, e.action, now) : [];
+  if (done) console.error('decisions log: election', e.id, 'was already', d.id, '- closed without a second entry or apply');
+  const applied = e.kind !== 'election' || !r.passed ? []
+    : done ? [`Recorded as ${d.id} before Kira finished closing it: nothing is applied again; a council member checks the change, citing ${d.id}.`]
+      : await apply(e, winner, d, e.action, now);
   await refresh(e);
   const counts = r.counts ? Object.entries(r.counts).map(([c, n]) => `<@${c}> ${n}`).join(', ') : `${r.yes} Yes, ${r.no} No, ${r.abstain} Abstain`;
   const head = r.passed ? '✅ **Passed**' : `❌ **Not passed** (${r.why})`;
@@ -534,7 +542,7 @@ if (enabled()) poll.hooks.bodyVote = voteCommand;
 export async function tick(now = Date.now()) {
   for (const e of openList()) {
     try {
-      if (e.stage === 'nominating' ? now >= e.nominateUntil : now >= e.endsAt) await close(e, now);
+      if (e.held || (e.stage === 'nominating' ? now >= e.nominateUntil : now >= e.endsAt)) await close(e, now); // held: retried every minute, even before its deadline
     } catch (err) { console.error('elections', e.id, err.message); }
   }
   for (const c of Object.values(E().closed)) {

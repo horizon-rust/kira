@@ -206,7 +206,7 @@ export async function open(fields, { openedBy, now = Date.now() }) {
 // Cancels an open poll: it never closes, applies, reminds or goes in the decisions log. Its message and thread are
 // deleted (when still there); state.pollsCancelled keeps a line about it. → true if it was open.
 export async function cancel(p, why, now = Date.now()) {
-  if (!polls()[p.id]) return false;
+  if (!polls()[p.id] || p.held) return false; // a held poll has a result: it is recorded, never cancelled
   delete polls()[p.id];
   (state.pollsCancelled ??= {})[p.id] = { at: now, why, kind: p.kind, openedBy: p.openedBy, startedAt: p.startedAt };
   save();
@@ -291,17 +291,20 @@ export async function close(p, now = Date.now()) {
 }
 const closing = new Set();
 async function closeNow(p, now) {
-  const held = p.held;
-  const closedAt = held?.closedAt ?? now;
-  const ids = held?.eligible ?? kit.eligible(council(), p);
-  const result = held?.result ?? kit.outcome({ ballots: p.ballots, eligible: ids, threshold: p.threshold });
-  const ballots = held?.ballots ?? Object.fromEntries(Object.entries(p.ballots).filter(([id]) => ids.includes(id)));
-  let d;
-  try {
+  // Already in the log (logged, then Kira stopped before the poll left the open ones): only finished, with no second
+  // entry, and neither the close hooks nor the role change run again.
+  const done = log.all().find((d) => d.type === 'poll' && d.poll === p.id && d.startedAt === p.startedAt);
+  const frozen = done ?? p.held;
+  const closedAt = frozen?.closedAt ?? now;
+  const ids = p.held?.eligible ?? kit.eligible(council(), p);
+  const result = frozen?.result ?? kit.outcome({ ballots: p.ballots, eligible: ids, threshold: p.threshold });
+  const ballots = frozen?.ballots ?? Object.fromEntries(Object.entries(p.ballots).filter(([id]) => ids.includes(id)));
+  let d = done;
+  if (!d) try {
     d = log.append({ type: 'poll', poll: p.id, kind: p.kind, where: p.where, key: p.key, question: p.question, threshold: p.threshold, openedBy: p.openedBy, startedAt: p.startedAt, closedAt, outcome: p.outcome, result, ballots, ...(p.ref ? { ref: p.ref } : {}) }, now);
   } catch (e) {
     const error = safeError(e);
-    const first = !held;
+    const first = !p.held;
     p.held = { closedAt, eligible: ids, result, ballots, error };
     save();
     if (first) {
@@ -315,15 +318,18 @@ async function closeNow(p, now) {
   p.closedAt = closedAt;
   delete p.held;
   save();
-  for (const fn of closedHooks) await Promise.resolve().then(() => fn(p, d)).catch((e) => console.error('poll closed hook', p.id, e.message));
-  const applied = result.passed && p.outcome ? await apply(d, p.outcome, now) : '';
+  if (done) console.error('decisions log: poll', p.id, 'was already', d.id, '- closed without a second entry, hooks or apply');
+  else for (const fn of closedHooks) await Promise.resolve().then(() => fn(p, d)).catch((e) => console.error('poll closed hook', p.id, e.message));
+  const applied = !result.passed || !p.outcome ? ''
+    : done ? `Recorded as ${d.id} before Kira finished closing the poll: nothing is applied again; a council member checks that it is done, citing ${d.id}.`
+      : await apply(d, p.outcome, now);
   const ch = await getChannel(p.channelId);
   const msg = await ch?.messages.fetch(p.messageId).catch(() => null);
   await msg?.edit(render(p)).catch(() => {});
   const votes = Object.entries(ballots).map(([id, b]) => `<@${id}> ${VERBS[b]}`).join(', ') || 'none';
   const line = `${kit.resultLine(p, result)} Decision **${d.id}**.\nVotes: ${votes}.${applied ? `\n${applied}` : ''}`;
   await ch?.send({ content: line.slice(0, 2000), allowedMentions: { parse: [] }, reply: { messageReference: p.messageId, failIfNotExists: false } }).catch((e) => console.error('poll result', e.message));
-  if (p.where === 'council' && applied) { // a person poll: only the role change goes public, never the reasons
+  if (p.where === 'council' && applied && !done) { // a person poll: only the role change goes public, never the reasons
     await (await getChannel(channelOf('public')))?.send({ content: `Council decision **${d.id}**: ${applied}`, allowedMentions: { parse: [] } }).catch(() => {});
   }
   return d;
@@ -363,7 +369,7 @@ async function apply(d, o, now) {
 export async function tick(now = Date.now()) {
   for (const p of Object.values(polls())) {
     try {
-      if (now >= p.endsAt) { await close(p, now); continue; }
+      if (p.held || now >= p.endsAt) { await close(p, now); continue; } // held: retried every minute, no reminders
       for (const r of kit.remindersDue(p, kit.eligible(council(), p), now)) {
         p.reminded.push(r.mark);
         save();
