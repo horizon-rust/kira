@@ -1,4 +1,4 @@
-// #horizon-support (Ludovic, 2026-10-30): where players ask for help, apart from the bugs. A new post that follows its
+// #support (Ludovic, 2026-10-30): where players ask for help, apart from the bugs. A new post that follows its
 // template gets Kira's first answer (when her AI is on, from her sources only) and a note for 🤝 Support, pinging the
 // role at most once every SUPPORT.pingEveryMs. Only the poster, 🤝 Support and the staff write in a post: Kira removes
 // other members' replies with a short note. Posts here are never GitHub issues (GITHUB.forums doesn't list the forum).
@@ -37,7 +37,7 @@ export async function onMessage(msg) {
   if (kit.mayReply({ isOwner: thread.ownerId === msg.author.id, isHelper: isHelper(spec, msg.member), isStaff: isStaff(msg.member), isBot: msg.author.bot })) return false;
   quietDeletes.add(msg.id); // the line below logs it, with its text: no second "Message deleted" line
   await msg.delete().catch((e) => { quietDeletes.delete(msg.id); console.error('support reply', e.message); });
-  await modlog('🤝 Reply removed in #horizon-support', `<@${msg.author.id}> in <#${thread.id}> (not the poster, not 🤝 Support)\n> ${clip(msg.content, 300)}`);
+  await modlog('🤝 Reply removed in #support', `<@${msg.author.id}> in <#${thread.id}> (not the poster, not 🤝 Support)\n> ${clip(msg.content, 300)}`);
   if (notes.take(msg.author.id, 'note')) {
     const note = await thread.send({ content: linkify(kit.replyNote(msg.author.id, state.roles[SUPPORT.role] ? `<@&${state.roles[SUPPORT.role]}>` : undefined), state), allowedMentions: { users: [msg.author.id] } }).catch(() => null);
     if (note) setTimeout(() => note.delete().catch(() => {}), SUPPORT.noteMs).unref?.();

@@ -243,7 +243,8 @@ test('a removal: deleted, the short note in the member\'s language, #mod-log get
 });
 
 test('every language channel has its removal note in its language; #italiano is read and its note is Italian', () => {
-  const langs = LAYOUT.find((g) => g.key === 'languages').channels;
+  // #translations and #translation-teams share the category: English, no note of their own.
+  const langs = LAYOUT.find((g) => g.key === 'languages').channels.filter((c) => !['translations', 'translationteams'].includes(c.key));
   for (const c of langs) assert.ok(mod.AI_NOTES[mod._test.LANG_OF[c.key]], c.key);
   assert.equal(mod.AI_NOTES.it(2), 'il tuo messaggio è stato rimosso (regola 2, vedi #rules).');
   core.state.channels.italian = 'itc';

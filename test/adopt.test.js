@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { unique, isCopy } from '../src/adopt.js';
+import { fetchStored, refreshPost, unique, isCopy } from '../src/adopt.js';
 
 test('unique: nothing → null, one → itself, two → an error that names both', () => {
   assert.equal(unique([], 'x'), null);
@@ -58,4 +58,29 @@ test('store: the bot and setup keep to their own keys when both write the file',
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a stored post: missing only when Discord says so; a timeout or a 5xx is unknown, and nothing is posted again', async () => {
+  const ch = (fetch) => ({ messages: { fetch } });
+  const err = (code) => Object.assign(new Error('x'), { code });
+  const msg = { id: '1' };
+  assert.equal(await fetchStored(ch(async () => msg), '1'), msg);
+  assert.equal(await fetchStored(ch(async () => { throw err(10008); }), '1'), 'missing');
+  assert.equal(await fetchStored(ch(async () => { throw err(10003); }), '1'), 'missing');
+  assert.equal(await fetchStored(ch(async () => { throw err(500); }), '1'), 'unknown');
+  assert.equal(await fetchStored(ch(async () => { throw new Error('socket hang up'); }), '1'), 'unknown');
+  assert.equal(await fetchStored(undefined, '1'), 'unknown', 'the channel not cached yet');
+  const bot = readFileSync(new URL('../src/bot.js', import.meta.url), 'utf8');
+  assert.match(bot, /if \(old === 'unknown'\) continue;/);
+});
+
+test('editing a stored post pins it again when a pin failed before; a pinned one is left pinned', async () => {
+  const calls = [];
+  const fake = (pinned) => ({ id: '1', pinned, edit: async () => calls.push('edit'), pin: async () => calls.push('pin') });
+  await refreshPost(fake(false), {}, { pin: true });
+  assert.deepEqual(calls, ['edit', 'pin']);
+  calls.length = 0;
+  await refreshPost(fake(true), {}, { pin: true });
+  await refreshPost(fake(false), {}, { pin: false });
+  assert.deepEqual(calls, ['edit', 'edit']);
 });

@@ -1,6 +1,6 @@
 // The hub (playhorizon.dev/hub) as Kira reads it: the roadmap and the journal the website publishes as JSON
 // (the horizon repo's roadmap/README.md documents both), and the texts of the verbs Kira shares with the site
-// (report, roadmap, claim, status; "suggest" only points to #horizon-ideas). No Discord here: src/features/hub.js does
+// (report, roadmap, claim, status; "suggest" only points to #suggestions). No Discord here: src/features/hub.js does
 // the talking.
 
 import { COLOR } from './config.js';
@@ -173,7 +173,7 @@ export function suggestionPost({ text, who, whoId, source, link }) {
 }
 
 // The bug report form (/report, and the button `@Kira report` answers with): the same fields as the hub's
-// form, written as the #horizon-bugs template so the post reads like any other report.
+// form, written as the #bugs template so the post reads like any other report.
 export const REPORT_FIELDS = [
   { id: 'title', label: 'Title: what is broken, in a few words', style: 'short', max: 100, required: true },
   { id: 'steps', label: 'What did you do? (the steps)', style: 'paragraph', max: 1500, required: true },
@@ -210,14 +210,14 @@ export function helpText(hubUrl) {
     '• `@Kira roadmap` (or `/roadmap`), `@Kira roadmap <area>`: the whole roadmap, or one area in full',
     '• `@Kira claim <issue>` (or `/claim`): tell everyone you are working on an issue',
     '• `@Kira status` (or `/status`): your claims and reports; `@Kira status #123` or `@Kira status <roadmap item>`',
-    '• an idea: a post in #horizon-ideas, with its template; the maintainers read every one',
+    '• an idea: a post in #suggestions, with its template; the maintainers read every one',
     `The hub: <${hubUrl}> · everything else: \`/help\``,
   ].join('\n');
 }
 
-// "@Kira suggest …": ideas are posts in #horizon-ideas now (Ludovic, 2026-10-30), so the votes and the talk stay with them.
+// "@Kira suggest …": ideas are posts in #suggestions now (Ludovic, 2026-10-30), so the votes and the talk stay with them.
 export function ideasElsewhere(ideasId, hubUrl) {
-  const where = ideasId ? `<#${ideasId}>` : '#horizon-ideas';
+  const where = ideasId ? `<#${ideasId}>` : '#suggestions';
   return `💡 Ideas go in ${where}: one post per idea, with its template. Others vote 👍 there, and the maintainers read every one; the ones they pick become roadmap items (<${hubUrl}>).`;
 }
 

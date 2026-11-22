@@ -700,6 +700,6 @@ export function setup() {
   setInterval(() => remind().catch((e) => console.error('appeal reminders', e.message)), 15 * kit.MIN).unref?.();
 }
 
-export const _test = { mc, exp, onAudit, applyDecision, routes };
+export const _test = { mc, exp, onAudit, applyDecision, routes, ensure };
 // Exported for the counters in staff.js (appeal threads in #mod-mail are not mod-mail conversations).
 export const isAppealThread = (thread) => /^⚖️/u.test(thread?.name ?? '');

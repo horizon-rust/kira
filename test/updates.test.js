@@ -48,6 +48,10 @@ test('new entries: oldest first, each once, unknown kinds remembered and never s
 });
 
 test('the feed: one merge post with the groups, a release points to #releases, shipped and the week; no emojis, silent, no pings', () => {
+  // a launcher release in the journal: posted by the release poller in #dev-updates, not a second time here
+  const launcherOnly = journal.feedPosts([{ kind: 'release', tag: 'launcher@0.2.9', title: 'Launcher 0.2.9', url: 'https://github.com/horizon-rust/horizon/releases/tag/launcher%400.2.9' }], { hubUrl: HUB, releases: '42' });
+  assert.deepEqual(launcherOnly, []);
+  assert.equal(journal.feedPosts([{ kind: 'release', tag: 'nightly', title: 'Nightly', url: 'https://github.com/horizon-rust/horizon/releases/tag/nightly' }], { hubUrl: HUB, releases: '42' }).length, 1, 'the game still is');
   const posts = journal.feedPosts(journal.newEntries(J, []).entries, { hubUrl: HUB, releases: '42', titleOf: (id) => (id === 'smooth-frames' ? 'Steady frames at long render distances' : null) });
   assert.equal(posts.length, 4);
   assert.match(posts[0].content, /^\*\*Merged \d\d:\d\d–\d\d:\d\d UTC\*\*\n\n\*\*\[Steady frames at long render distances\]\(<https:\/\/playhorizon\.dev\/hub#smooth-frames>\)\*\*\n/);

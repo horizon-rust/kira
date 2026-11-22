@@ -44,7 +44,7 @@ test('server guide: every channel the members see and what it is for, the roles,
   }
   for (const r of ROLES) assert.ok(g.includes(r.name), r.name);
   RULES.forEach(([title, text], i) => assert.ok(g.includes(`${i + 1}. ${title}: ${text}`), title));
-  for (const piece of ['#horizon-support', '#horizon-bugs', 'reproducible', '#horizon-ideas', '/apply', '/verify-github', '🤝 Support', '🛡️ Mod', '🌌 Horizon Team', '/report', 'DM']) {
+  for (const piece of ['#support', '#bugs', 'reproducible', '#suggestions', '/play', 'play.playhorizon.dev', '/apply', '/verify-github', '🤝 Support', '🛡️ Mod', '🌌 Horizon Team', '/report', 'DM']) {
     assert.ok(g.toLowerCase().includes(piece.toLowerCase()), piece);
   }
   assert.ok(!/<#\d+>/.test(g), 'channels as #names, not mentions');
@@ -56,11 +56,11 @@ test('/help: starts with a short tour of the server, channels as mentions, under
   const h = helpText({ channels });
   const tour = h.split('\n\n')[0];
   assert.match(tour, /The server in short/);
-  for (const key of ['welcome', 'rules', 'faq', 'horizoninfo', 'horizonsupport', 'horizonbugs', 'horizonideas', 'horizonchat', 'general', 'updates', 'releases']) {
+  for (const key of ['welcome', 'rules', 'faq', 'horizonsupport', 'horizonbugs', 'horizonideas', 'horizonchat', 'general', 'updates', 'releases']) {
     assert.ok(tour.includes(`<#${channels[key]}>`), key);
   }
   assert.ok(h.includes('/apply') && h.includes('/verify-github'));
   assert.ok(h.length <= 4096, `an embed description is 4096 characters at most (${h.length})`);
   // Before setup made the channels, the names stay readable.
-  assert.ok(helpText({ channels: {} }).includes('#horizon-support'));
+  assert.ok(helpText({ channels: {} }).includes('#support'));
 });

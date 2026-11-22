@@ -195,7 +195,7 @@ test('the roadmap is fetched once per 5 minutes; a failure keeps the last good o
   assert.equal(calls, 2);
 });
 
-test('no more suggesting by command (Ludovic, 2026-10-30): "@Kira suggest" points to #horizon-ideas and queues nothing', async () => {
+test('no more suggesting by command (Ludovic, 2026-10-30): "@Kira suggest" points to #suggestions and queues nothing', async () => {
   queued.length = 0;
   assert.equal(feature.suggest, undefined);
   core.client.user = { id: '42' };
@@ -203,9 +203,9 @@ test('no more suggesting by command (Ludovic, 2026-10-30): "@Kira suggest" point
   const msg = { content: '<@42> suggest a minimap with waypoints', author: user('1'), member: null, url: 'u', channel: {}, reply: async (p) => { replies.push(p); } };
   assert.equal(await feature.onMessage(msg), true);
   assert.equal(queued.length, 0);
-  assert.match(replies[0].content, /Ideas go in (<#\d+>|#horizon-ideas): one post per idea/);
-  assert.doesNotMatch(hub.helpText('https://playhorizon.dev/hub'), /suggest/);
-  assert.match(hub.helpText('https://playhorizon.dev/hub'), /#horizon-ideas/);
+  assert.match(replies[0].content, /Ideas go in (<#\d+>|#suggestions): one post per idea/);
+  assert.doesNotMatch(hub.helpText('https://playhorizon.dev/hub'), /@Kira suggest|\/suggest/);
+  assert.match(hub.helpText('https://playhorizon.dev/hub'), /#suggestions/);
 });
 
 test('#horizon-ideas: a post that follows the template goes to the queue once, and Kira says so in the post', async () => {

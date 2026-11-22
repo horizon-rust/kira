@@ -3,14 +3,15 @@
 // new host. PORT or KIRA_HTTP_PORT: where the MCP server listens (HOST: on which address, 0.0.0.0 by default);
 // none, no server.
 import { MessageFlags, MessageType } from 'discord.js';
-import { GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE } from './config.js';
+import { LAYOUT, GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE } from './config.js';
 import { client, state, save, channel } from './core.js';
 import { newReleases } from './feeds.js';
-import { releaseMessage, remember, announced, pingDecision } from './releases.js';
+import { deliver, launcherChannel } from './releases.js';
 import { makeGitHub, persistEtags } from './github.js';
 import { githubToken } from './github-app.js';
 import * as videos from './videos.js';
 import { linkify } from './texts.js';
+import { fetchStored, refreshPost } from './adopt.js';
 import * as moderation from './features/moderation.js';
 import * as levels from './features/levels.js';
 import * as rooms from './features/rooms.js';
@@ -57,10 +58,11 @@ const DISCORD = process.env.KIRA_DISCORD !== 'off';
 const handlers = Object.assign({}, ...FEATURES.map((f) => f.handlers));
 const commands = FEATURES.flatMap((f) => f.commands);
 
-// New Horizon releases → #releases, each once by release id (state.releases). One channel since 2026-10-23: every
+// New Horizon releases → #releases (launcher versions → #dev-updates, no ping), each once by release id (state.releases). One channel since 2026-10-23: every
 // release gets one post, mentioning nobody except the day's ping (pingDecision, state.releasePings). state.nightlies holds the
 // ids posted as Alpha before that; it no longer grows, and those ids are never posted again.
 const releasesGh = makeGitHub({ token: githubToken() });
+const DEV_UPDATES_ID = LAYOUT.flatMap((g) => g.channels).find((c) => c.key === 'updates')?.id; // launcherChannel only
 async function checkReleases() {
   state.releases ??= {};
   state.nightlies ??= {};
@@ -68,19 +70,14 @@ async function checkReleases() {
   for (const repo of RELEASE_REPOS) {
     try {
       const list = await newReleases(releasesGh, repo, state.releases[repo], state.nightlies[repo] ?? []);
-      for (const release of list) {
-        if (!announced(repo, release)) { // another kind of tag (a test, a tool): remembered, never posted
-          state.releases[repo] = remember(state.releases[repo], release.id);
-          save();
-          continue;
-        }
-        const plan = pingDecision(repo, release, state.releasePings);
-        const msg = await channel('releases').send(releaseMessage(repo, release, plan.ping ? state.roles.releases : null, plan.since));
-        state.releasePings = plan.pings;
-        state.releases[repo] = remember(state.releases[repo], release.id);
-        save();
-        console.log(`release posted: ${repo} ${release.tag_name} (${release.id})${plan.ping ? ' with the ping' : ''} → message ${msg.id}`);
-      }
+      const send = (key, message) => {
+        const ch = key === 'updates'
+          ? launcherChannel({ fromState: channel('updates'), cache: client.channels.cache, pinnedId: DEV_UPDATES_ID, guildId: GUILD_ID })
+          : channel(key);
+        if (!ch) throw new Error(`no #${key} (run setup, then restart)`);
+        return ch.send(message);
+      };
+      await deliver(repo, list, { state, send, save, role: state.roles.releases });
     } catch (e) {
       console.error('releases', repo, e.message);
     }
@@ -107,9 +104,10 @@ async function postOneOffs() {
     try {
       if (state.oneOffs[post.key]) {
         if (!post.editable) continue;
-        const old = await channel(post.channel)?.messages.fetch(state.oneOffs[post.key]).catch(() => null);
-        if (old) { await old.edit({ ...payload, content: payload.content ?? '' }); continue; }
-        if (old === null && !post.pin) continue; // deleted by hand: not posted again (pinned guides are)
+        const old = await fetchStored(channel(post.channel), state.oneOffs[post.key]);
+        if (old === 'unknown') continue; // Discord didn't answer: try again at the next start, never a second copy
+        if (old !== 'missing') { await refreshPost(old, { ...payload, content: payload.content ?? '' }, { pin: post.pin }); continue; }
+        if (!post.pin) continue; // deleted by hand: not posted again (pinned guides are)
       }
       const msg = await channel(post.channel).send(payload);
       state.oneOffs[post.key] = msg.id;

@@ -1,5 +1,5 @@
 // The journal (journal.json, generated in the horizon repo from merged pull requests, releases, the roadmap and
-// the weekly summaries) as #updates shows it, and the compact kanban summary at the top of #updates.
+// the weekly summaries) as #dev-updates shows it, and the compact kanban summary at the top of #dev-updates.
 // No Discord, no network: src/features/updates.js fetches and posts.
 //
 // journal.json: { "entries": [ { "id", "kind", "date", "title", "plain"?, "dev"?, "url"?, "item"?, "item_title"?,
@@ -7,6 +7,7 @@
 // request, `item` = its roadmap:<id> label; `author`, `merged_by` (logins) and `labels` are missing on older entries), "release" (a game or launcher release, `tag`), "weekly" (the week's
 // summary), "shipped" (a roadmap item that went out, `shipped_in`; `announce` = also on X).
 import { plainText } from './hub.js';
+import { kind } from './releases.js';
 
 export const KINDS = ['merge', 'release', 'weekly', 'shipped'];
 const KEEP = 2000; // ids remembered (the journal holds fewer than that)
@@ -16,7 +17,7 @@ export function isJournal(j) {
 }
 
 // How old an entry may be and still be posted. The journal once grew backwards through the release history and every
-// old release came out in #updates as if new (2026-11-02): an entry older than this is remembered, never posted.
+// old release came out in #dev-updates as if new (2026-11-02): an entry older than this is remembered, never posted.
 export const MAX_AGE_MS = 48 * 3600 * 1000;
 
 // The entries not seen yet, oldest first; unknown kinds and entries older than MAX_AGE_MS are skipped (and remembered,
@@ -124,6 +125,8 @@ export function feedPosts(entries, { hubUrl, releases = null, titleOf = () => nu
   const merges = entries.filter((x) => x.kind === 'merge').map((m) => (m.item && !m.item_title ? { ...m, item_title: titleOf(m.item) } : m));
   if (merges.length) posts.push(...mergePosts(merges, hubUrl));
   for (const e of entries) {
+    // A launcher release: Kira's release poller already posts it in #dev-updates (src/releases.js releaseChannel).
+    if (e.kind === 'release' && kind('horizon', String(e.tag ?? '')) === 'launcher') continue;
     if (e.kind === 'release') {
       const where = releases ? ` (notes in <#${releases}>)` : '';
       posts.push(`**${linked(plainText(e.tag ?? e.title, 60), e.url)}** is out${where}${e.plain ? `: ${plainText(e.plain, 300)}` : ''}`);
@@ -137,7 +140,7 @@ export function feedPosts(entries, { hubUrl, releases = null, titleOf = () => nu
   return posts.map((p) => ({ ...(typeof p === 'string' ? { content: p.slice(0, LIMIT) } : p), allowedMentions: { parse: [] }, flags: 4096 })); // 4096: silent
 }
 
-// The message at the top of #updates, edited after each board refresh: the columns' counts, a few good first
+// The message at the top of #dev-updates, edited after each board refresh: the columns' counts, a few good first
 // tasks, the links. `snapshot`: src/board.js's board; `goodFirst`: its cards to show.
 export function summaryText(snapshot, goodFirst, hubUrl) {
   const count = (key) => snapshot.columns.find((c) => c.key === key)?.cards.length ?? 0;

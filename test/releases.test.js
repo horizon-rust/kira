@@ -101,6 +101,91 @@ test('a launcher release: its own small embed, even with empty notes', () => {
   assert.match(empty.description, /^Your launcher updates itself/);
 });
 
+test('launcher versions go to #dev-updates, never pinging; the game stays in #releases', () => {
+  const launcher = { ...byTag('launcher-v0.1.1'), tag_name: 'launcher@0.2.9' };
+  assert.equal(rel.releaseChannel('horizon', launcher), 'updates');
+  assert.equal(rel.releaseChannel('horizon', byTag('v2026.10.13.1')), 'releases');
+  assert.equal(rel.releaseChannel('horizon', { tag_name: 'nightly' }), 'releases');
+  const m = rel.releaseMessage('horizon', launcher, ROLE); // even if a role were passed
+  assert.equal(m.flags, undefined, 'a normal post, not @silent (see below)');
+  assert.deepEqual(m.allowedMentions, { parse: [], roles: [] });
+  assert.doesNotMatch(m.content, /<@&/);
+  assert.equal(rel.pingDecision('horizon', launcher, {}).ping, false);
+});
+
+test('a launcher post that fails stays pending; the game release after it still goes out', async () => {
+  const launcher = { ...byTag('launcher-v0.1.1'), id: 501, tag_name: 'launcher@0.2.9', published_at: '2026-11-22T10:00:00Z' };
+  const nightly = { ...byTag('v2026.10.13.1'), id: 502, tag_name: 'nightly', prerelease: true, published_at: '2026-11-22T11:00:00Z' };
+  const state = { releases: {}, releasePings: {} };
+  const sent = [], errors = [];
+  const send = async (key, m) => { if (key === 'updates') throw new Error('no #updates'); sent.push([key, m.content]); return { id: 'm1' }; };
+  await rel.deliver('horizon', [launcher, nightly], { state, send, save: () => {}, log: { log: () => {}, error: (...a) => errors.push(a.join(' ')) } });
+  assert.deepEqual(sent.map(([k]) => k), ['releases']);
+  assert.deepEqual(state.releases.horizon, [502], 'only the failed launcher is left pending');
+  assert.match(errors[0], /launcher@0\.2\.9 no #updates/);
+  // next poll: the channel is back, the launcher goes out once, in #dev-updates
+  const again = [];
+  await rel.deliver('horizon', [launcher], { state, send: async (key) => { again.push(key); return { id: 'm2' }; }, save: () => {}, log: { log: () => {}, error: () => {} } });
+  assert.deepEqual(again, ['updates']);
+  assert.deepEqual(state.releases.horizon, [501, 502]);
+});
+
+test('the launcher route: state first, else the pinned #dev-updates, only in Kira\'s guild', () => {
+  const cache = new Map([['1563944017610408096', { id: '1563944017610408096', guildId: 'G' }]]);
+  const args = { cache, pinnedId: '1563944017610408096', guildId: 'G' };
+  const fromState = { id: 's' };
+  assert.equal(rel.launcherChannel({ ...args, fromState }), fromState);
+  assert.equal(rel.launcherChannel({ ...args, fromState: undefined }).id, '1563944017610408096', 'no state entry: the pinned id');
+  assert.equal(rel.launcherChannel({ ...args, fromState: undefined, guildId: 'OTHER' }), null, 'another guild: never');
+  assert.equal(rel.launcherChannel({ ...args, fromState: undefined, cache: new Map() }), null, 'not visible: nothing');
+  // bot.js uses it for the launcher route only; channel() stays state-only
+  const bot = readFileSync(new URL('../src/bot.js', import.meta.url), 'utf8');
+  assert.equal(bot.match(/launcherChannel\(/g).length, 1);
+  assert.match(bot, /key === 'updates'\r?\n\s+\? launcherChannel/);
+  const core = readFileSync(new URL('../src/core.js', import.meta.url), 'utf8');
+  assert.match(core, /export const channel = \(key\) => client\.channels\.cache\.get\(state\.channels\[key\] \?\? state\.ownChannels\?\.\[key\]\);/);
+  assert.doesNotMatch(core, /LAYOUT|PINNED/);
+});
+
+test('a launcher post that keeps failing is given up after 5 tries, with one warning', async () => {
+  const launcher = { ...byTag('launcher-v0.1.1'), id: 601, tag_name: 'launcher@0.3.0', published_at: '2026-11-22T10:00:00Z' };
+  const state = { releases: {}, releasePings: {} };
+  const warns = [], errors = [];
+  const log = { log: () => {}, error: (...a) => errors.push(a), warn: (m) => warns.push(m) };
+  const send = async () => { throw new Error('Missing Access'); };
+  for (let i = 1; i <= 4; i++) {
+    await rel.deliver('horizon', [launcher], { state, send, save: () => {}, log });
+    assert.equal(state.releaseFailures[601], i);
+    assert.ok(!(state.releases.horizon ?? []).includes(601));
+  }
+  await rel.deliver('horizon', [launcher], { state, send, save: () => {}, log });
+  assert.equal(rel.GIVE_UP_AFTER, 5);
+  assert.deepEqual(state.releases.horizon, [601], 'handled: not tried again');
+  assert.equal(state.releaseFailures[601], undefined);
+  assert.equal(warns.length, 1);
+  assert.match(warns[0], /given up after 5 failed posts: horizon launcher@0\.3\.0 \(601\): Missing Access/);
+  assert.equal(errors.length, 4);
+  // a success clears the count
+  const s2 = { releases: {}, releasePings: {}, releaseFailures: { 602: 3 } };
+  await rel.deliver('horizon', [{ ...launcher, id: 602 }], { state: s2, send: async () => ({ id: 'm' }), save: () => {}, log });
+  assert.equal(s2.releaseFailures[602], undefined);
+});
+
+test('a game release is never given up: after 5 failed sends it is still pending, and goes out once sends work', async () => {
+  const nightly = { ...byTag('v2026.10.13.1'), id: 701, tag_name: 'nightly', prerelease: true, published_at: '2026-11-22T12:00:00Z' };
+  const state = { releases: {}, releasePings: {} };
+  const warns = [];
+  const log = { log: () => {}, error: () => {}, warn: (m) => warns.push(m) };
+  for (let i = 1; i <= 6; i++) await rel.deliver('horizon', [nightly], { state, send: async () => { throw new Error('Missing Access'); }, save: () => {}, log });
+  assert.ok(!(state.releases.horizon ?? []).includes(701), 'still pending');
+  assert.equal(warns.length, 0);
+  const sent = [];
+  await rel.deliver('horizon', [nightly], { state, send: async (key) => { sent.push(key); return { id: 'm' }; }, save: () => {}, log });
+  assert.deepEqual(sent, ['releases']);
+  assert.deepEqual(state.releases.horizon, [701]);
+  assert.equal(state.releaseFailures[701], undefined);
+});
+
 test('other repos: a simple embed driven by the API', () => {
   const [k] = fixture('kimchi-releases');
   const m = rel.releaseMessage('kimchi', k, ROLE);
@@ -156,7 +241,7 @@ test('one-off announcements: unique keys, within Discord limits, no ping or the 
 test('the agents announcement: one endpoint value, the three setups, only once /agent connect is open', async () => {
   const { ONE_OFFS, MCP_URL, agentSnippets } = await import('../src/config.js');
   const posts = ONE_OFFS.filter((p) => p.when === 'agents');
-  assert.deepEqual(posts.map((p) => [p.channel, p.editable, !!p.pin]), [['announcements', true, false], ['horizoninfo', true, true]]);
+  assert.deepEqual(posts.map((p) => [p.channel, p.editable, !!p.pin]), [['announcements', true, false], ['contributors', true, true]]);
   for (const p of posts) {
     const d = p.embed.description;
     assert.ok(d.length <= 4096 && p.embed.title.length <= 256);

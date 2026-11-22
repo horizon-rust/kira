@@ -44,8 +44,59 @@ export function kind(repo, tag) {
 
 export const NIGHTLY = 'nightly';
 
-// Whether #releases announces it: Horizon's game and launcher releases only.
+// Whether Kira announces it: Horizon's game and launcher releases only.
 export const announced = (repo, release) => kind(repo, release.tag_name) !== 'generic';
+
+// Where it goes (a LAYOUT key): the game in #releases; launcher versions in #dev-updates (2026-11-22: #releases is
+// for the game only), mentioning nobody.
+export const releaseChannel = (repo, release) => (kind(repo, release.tag_name) === 'launcher' ? 'updates' : 'releases');
+
+// The launcher route's channel (only this one): #dev-updates from state, else the id LAYOUT pins for it, so launcher
+// releases reach it after a plain restart before setup has recorded it. The pinned channel counts only if it is in
+// Kira's guild: an instance with another GUILD_ID never writes into the live server. Nothing else uses this.
+export function launcherChannel({ fromState, cache, pinnedId, guildId }) {
+  if (fromState) return fromState;
+  const pinned = pinnedId ? cache.get(pinnedId) : null;
+  return pinned && pinned.guildId === guildId ? pinned : null;
+}
+
+export const GIVE_UP_AFTER = 5; // failed sends of one release before it is marked handled
+
+// Posts each new release once, oldest first (bot.js; `send(key, message)` → the sent message, or throws). A release
+// whose send fails stays pending and is tried at the next poll; the ones after it still go out, so a missing or
+// refusing #dev-updates never holds back the game's releases. A launcher release is marked handled after
+// GIVE_UP_AFTER failures (state.releaseFailures), with one warning, so it is not tried at every poll forever; a game
+// release is never given up: it stays pending until #releases takes it, as before.
+export async function deliver(repo, list, { state, send, save, role = null, log = console }) {
+  for (const release of list) {
+    if (!announced(repo, release)) { // another kind of tag (a test, a tool): remembered, never posted
+      state.releases[repo] = remember(state.releases[repo], release.id);
+      save();
+      continue;
+    }
+    const plan = pingDecision(repo, release, state.releasePings);
+    try {
+      const msg = await send(releaseChannel(repo, release), releaseMessage(repo, release, plan.ping ? role : null, plan.since));
+      state.releasePings = plan.pings;
+      state.releases[repo] = remember(state.releases[repo], release.id);
+      if (state.releaseFailures) delete state.releaseFailures[release.id];
+      save();
+      log.log(`release posted: ${repo} ${release.tag_name} (${release.id})${plan.ping ? ' with the ping' : ''} → message ${msg?.id}`);
+    } catch (e) {
+      state.releaseFailures ??= {};
+      const tries = (state.releaseFailures[release.id] ?? 0) + 1;
+      if (kind(repo, release.tag_name) === 'launcher' && tries >= GIVE_UP_AFTER) {
+        delete state.releaseFailures[release.id];
+        state.releases[repo] = remember(state.releases[repo], release.id);
+        log.warn(`release given up after ${tries} failed posts: ${repo} ${release.tag_name} (${release.id}): ${e.message}`);
+      } else {
+        state.releaseFailures[release.id] = tries;
+        log.error('release', repo, release.tag_name, e.message);
+      }
+      save();
+    }
+  }
+}
 
 // Cut to `n` characters with an ellipsis, at a word boundary when one is close.
 const clipTo = (s, n) => {
@@ -166,13 +217,13 @@ export function releaseMessage(repo, release, role, since = []) {
       const changes = bullets(release.body, '(?:New|Fixed|Changed|Changes)');
       const what = changes.length ? bulletField(changes, 800) : firstLines(release.body, 800);
       return {
-        content: `${ping}${title}`,
+        content: title,
         embeds: [{
           color: COLOR, title, url: release.html_url,
           description: [what, `Your launcher updates itself; new here? [Download it](${LINKS.horizonLauncher}).`].filter(Boolean).join('\n\n'),
           footer,
         }],
-        allowedMentions,
+        allowedMentions: { parse: [], roles: [] }, // in #dev-updates: never a ping (a normal post, not @silent)
       };
     }
     default: {

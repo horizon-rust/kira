@@ -1,4 +1,4 @@
-// Forum posts → GitHub issues, and answers back. A post in #horizon-bugs that passes its template, or a bug
+// Forum posts → GitHub issues, and answers back. A post in #bugs that passes its template, or a bug
 // reported with /report, becomes an issue; the reporter's later replies become comments; Kira polls the issues and tells the reporter, in their
 // post, when the issue is closed or a maintainer comments. Off unless GITHUB_TOKEN is set.
 import { SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags, ChannelType } from 'discord.js';
@@ -25,7 +25,7 @@ const full = (repo) => `${OWNER}/${repo}`;
 const blank = () => ({ issues: {}, created: [], polled: {}, labels: {}, pending: {}, help: {} });
 const store = !enabled ? blank() : DRY ? blank() : (state.github ??= blank());
 store.pending ??= {}; // threadId → a report that may be the same bug as an open issue, waiting for the reporter's answer
-store.help ??= {}; // threadId → { owner, at, bug }: a post pointed to #horizon-support; `bug`: the poster said it is one
+store.help ??= {}; // threadId → { owner, at, bug }: a post pointed to #support; `bug`: the poster said it is one
 const busy = new Set(); // threads being opened right now: one issue per post, even with two events at once
 
 const forumKey = (thread) => Object.keys(GITHUB.forums).find((k) => state.channels[k] === thread.parentId);
@@ -57,7 +57,7 @@ async function openIssue(thread, starter, { manual = false, target = null } = {}
   if (!manual && GITHUB.forums[forumKey(thread)]?.queue) return null;
   target ??= kit.targetFor(GITHUB.forums[forumKey(thread)], tagNames(thread));
   if (!target) return null;
-  // A request for help posted as a bug: pointed to #horizon-support, not filed, unless the poster says it is a bug.
+  // A request for help posted as a bug: pointed to #support, not filed, unless the poster says it is a bug.
   if (!manual && target.kind === 'bug' && !store.help[thread.id]?.bug && kit.looksLikeHelp(thread.name, starter.content, tagNames(thread))) {
     if (store.help[thread.id]) return null;
     store.help[thread.id] = { owner: starter.author.id, at: Date.now(), bug: false };
@@ -330,7 +330,7 @@ async function tick(now = Date.now()) {
   if (!DRY) save();
 }
 
-// "@Kira …" inside a #horizon-bugs post is about that post. Not filed yet: the same path as a new post (template check,
+// "@Kira …" inside a #bugs post is about that post. Not filed yet: the same path as a new post (template check,
 // duplicate search, filing). Filed: the issue link. Returns true when it replied, false to leave the message to the
 // general answers (GitHub off, Kira's own guide posts).
 async function mentionInBugPost(msg) {

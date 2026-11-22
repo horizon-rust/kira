@@ -214,11 +214,11 @@ export function answerText(items, issueRef) {
   return out.join('\n');
 }
 
-// ── Help requests posted as bugs (Ludovic, 2026-10-30: #horizon-bugs is for reproducible bugs only) ─────────────────
+// ── Help requests posted as bugs (Ludovic, 2026-10-30: #bugs is for reproducible bugs only) ─────────────────
 
 // "Can't launch", "won't start", "how do I…", sign-in trouble, low FPS: a request for help, which belongs in
-// #horizon-support. A post with a tag about the game itself (crash, rendering, gameplay…), or that names a crash, a
-// panic or a wrong result in the game, is a bug. Kira only points the post to #horizon-support; the poster can still
+// #support. A post with a tag about the game itself (crash, rendering, gameplay…), or that names a crash, a
+// panic or a wrong result in the game, is a bug. Kira only points the post to #support; the poster can still
 // say it's a bug.
 const HELP = [
   /\b(horizon|the game|game|launcher|it|minecraft)\s+(can'?t|cannot|won'?t|doesn'?t|does not|isn'?t|is not)\s+(even\s+)?(launch|start|open|run|install|update)/i,
@@ -240,4 +240,4 @@ export function looksLikeHelp(title, text, tags = []) {
 }
 
 export const helpPointer = (supportId, userId) =>
-  `🤝 This looks like a request for help rather than a bug in the game, so I haven't sent it to GitHub. Ask in ${supportId ? `<#${supportId}>` : '#horizon-support'}: Kira gives a first answer there and 🤝 Support helps. <@${userId}>, if it is a bug you can make happen again (with the steps), reply **bug** here and I'll send it to GitHub.`;
+  `🤝 This looks like a request for help rather than a bug in the game, so I haven't sent it to GitHub. Ask in ${supportId ? `<#${supportId}>` : '#support'}: Kira gives a first answer there and 🤝 Support helps. <@${userId}>, if it is a bug you can make happen again (with the steps), reply **bug** here and I'll send it to GitHub.`;

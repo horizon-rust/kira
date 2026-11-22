@@ -25,9 +25,9 @@ function can(roles, perm, ow) {
   return allowed;
 }
 
-test('#contributors leads 🛠️ contributing (with #horizon-team), with its topic, and is a default channel', () => {
+test('#contributors leads Development (then #modding, #dev-updates, #horizon-team), with its topic, and is a default channel', () => {
   const contributing = LAYOUT.find((g) => g.key === 'contributing').channels.map((c) => c.key);
-  assert.deepEqual(contributing, ['contributors', 'horizonteam']);
+  assert.deepEqual(contributing, ['contributors', 'modding', 'updates', 'horizonteam']);
   assert.equal(spec.type, 'text');
   assert.deepEqual(spec.writers, ['contributor', 'team']);
   assert.equal(spec.topic, "Where Horizon's contributors talk. Everyone can read. To write: have a merged PR, then `/link-github` + `/verify-github`.");
@@ -65,7 +65,7 @@ test('🛠️ Contributor is not a self role any more: no button, no Onboarding 
   assert.equal(role.self, false);
   assert.equal(role.name, '🛠️ Contributor');
   const ids = rolesMessage().components.flatMap((row) => row.components.map((b) => b.data.custom_id));
-  assert.deepEqual(ids, ['role:horizon', 'role:releases', 'role:newvideos', 'role:modder']);
+  assert.deepEqual(ids, ['role:horizon', 'role:releases', 'role:modder']);
   assert.match(rolesMessage().embeds[0].data.description, /not a button.*merged pull request.*\/verify-github/s);
 });
 
@@ -111,15 +111,6 @@ test('read-only channels: everyone reads, only Kira, Ludovic and the Team post; 
     assert.equal(ow.some((o) => o.id === ids.owner && o.allow?.includes(P.SendMessages)), !spec.staffPost, spec.key);
   }
   assert.equal(readonly.find((c) => c.key === 'announcements').staffPost, undefined);
-});
-
-test('#official-server: everyone reads, only the mods, the Horizon Team and Kira write', () => {
-  const ow = overwrites(ids, specs.find((c) => c.key === 'officialserver'), false);
-  assert.equal(can([], P.ViewChannel, ow), true);
-  for (const perm of [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads]) assert.equal(can([], perm, ow), false, String(perm));
-  for (const roles of [['MOD'], ['TEAM']]) assert.equal(can(roles, P.SendMessages, ow), true, String(roles));
-  assert.equal(can(['CONTRIB'], P.SendMessages, ow), false, 'a contributor reads only');
-  assert.ok(ow.find((o) => o.id === 'KIRA').allow.includes(P.SendMessages));
 });
 
 test('a channel moderator (CHANNEL_MODS): deletes messages, manages threads and pins in that channel only', () => {
