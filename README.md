@@ -99,10 +99,10 @@ It is **on by default** (no switch) and gated by role id, never by name:
 
 | step | changes | who |
 | --- | --- | --- |
-| `texts` | Kira's own posts: start post, rules, FAQ, pins, forum guides, forum guidelines | 🔧 Server Manager, 🏛️ Council |
+| `texts` | Kira's own posts under their stored ids (start post, rules, FAQ, pins, forum guides) and the forum guidelines, only in channels bound by id; a copy found without a stored id, or a channel found by name only, is listed and left alone | 🔧 Server Manager, 🏛️ Council |
 | `onboarding` | the Onboarding (default channels, questions) | 🔧 Server Manager, 🏛️ Council |
 | `layout` | the channels and categories `LAYOUT` lists and setup bound by id (state, or the `id` pinned in `LAYOUT`; an id another key also names is left alone): names, types, topics, slowmode, bitrate, overwrites, order; missing ones made. One found by name only is listed and left alone | 🔧 Server Manager, 🏛️ Council |
-| `seats` | gives 🏛️ Council to the council registry and to a seat in `GOVERNANCE.seats` (grant only: it never takes the role from anyone; a seat needs the member's own `/verify-github` proof; one vote, one Discord seat: reserved for one id before the role is given, then completed and logged in the decisions log, never given again) | 🏛️ Council |
+| `seats` | gives 🏛️ Council to the council registry and to a seat in `GOVERNANCE.seats` (grant only: it never takes the role from anyone; a seat needs the member's own `/verify-github` proof; one vote, one Discord seat: the decisions log is the authority, an entry naming the seat and the Discord id is appended before any Discord write, and once it is there the command never grants that seat again; it refuses when `data/decisions.json` is missing, unreadable or invalid) | 🏛️ Council |
 | `role-definitions` | name, colour, hoist, mentionable, permissions of the roles in `ROLES` bound by setup's stored id (an id no other role key names, not @everyone, not managed, below Kira); missing ones made, one found by name only left alone | 🏛️ Council |
 
 The first reply is the plan, shown only to the caller (what it leaves alone as `!` notes, a deletion under its own ⚠️ heading), with one button. The
@@ -694,7 +694,8 @@ as before. [`src/governance-kit.js`](src/governance-kit.js) holds the rules, `GO
   Team accept then waits for the applicant's 18+ declaration (`age-wait`: Kira DMs them the button) when that switch
   is on.
 - **The decisions log** (`data/decisions.json`, `KIRA_DECISIONS`): append-only (`poll`, `applied`, `council`,
-  `reopen`), served as **`GET /decisions.json`** once the flag is on. Person polls show only their result and role
+  `reopen`), served as **`GET /decisions.json`** once the flag is on. Kira makes the file on its first entry;
+  `/kira-setup step:seats` reads it strictly and needs it to exist (`{"decisions": []}` on a host without one). Person polls show only their result and role
   change there (no question, ballots or kind). Agents act on a decision only when they find it here.
 - **The Discord side** was created hidden on 2026-11-09: the 🏛️ Council role, nine 🧭 lead roles, eight group roles,
   #council and the 🧭 groups category (ids in `GOVERNANCE.roles` / `GOVERNANCE.channels`).

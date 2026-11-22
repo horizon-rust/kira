@@ -42,6 +42,34 @@ export function findChannel(spec, channels, state, { type = TYPE_OF[spec.type], 
   return found[0] ?? null;
 }
 
+// The channels and categories bound by a trusted id: setup's state, or the `id` pinned in LAYOUT. → { channels: key →
+// id, notes }. One found by name only, or whose id another key also names, is a note, never a binding.
+export function trustedChannels(layout, live, state) {
+  const claims = new Map();
+  const claim = (key, id) => { if (id) claims.set(id, new Set([...(claims.get(id) ?? []), key])); };
+  for (const g of layout) for (const c of g.channels) claim(c.key, c.id);
+  for (const [k, id] of Object.entries(state.channels ?? {})) claim(k, id);
+  const other = (key, id) => [...(claims.get(id) ?? [])].find((k) => k !== key) ?? null;
+  const channels = {}, notes = [];
+  const bind = (key, ids, named) => {
+    const id = ids.find((x) => x && live.some((c) => c.id === x));
+    if (id) {
+      const o = other(key, id);
+      if (o) notes.push(`binding for ${key} points at ${o}; not changed`);
+      else channels[key] = id;
+      return;
+    }
+    let found = null;
+    try { found = named(); } catch { found = null; }
+    if (found) notes.push(`${key.startsWith('cat:') ? `category "${found.name}"` : `#${found.name}`} found by name, not adopted; not changed`);
+  };
+  for (const g of layout) {
+    bind('cat:' + g.key, [state.channels?.['cat:' + g.key], state.channels?.['cat:' + g.was]], () => findCategory(g, live, { channels: {} }));
+    for (const spec of g.channels) bind(spec.key, [state.channels?.[spec.key], spec.id], () => findChannel(spec, live, { channels: {} }));
+  }
+  return { channels, notes };
+}
+
 // Whether setup only records an existing channel's id and leaves it as it is: always without --apply-layout, and for a
 // `keep` entry. A channel this same run made (madeHere: its ids) is setup's own to finish: the second pass, with
 // Community on, turns the text channel it made for an announcement entry into an announcement channel.

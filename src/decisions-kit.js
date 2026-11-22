@@ -21,6 +21,7 @@ export function openLog(file) {
   let entries;
   try { entries = JSON.parse(readFileSync(file, 'utf8')).decisions ?? []; } catch { entries = []; }
   return {
+    file,
     all: () => entries.map((e) => ({ ...e })),
     // Adds one entry, with the next id (D1, D2…) and the time; writes the whole file atomically. → the entry.
     append(entry, now = Date.now()) {
@@ -34,6 +35,30 @@ export function openLog(file) {
       return { ...e };
     },
   };
+}
+
+// The log as it is on disk, read strictly (/kira-setup step:seats; the lenient read above stays as it is): the file
+// exists, is valid JSON with a `decisions` list, and every entry has a known type, its id in order (D1, D2…) and a
+// time. Throws with the reason otherwise.
+export function readStrict(file) {
+  let text;
+  try { text = readFileSync(file, 'utf8'); } catch (e) {
+    throw new Error(e?.code === 'ENOENT' ? 'the file does not exist: the host creates it first, as {"decisions": []}' : `the file could not be read (${e?.code ?? 'error'})`);
+  }
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error('the file is not valid JSON'); }
+  if (!data || !Array.isArray(data.decisions)) throw new Error('the file has no decisions list');
+  const bad = data.decisions.findIndex((e, i) => !e || typeof e !== 'object' || !TYPES.has(e.type) || e.id !== `D${i + 1}` || !Number.isFinite(e.at));
+  if (bad >= 0) throw new Error(`entry ${bad + 1} is not a valid decision`);
+  return data.decisions;
+}
+// The entries, when the file on disk reads strictly and matches the copy this log holds (its next append writes that
+// copy plus one: a file changed since Kira read it would be overwritten). Throws otherwise.
+export function checkedEntries(log) {
+  if (!log?.file) throw new Error('no decisions log');
+  const disk = readStrict(log.file);
+  if (JSON.stringify(disk) !== JSON.stringify(log.all())) throw new Error('the file differs from the copy Kira read at start: restart Kira first');
+  return disk;
 }
 
 // What the public sees. Polls about a person (where: 'council') show their result and role change only: never the

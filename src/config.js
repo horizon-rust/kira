@@ -614,9 +614,9 @@ export const GOVERNANCE = {
   maxSize: 9, // seats; more only by a 2/3 poll that changes this
   // Council seats decided by a recorded vote outside Kira's polls (on GitHub), by GitHub login: /kira-setup step:seats
   // finds the member who proved that login themselves (/link-github, then /verify-github with the code; a mod's
-  // verification doesn't count), gives 🏛️ Council once it is confirmed, and enters them in the registry
-  // (state.council), which is the record from then on. One vote, one seat: once given, a seat stays with that Discord
-  // id (state.seats) and is never given to another, even if the GitHub login moves.
+  // verification doesn't count) and, once it is confirmed, logs the seat in the decisions log, gives 🏛️ Council and
+  // enters them in the registry (state.council). One vote, one seat: once the decisions log names a seat, the command
+  // never grants it again, to anyone (src/setup-plan.js, seats).
   seats: [
     { role: 'council', login: 'NikitaMGrimm', name: 'duckybertduck', ref: 'horizon#17573' }, // 2/3 vote, confirmed by levzzz5154
   ],
