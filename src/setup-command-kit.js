@@ -66,7 +66,8 @@ export function auditLine({ phase, step, user, hash, counts = {}, result }) {
 }
 
 const MARK = { create: '+', edit: '~', delete: '−', record: '·', note: '!' };
-// The plan as text. Removals (a role taken from a member, a message deleted) come last, under their own heading.
+// The plan as text: notes first (what it found and leaves alone), then the changes; a deletion (only the old roles
+// message) comes last, under its own heading. No step takes a role from anyone.
 export function planText(p) {
   const head = `**/kira-setup step:${p.step}**: ${p.ops.length} change${p.ops.length === 1 ? '' : 's'} (${p.creates} create, ${p.edits} edit, ${p.deletes} delete) · plan \`${p.hash.slice(0, 12)}\``;
   const line = (o) => `${MARK[o.kind] ?? '~'} ${o.line}`;
@@ -75,6 +76,6 @@ export function planText(p) {
     head,
     ...(p.notes ?? []).map((n) => `! ${n}`),
     ...p.ops.filter((o) => o.kind !== 'delete').map(line),
-    ...(removals.length ? [`**⚠️ REMOVALS (${removals.length}): confirming also does these**`, ...removals.map(line)] : []),
+    ...(removals.length ? [`**⚠️ DELETIONS (${removals.length}): confirming also does these**`, ...removals.map(line)] : []),
   ].join('\n');
 }

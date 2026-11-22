@@ -98,9 +98,15 @@ export const layoutDiff = (args) => layoutOps(args).map((o) => o.line);
 // The same, as operations: { line, kind ('create' | 'edit'), do, ... }, each carrying exactly what /kira-setup
 // step:layout writes for it (src/setup-plan.js) and nothing else: `patch` a channel's REST fields, `createCategory`,
 // `createChannel`, `positions` of the categories or of one category's channels.
-export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quarantine }) {
+// `trusted` (/kira-setup): an existing channel or category is changed only when it is bound by an id (setup's state,
+// or the `id` pinned in LAYOUT); one found by its name alone is a note ({ kind: 'note' }), and nothing is written for
+// it, nor made in it, nor moved among others because of it.
+export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quarantine, trusted = false }) {
   const out = [];
   const push = (line, kind, op) => out.push({ line, kind, ...op });
+  const catBound = (group, cat) => !trusted || (!!cat && [state.channels?.['cat:' + group.key], state.channels?.['cat:' + group.was]].includes(cat.id));
+  const chBound = (spec, ch) => !trusted || (!!ch && [state.channels?.[spec.key], spec.id].includes(ch.id));
+  const byName = (what) => push(`${what} found by name, not adopted; not changed`, 'note', {});
   const rooms = state.rooms ?? {};
   const pool = live.filter((c) => !rooms[c.id]);
   const topicState = { channels: { ...state.channels } }; // the IDs a topic's #mentions turn into
@@ -117,6 +123,15 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
   layout.forEach((group, gi) => {
     const cat = cats[gi];
     if (group.keep) return; // a `keep` category: never made, renamed or re-permissioned (config.js)
+    if (cat && !catBound(group, cat)) {
+      byName(`category "${cat.name}"`);
+      for (const spec of group.channels) {
+        const ch = findChannel(spec, pool, state);
+        if (!ch) push(`#${spec.name} not made: its category ${group.category} was found by name only`, 'note', {});
+        else if (!spec.keep) byName(`#${ch.name}`);
+      }
+      return;
+    }
     if (!cat) push(`create category ${group.category}`, 'create', { do: 'createCategory', group: group.key });
     else {
       if (cat.name !== group.category) push(`rename category "${cat.name}" → "${group.category}"`, 'edit', { do: 'patch', id: cat.id, body: { name: group.category } });
@@ -131,6 +146,7 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
       const ch = findChannel(spec, pool, state);
       if (!ch) { push(`create #${spec.name} in ${group.category}`, 'create', { do: 'createChannel', group: group.key, spec: spec.key }); continue; }
       if (spec.keep) continue; // left where and as it is (`keep` in config.js)
+      if (!chBound(spec, ch)) { byName(`#${ch.name}`); continue; }
       const label = `#${ch.name}`;
       const patch = (line, body) => push(line, 'edit', { do: 'patch', id: ch.id, body });
       if (ch.name !== spec.name) patch(`rename ${label} → "${spec.name}"`, { name: spec.name });
@@ -156,16 +172,16 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
   });
   // Order: categories, then the channels of each, as LAYOUT lists them (only those LAYOUT knows).
   const rank = (items) => items.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
-  const known = cats.map((c, i) => (layout[i].keep ? null : c?.id)); // setup never moves a `keep` category
+  const known = cats.map((c, i) => (layout[i].keep || !catBound(layout[i], c) ? null : c?.id)); // setup never moves a `keep` category
   const catOrder = rank(live.filter((c) => known.includes(c.id))).map((c) => c.id);
   const wantCats = known.filter(Boolean);
   if (catOrder.join() !== wantCats.join()) {
-    push('category order differs', 'edit', { do: 'positions', body: layout.map((g, i) => ({ id: cats[i]?.id, position: i })).filter((x, i) => x.id && !layout[i].keep) });
+    push('category order differs', 'edit', { do: 'positions', body: layout.map((g, i) => ({ id: cats[i]?.id, position: i })).filter((x, i) => x.id && known[i]) });
   }
   layout.forEach((group, gi) => {
     const cat = cats[gi];
-    if (!cat) return;
-    const specs = group.channels.map((spec, j) => ({ spec, j })).filter(({ spec }) => !spec.keep);
+    if (!cat || !catBound(group, cat)) return;
+    const specs = group.channels.map((spec, j) => ({ spec, j })).filter(({ spec }) => !spec.keep && chBound(spec, findChannel(spec, pool, state)));
     const ids = specs.map(({ spec }) => findChannel(spec, pool, state)?.id).filter(Boolean);
     const here = rank(live.filter((c) => c.parent_id === cat.id && ids.includes(c.id))).map((c) => c.id);
     if (here.join() !== ids.filter((id) => live.find((c) => c.id === id)?.parent_id === cat.id).join()) {

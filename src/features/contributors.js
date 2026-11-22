@@ -243,7 +243,8 @@ async function verifyMyself(i, check) {
   const id = i.user.id;
   const login = kit.loginOf(work, id, WORK.github);
   if (!login) return i.editReply(ephemeral('Link your GitHub account first: `/link-github <username>`.'));
-  if (verified(id)) {
+  // Verified by a mod only: they may still prove it themselves (a council seat counts only that proof).
+  if (verified(id) && (kit.selfProved(work, id) || !work.links?.[id])) {
     const result = await tryGrant(id);
     return i.editReply(ephemeral(say(`✅ **${login}** is verified. ${GRANTED[result] ?? ''}${graceNote(id)}`.trim())));
   }
@@ -262,7 +263,7 @@ async function verifyMyself(i, check) {
   if (!(await kit.codeIsPublished(gh, login, challenge.code))) {
     return i.editReply(ephemeral(`I don't see \`${challenge.code}\` in the bio of **${login}** (or in a public gist named \`${kit.GIST_FILE}\`). Save it on GitHub, wait a few seconds, and run \`/verify-github check:True\` again.`));
   }
-  kit.markVerified(work, id, login);
+  kit.markVerified(work, id, login, { by: 'code' });
   save();
   const result = await tryGrant(id);
   return i.editReply(ephemeral(say(`✅ **${login}** is yours now. ${GRANTED[result]} You can remove the code from GitHub.`)));

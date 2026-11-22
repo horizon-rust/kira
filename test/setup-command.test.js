@@ -5,43 +5,62 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Routes } from 'discord.js';
+import { Routes, PermissionsBitField } from 'discord.js';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-setupcmd-')), 'state.json');
-const { GUILD_ID, GOVERNANCE, AGE, ROLES, RETIRED_ROLES } = await import('../src/config.js');
+const { GUILD_ID, GOVERNANCE, AGE, ROLES, RETIRED_ROLES, LAYOUT, HOWTO } = await import('../src/config.js');
 const kit = await import('../src/setup-command-kit.js');
 const { plan, apply, STEPS, planHash } = await import('../src/setup-plan.js');
+const { findChannel, findCategory, layoutDiff } = await import('../src/layout-diff.js');
+const contributorKit = await import('../src/contributor-kit.js');
+const { safeError } = await import('../src/safe-error.js');
 const core = await import('../src/core.js');
 const { _test: cmd } = await import('../src/features/setupcmd.js');
 
 const COUNCIL = GOVERNANCE.roles.council, MANAGER = AGE.extraRoles.servermanager;
 const ME = '900000000000000001', CALLER = '900000000000000002', OTHER = '900000000000000003';
-const DUCKY = '900000000000000004';
+const DUCKY = '900000000000000004', SECOND = '900000000000000005';
+const KIRA_ROLE = '900000000000000010';
+const SEAT = GOVERNANCE.seats[0];
 const live = JSON.parse(readFileSync(new URL('./fixtures/live-channels-2026-11-22-v3.json', import.meta.url), 'utf8'));
 const FOUNDERS = Object.keys(GOVERNANCE.founding);
+const permBits = (names) => new PermissionsBitField(names.map((p) => PermissionsBitField.Flags[p])).bitfield;
+
+// What setup recorded on the host: every LAYOUT channel and category bound by id (here: found in the fixture).
+const BOUND = {};
+for (const group of LAYOUT) {
+  const cat = findCategory(group, live, { channels: {} });
+  if (cat) BOUND['cat:' + group.key] = cat.id;
+  for (const spec of group.channels) {
+    const ch = findChannel(spec, live, { channels: {} });
+    if (ch) BOUND[spec.key] = ch.id;
+  }
+}
 
 // ── a mock guild behind a REST that records every write ─────────────────────────
-const PROOFREADER = { id: '1574141586739175787', name: '✍️ Proofreader', color: 1, hoist: false, mentionable: false, permissions: '0' };
-const RETIRED = { id: '800000000000000099', name: '🎤 Rapper', color: 0, hoist: false, mentionable: false, permissions: '0' };
+const PROOFREADER = { id: '1574141586739175787', name: '✍️ Proofreader', color: 1, hoist: false, mentionable: false, permissions: '0', position: 50 };
+const RETIRED = { id: '800000000000000099', name: '🎤 Rapper', color: 0, hoist: false, mentionable: false, permissions: '0', position: 51 };
+const roleId = (key) => String(700000000000000000n + BigInt(ROLES.findIndex((r) => r.key === key)));
 function guild() {
   const roles = [
-    { id: COUNCIL, name: '🏛️ Council', color: 0, hoist: true, mentionable: false, permissions: '0' },
+    { id: GUILD_ID, name: '@everyone', color: 0, hoist: false, mentionable: false, permissions: '0', position: 0 },
+    { id: KIRA_ROLE, name: 'Kira', color: 0, hoist: false, mentionable: false, permissions: '8', position: 100, managed: true, tags: { bot_id: ME } },
+    { id: COUNCIL, name: '🏛️ Council', color: 0, hoist: true, mentionable: false, permissions: '0', position: 90 },
     PROOFREADER, RETIRED,
     // ROLES as they are, so role-definitions has nothing to do but the one drift below
-    ...ROLES.filter((r) => !r.managed).map((r, i) => ({ id: String(700000000000000000n + BigInt(i)), name: r.name, color: r.color, hoist: !!r.hoist, mentionable: !!r.mentionable, permissions: String((r.permissions ?? []).length ? permBits(r.permissions) : 0n) })),
+    ...ROLES.filter((r) => !r.managed).map((r) => ({ id: roleId(r.key), name: r.name, color: r.color, hoist: !!r.hoist, mentionable: !!r.mentionable, permissions: String(permBits(r.permissions ?? [])), position: 10 + ROLES.indexOf(r) })),
   ];
-  roles.find((r) => r.name === ROLES.find((x) => x.key === 'tester').name).color = 123; // one drift: tester's colour
+  roles.find((r) => r.id === roleId('tester')).color = 123; // one drift: tester's colour
   const members = [
     ...FOUNDERS.map((id) => ({ user: { id, username: GOVERNANCE.founding[id] }, roles: [COUNCIL] })),
     { user: { id: DUCKY, username: 'duckybertduck' }, roles: [MANAGER] },
-    { user: { id: CALLER, username: 'caller' }, roles: [PROOFREADER.id] },
-    { user: { id: ME, username: 'Kira', bot: true }, roles: [COUNCIL] },
+    { user: { id: ME, username: 'Kira', bot: true }, roles: [KIRA_ROLE] },
   ];
-  return { roles, members, onboarding: { enabled: false, mode: 0, default_channel_ids: [], prompts: [] } };
+  return { roles, members, callers: { [CALLER]: [COUNCIL] }, messages: {}, threads: {}, onboarding: { enabled: false, mode: 0, default_channel_ids: [], prompts: [] } };
 }
-import { PermissionsBitField } from 'discord.js';
-const permBits = (names) => new PermissionsBitField(names.map((p) => PermissionsBitField.Flags[p])).bitfield;
 
+// A discord.js-like error: its request URL holds an interaction token.
+const apiError = () => Object.assign(new Error('Missing Permissions'), { name: 'DiscordAPIError', status: 403, code: 50013, url: `https://discord.com/api/v10/interactions/1/${'t'.repeat(70)}/callback`, requestBody: { json: { secret: 'x' } } });
 function mockRest(g, { failAt = -1 } = {}) {
   const writes = [];
   const gone = () => Object.assign(new Error('Unknown Message'), { code: 10008 });
@@ -51,14 +70,23 @@ function mockRest(g, { failAt = -1 } = {}) {
     if (path === Routes.guild(GUILD_ID)) return { id: GUILD_ID, premium_tier: 0 };
     if (path === Routes.guildRoles(GUILD_ID)) return g.roles;
     if (path === Routes.guildMembers(GUILD_ID)) return g.members;
+    const member = path.match(/^\/guilds\/\d+\/members\/(\d+)$/);
+    if (member) {
+      const m = g.members.find((x) => x.user.id === member[1]);
+      if (m) return m;
+      if (g.callers[member[1]]) return { user: { id: member[1] }, roles: g.callers[member[1]] };
+      throw Object.assign(new Error('Unknown Member'), { code: 10007 });
+    }
     if (path === Routes.guildOnboarding(GUILD_ID)) return g.onboarding;
     if (path === Routes.guildActiveThreads(GUILD_ID)) return { threads: [] };
     if (/\/threads\/archived\/public$/.test(path)) return { threads: [] };
+    if (g.messages[path]) return g.messages[path];
+    if (g.threads[path]) return g.threads[path];
     if (/\/messages$/.test(path)) return [];
     throw gone();
   };
   const write = (method) => async (route, opts = {}) => {
-    if (writes.length === failAt) throw new Error('Missing Permissions');
+    if (writes.length === failAt) throw apiError();
     writes.push({ method, route, body: opts.body });
     return { id: String(600000000000000000n + BigInt(writes.length)) };
   };
@@ -67,12 +95,14 @@ function mockRest(g, { failAt = -1 } = {}) {
 function ctxOf(rest, state) {
   return { rest, guildId: GUILD_ID, meId: ME, ownerId: '1', state, save: () => {}, log: { log() {} } };
 }
+const proved = (id, login) => ({ links: { [id]: login }, verified: { [id]: login }, proof: { [id]: 'code' } });
 const freshState = (extra = {}) => ({
-  channels: {}, messages: {}, ownRoles: {},
-  roles: { ...Object.fromEntries(['modder', 'horizon', 'releases', 'mod'].map((k, i) => [k, String(500000000000000000n + BigInt(i))])), rapper: RETIRED.id }, // a retired role's id still in state
-  work: { links: { [DUCKY]: 'NikitaMGrimm' }, verified: { [DUCKY]: 'nikitamgrimm' } },
+  channels: { ...BOUND }, messages: {}, ownRoles: {},
+  roles: { ...Object.fromEntries(ROLES.filter((r) => !r.managed).map((r) => [r.key, roleId(r.key)])), rapper: RETIRED.id }, // a retired role's id still in state
+  work: proved(DUCKY, 'NikitaMGrimm'),
   ...extra,
 });
+const routes = (rest) => rest.writes.map((w) => `${w.method} ${w.route}`);
 
 // ── who may run what ───────────────────────────────────────────────────────────
 test('permission matrix: non-staff refused, Server Manager only for texts/onboarding/layout, other guild and DMs refused', () => {
@@ -130,75 +160,205 @@ test('each step writes only its own things; no step deletes a role or touches on
     assert.equal(out.failed, null, `${step}: ${out.failed?.error}`);
     seen[step] = rest.writes;
     for (const w of rest.writes) {
-      assert.ok(!(w.method === 'DELETE' && w.route.startsWith(`/guilds/${GUILD_ID}/roles`)), `${step} deletes a role`);
-      assert.ok(!w.route.includes(PROOFREADER.id) && !w.route.includes(RETIRED.id), `${step} touches a role outside ROLES: ${w.route}`);
+      assert.ok(w.method !== 'DELETE' || !isRoleRoute(w.route), `${step} deletes a role or takes one from a member`);
+      for (const id of [PROOFREADER.id, RETIRED.id, KIRA_ROLE, GUILD_ID + '/roles/' + GUILD_ID]) assert.ok(!w.route.includes(`/roles/${id}`), `${step} touches a role outside ROLES: ${w.route}`);
     }
   }
   for (const step of ['texts', 'onboarding', 'layout']) assert.ok(!seen[step].some((w) => isRoleRoute(w.route)), `${step} writes a role`);
   assert.ok(seen.texts.length > 0 && seen.texts.every((w) => w.route.startsWith('/channels/')), 'texts: messages, pins, threads, forum posts only');
-  assert.deepEqual(seen.onboarding.map((w) => `${w.method} ${w.route}`), [`PUT ${Routes.guildOnboarding(GUILD_ID)}`]);
+  assert.deepEqual(routes({ writes: seen.onboarding }), [`PUT ${Routes.guildOnboarding(GUILD_ID)}`]);
   assert.ok(seen.layout.length > 0 && seen.layout.every((w) => w.route.startsWith('/channels/') || w.route === Routes.guildChannels(GUILD_ID)), 'layout: channels only');
-  assert.deepEqual(seen.seats.map((w) => `${w.method} ${w.route}`), [`PUT ${Routes.guildMemberRole(GUILD_ID, DUCKY, COUNCIL)}`]);
-  const tester = guild().roles.find((r) => r.color === 123).id;
-  assert.deepEqual(seen['role-definitions'].map((w) => `${w.method} ${w.route}`), [`PATCH ${Routes.guildRole(GUILD_ID, tester)}`]);
+  assert.deepEqual(routes({ writes: seen.seats }), [`PUT ${Routes.guildMemberRole(GUILD_ID, DUCKY, COUNCIL)}`]);
+  assert.deepEqual(routes({ writes: seen['role-definitions'] }), [`PATCH ${Routes.guildRole(GUILD_ID, roleId('tester'))}`]);
   assert.deepEqual(seen['role-definitions'][0].body, { color: ROLES.find((r) => r.key === 'tester').color });
 });
 
-test('role-definitions: drift reads live → ROLES; a retired role and a hand-made one are left alone', async () => {
-  const g = guild();
-  const p = await plan('role-definitions', ctxOf(mockRest(g), freshState()));
-  assert.deepEqual(p.ops.map((o) => o.line), [`colour of role ${ROLES.find((r) => r.key === 'tester').name}: 123 → ${ROLES.find((r) => r.key === 'tester').color}`]);
-  assert.ok(RETIRED_ROLES.includes('rapper'));
-  // two live roles of one ROLES name, neither stored: it can't tell which is Kira's
-  g.roles.push({ ...g.roles.find((r) => r.color === 123), id: '700000000000009999' });
-  await assert.rejects(plan('role-definitions', ctxOf(mockRest(g), freshState())), /two roles are named/);
+// ── layout: only what is bound by id ───────────────────────────────────────────
+test('layout never edits, moves or re-permissions a channel or category it only found by name', async () => {
+  const pinned = new Set(LAYOUT.flatMap((g) => g.channels.map((c) => c.id)).filter(Boolean));
+  const rest = mockRest(guild());
+  const p = await plan('layout', ctxOf(rest, freshState({ channels: {} })));
+  assert.ok(p.notes.some((n) => /^category ".+" found by name, not adopted; not changed$/.test(n)), p.notes.join('\n'));
+  assert.ok(p.notes.some((n) => /^#.+ found by name, not adopted; not changed$/.test(n)));
+  for (const o of p.ops) {
+    if (o.do === 'patch') assert.ok(pinned.has(o.id), `patches ${o.id}, bound by name only: ${o.line}`);
+    if (o.do === 'positions') for (const x of o.body) assert.ok(pinned.has(x.id), `moves ${x.id}, bound by name only`);
+    if (o.do === 'createChannel') assert.equal(o.parent, null, `makes ${o.line} inside a category found by name`);
+  }
+  await apply(p, ctxOf(rest, freshState({ channels: {} })));
+  const named = live.filter((c) => !pinned.has(c.id)).map((c) => c.id);
+  assert.ok(!rest.writes.some((w) => named.some((id) => w.route === Routes.channel(id))), 'no write to a channel found by name');
+  // the command-line setup's diff is as before: it adopts by name
+  assert.ok(!layoutDiff({ layout: LAYOUT, live, state: { channels: {} } }).some((l) => /not adopted/.test(l)));
 });
 
-test('seats: one give for the recorded seat, then the registry; plain plan lines', async () => {
+// ── role-definitions: only what is bound by id, and only roles Kira may define ─────
+test('role-definitions: drift reads live → ROLES; a retired role and a hand-made one are left alone', async () => {
+  const p = await plan('role-definitions', ctxOf(mockRest(guild()), freshState()));
+  const tester = ROLES.find((r) => r.key === 'tester');
+  assert.deepEqual(p.ops.map((o) => o.line), [`colour of role ${tester.name}: 123 → ${tester.color}`]);
+  assert.ok(RETIRED_ROLES.includes('rapper'));
+  assert.deepEqual(p.notes, []);
+});
+
+test('role-definitions: a role found by name only, @everyone, a managed role, one above Kira, one outside ROLES: reported, not changed', async () => {
+  const g = guild();
+  const name = (key) => ROLES.find((r) => r.key === key).name;
+  // found by name only (no stored id): reported; nothing made, nothing edited
+  const byName = await plan('role-definitions', ctxOf(mockRest(g), freshState({ roles: {} })));
+  assert.equal(byName.ops.filter((o) => o.do === 'patchRole').length, 0);
+  assert.ok(byName.notes.includes(`role ${name('tester')} found by name, not adopted; not changed`));
+  // a stored id that points at a role Kira may not define
+  g.roles.find((r) => r.id === roleId('sponsor')).position = 120; // above Kira
+  const roles = { ...freshState().roles, tester: GUILD_ID, contributor: KIRA_ROLE, modder: COUNCIL };
+  const p = await plan('role-definitions', ctxOf(mockRest(g), freshState({ roles })));
+  assert.deepEqual(p.ops, []);
+  assert.deepEqual(p.notes.sort(), [
+    `role ${name('sponsor')} (sponsor): it is not below Kira's highest role; not changed`,
+    'role 🏛️ Council (modder): its id is known as another role; not changed',
+    'role @everyone (tester): it is @everyone; not changed',
+    'role Kira (contributor): Discord or an integration manages it; not changed',
+  ].sort());
+});
+
+// ── seats ──────────────────────────────────────────────────────────────────────
+test('seats: one give for the recorded seat; the seat is kept for that id and entered in the registry', async () => {
   const state = freshState();
   const rest = mockRest(guild());
   const p = await plan('seats', ctxOf(rest, state));
-  assert.deepEqual(p.ops.map((o) => o.line), [
-    'give 🏛️ Council to duckybertduck (council seat, horizon#17573)',
-  ]);
+  assert.deepEqual(p.ops.map((o) => o.line), ['give 🏛️ Council to duckybertduck (council seat, horizon#17573)']);
   assert.deepEqual(p.notes, []);
   assert.equal(p.deletes, 0);
-  await apply(p, ctxOf(rest, state));
+  const out = await apply(p, ctxOf(rest, state));
+  assert.deepEqual(out.done, [p.ops[0].line]);
+  assert.equal(state.seats[SEAT.ref].id, DUCKY);
   assert.equal(state.council[DUCKY], 'NikitaMGrimm');
   assert.deepEqual(Object.keys(state.council).sort(), [...FOUNDERS, DUCKY].sort());
   // run again: nothing left to do
   const g2 = guild();
   g2.members.find((m) => m.user.id === DUCKY).roles.push(COUNCIL);
-  assert.deepEqual((await plan('seats', ctxOf(mockRest(g2), state))).ops, []);
+  const again = await plan('seats', ctxOf(mockRest(g2), state));
+  assert.deepEqual([again.ops, again.notes], [[], []]);
 });
 
-test('seats: removals are listed under their own heading; never a role but Council; waits for a verified login', async () => {
+test('seats is grant only: a holder the lists do not name, a registry that replaced the founders: notes, never a removal', async () => {
   const g = guild();
   g.members.push({ user: { id: OTHER, username: 'someone' }, roles: [COUNCIL, PROOFREADER.id] });
-  const state = freshState({ work: {} });
+  const state = freshState({ council: { [FOUNDERS[0]]: 'ludovic111' } }); // the host's registry replaced the founding list
   const rest = mockRest(g);
   const p = await plan('seats', ctxOf(rest, state));
-  assert.deepEqual(p.ops.map((o) => o.line), ['remove 🏛️ Council from someone (not in the council registry)']);
-  assert.match(p.notes[0], /council seat of GitHub NikitaMGrimm \(horizon#17573\) waits/);
-  const text = kit.planText(p);
-  assert.match(text, /\*\*⚠️ REMOVALS \(1\): confirming also does these\*\*\n− remove 🏛️ Council from someone/);
+  assert.deepEqual(p.ops.map((o) => o.line), ['give 🏛️ Council to duckybertduck (council seat, horizon#17573)']);
+  assert.equal(p.deletes, 0);
+  for (const id of [...FOUNDERS.slice(1), OTHER]) {
+    const who = g.members.find((m) => m.user.id === id).user.username;
+    assert.ok(p.notes.includes(`${who} holds 🏛️ Council but is not in the council registry: not changed by this command`), who);
+  }
+  assert.match(kit.planText(p), /^! someone holds 🏛️ Council but is not in the council registry: not changed by this command$/m);
+  assert.doesNotMatch(kit.planText(p), /remove|DELETIONS/);
   await apply(p, ctxOf(rest, state));
-  assert.deepEqual(rest.writes.map((w) => `${w.method} ${w.route}`), [`DELETE ${Routes.guildMemberRole(GUILD_ID, OTHER, COUNCIL)}`]);
-  assert.equal(state.council, undefined, 'no registry change without a seat');
+  assert.ok(!rest.writes.some((w) => w.method === 'DELETE'));
 });
 
-test('a failure midway reports what was done and what was not, and nothing is retried', async () => {
+test('one vote, one seat: once given, a seat never goes to a second id, even if the GitHub login moved', async () => {
   const g = guild();
-  g.roles.find((r) => r.name === ROLES.find((x) => x.key === 'sponsor').name).hoist = false;
-  const rest = mockRest(g, { failAt: 1 });
+  g.members.push({ user: { id: SECOND, username: 'second' }, roles: [] });
+  // given to DUCKY before; the login is now proved by SECOND
+  const state = freshState({ seats: { [SEAT.ref]: { id: DUCKY, login: SEAT.login, at: '2026-11-22T00:00:00Z' } }, work: proved(SECOND, 'NikitaMGrimm') });
+  const p = await plan('seats', ctxOf(mockRest(g), state));
+  assert.ok(!p.ops.some((o) => o.member === SECOND), 'never to the second id');
+  assert.deepEqual(p.ops.map((o) => o.line), ['give 🏛️ Council to duckybertduck (council seat, horizon#17573)'], 'still owed to the first');
+  assert.match(p.notes.join('\n'), /went to <@900000000000000004>; GitHub NikitaMGrimm is now proved by <@900000000000000005>, who is not given it/);
+});
+
+test('a seat needs the owner\'s own proof: a mod-verified or config login waits, and the reply says so', async () => {
+  const work = { links: {}, verified: {} };
+  contributorKit.markVerified(work, DUCKY, 'NikitaMGrimm'); // by a mod
+  assert.equal(work.proof[DUCKY], 'mod');
+  assert.equal(contributorKit.selfProved(work, DUCKY), false);
+  const g = guild();
+  const p = await plan('seats', ctxOf(mockRest(g), freshState({ work })));
+  assert.deepEqual(p.ops, []);
+  assert.match(p.notes[0], /^the council seat of GitHub NikitaMGrimm \(horizon#17573\) waits: that login was verified by a mod or set in config, not proved by its owner/);
+  contributorKit.markVerified(work, DUCKY, 'NikitaMGrimm', { by: 'code' });
+  assert.equal(contributorKit.selfProved(work, DUCKY), true);
+  assert.equal((await plan('seats', ctxOf(mockRest(g), freshState({ work })))).ops.length, 1);
+  // a moved link loses the proof
+  contributorKit.markVerified(work, SECOND, 'NikitaMGrimm');
+  assert.equal(contributorKit.selfProved(work, DUCKY), false);
+  assert.equal(work.proof[DUCKY], undefined);
+  // /verify-github with the code is the one place that records the owner's own proof; a mod's /verify-github member: never
+  const src = readFileSync(new URL('../src/features/contributors.js', import.meta.url), 'utf8');
+  assert.equal(src.match(/markVerified\(work, id, login, \{ by: 'code' \}\)/g)?.length, 1);
+  assert.match(src, /async function verifyByHand[\s\S]*?kit\.markVerified\(work, target\.id, login\);/);
+  const none = await plan('seats', ctxOf(mockRest(g), freshState({ work: {} })));
+  assert.match(none.notes[0], /waits: no member has proved that GitHub login/);
+});
+
+test('seats: a seat holder who has the role already is only entered (and the seat kept)', async () => {
+  const g = guild();
+  g.members.find((m) => m.user.id === DUCKY).roles.push(COUNCIL);
   const state = freshState();
-  const p = await plan('role-definitions', ctxOf(rest, state));
-  assert.equal(p.ops.length, 2);
+  const rest = mockRest(g);
+  const p = await plan('seats', ctxOf(rest, state));
+  assert.deepEqual(p.ops.map((o) => o.line), ['enter duckybertduck (GitHub NikitaMGrimm) in the council registry (horizon#17573); they hold 🏛️ Council already']);
+  await apply(p, ctxOf(rest, state));
+  assert.equal(rest.writes.length, 0);
+  assert.equal(state.seats[SEAT.ref].id, DUCKY);
+  assert.equal(state.council[DUCKY], 'NikitaMGrimm');
+});
+
+// ── texts: a stored id must be Kira's own ──────────────────────────────────────
+test('texts: a stored message or guide that is not Kira\'s is reported and left alone', async () => {
+  const g = guild();
+  const state = freshState({ messages: { rules: '111111111111111111', 'howto:horizonbugs': '222222222222222222' } });
+  g.messages[Routes.channelMessage(BOUND.rules, '111111111111111111')] = { id: '111111111111111111', author: { id: OTHER }, content: 'someone else', embeds: [], components: [] };
+  g.threads[Routes.channel('222222222222222222')] = { id: '222222222222222222', parent_id: BOUND.horizonbugs, owner_id: OTHER, name: HOWTO.name, thread_metadata: { archived: true, locked: false }, flags: 0 };
+  const rest = mockRest(g);
+  const p = await plan('texts', ctxOf(rest, state));
+  assert.ok(p.notes.includes(`the stored message rules in <#${BOUND.rules}> is not Kira's: not changed`), p.notes.join('\n'));
+  assert.ok(p.notes.some((n) => /^the stored guide of #.+ is not Kira's ".+" post in that forum: not changed$/.test(n)));
+  assert.ok(!p.ops.some((o) => o.key === 'rules' || o.id === '111111111111111111' || o.id === '222222222222222222' || o.channel === '222222222222222222'));
+  await apply(p, ctxOf(rest, state));
+  assert.ok(!rest.writes.some((w) => /111111111111111111|222222222222222222/.test(w.route)));
+});
+
+// ── failures ───────────────────────────────────────────────────────────────────
+test('a failure midway reports what was done and what was not; a post that went up but whose pin failed says so', async () => {
+  const state = freshState();
+  const rest = mockRest(guild(), { failAt: 1 });
+  const p = { ops: [
+    { line: 'post faq in #faq, pinned', do: 'post', key: 'faq', channel: '333', body: {}, pin: true },
+    { line: 'edit rules', do: 'editMessage', key: 'rules', channel: '333', id: '444', body: {} },
+  ] };
   const out = await apply(p, ctxOf(rest, state));
-  assert.deepEqual(out.done, [p.ops[0].line]);
-  assert.deepEqual(out.failed, { line: p.ops[1].line, error: 'Missing Permissions' });
-  assert.deepEqual(out.notDone, []);
-  assert.equal(rest.writes.length, 1);
+  assert.deepEqual(out.done, ['post faq in #faq, pinned: posted']);
+  assert.deepEqual(out.failed, { line: 'post faq in #faq, pinned: pinned', error: 'DiscordAPIError status 403 code 50013: Missing Permissions' });
+  assert.deepEqual(out.notDone, ['edit rules']);
+  assert.equal(state.messages.faq, '600000000000000001', 'the post that went up is recorded');
+  // a plain step
+  const g = guild();
+  g.roles.find((r) => r.id === roleId('sponsor')).hoist = false;
+  const rest2 = mockRest(g, { failAt: 1 });
+  const p2 = await plan('role-definitions', ctxOf(rest2, freshState()));
+  const out2 = await apply(p2, ctxOf(rest2, freshState()));
+  assert.deepEqual(out2.done, [p2.ops[0].line]);
+  assert.equal(out2.failed.line, p2.ops[1].line);
+  assert.equal(rest2.writes.length, 1);
+});
+
+test('errors are logged and shown without their URL, body or token', () => {
+  const line = safeError(apiError());
+  assert.equal(line, 'DiscordAPIError status 403 code 50013: Missing Permissions');
+  const odd = safeError(new Error(`failed POST https://discord.com/api/v10/interactions/9/${'a'.repeat(70)}/callback body ${'b'.repeat(60)}`));
+  assert.doesNotMatch(odd, /https|aaaa|bbbb|interactions/);
+  // the interaction paths: the shared slash-command catch in bot.js, and all of setupcmd.js
+  const bot = readFileSync(new URL('../src/bot.js', import.meta.url), 'utf8');
+  const shared = bot.slice(bot.indexOf("client.on('interactionCreate'"), bot.indexOf("client.on('interactionCreate'") + 900);
+  for (const [f, src] of [['bot.js (slash commands)', shared], ['setupcmd.js', readFileSync(new URL('../src/features/setupcmd.js', import.meta.url), 'utf8')]]) {
+    assert.match(src, /safeError\(e\)/, f);
+    assert.doesNotMatch(src, /console\.error\([^)]*,\s*e\)/, `${f} logs a whole error`);
+    assert.doesNotMatch(src, /\$\{e\.message\}/, `${f} shows a raw message`);
+  }
 });
 
 test('the plan hash covers every line and write', () => {
@@ -217,13 +377,14 @@ function interaction({ user = CALLER, roles = [COUNCIL], guildId = GUILD_ID, ste
     editReply: async (m) => said.push(['edit', m]), update: async (m) => said.push(['update', m]),
   };
 }
-test('the command: plan first, only the caller confirms, a changed plan is refused, the lock, the audit lines', async () => {
+const button = (i) => i.said.at(-1)[1].components[0].components[0].data.custom_id;
+test('the command: plan first, only the caller confirms, a changed plan is refused, roles checked fresh, the lock, the audit lines', async () => {
   const logged = [];
   const origLog = console.log;
   console.log = (l) => logged.push(String(l));
   try {
-    let g = guild();
-    let rest = mockRest(g);
+    const g = guild();
+    const rest = mockRest(g);
     Object.assign(core.state, freshState());
     cmd.setDeps({ rest: () => rest, meId: () => ME, now: () => 1000 });
 
@@ -233,9 +394,8 @@ test('the command: plan first, only the caller confirms, a changed plan is refus
 
     i = interaction({ step: 'seats' });
     await cmd.start(i);
-    const shown = i.said.at(-1)[1];
-    assert.match(shown.content, /give 🏛️ Council to duckybertduck/);
-    const id = shown.components[0].components[0].data.custom_id;
+    assert.match(i.said.at(-1)[1].content, /give 🏛️ Council to duckybertduck/);
+    const id = button(i);
     assert.equal(rest.writes.length, 0, 'showing the plan writes nothing');
     assert.match(logged.at(-1), /^🛠️ \/kira-setup plan step=seats by=<@900000000000000002> plan=[0-9a-f]{12} creates=1 edits=0 deletes=0 result=shown$/);
 
@@ -247,37 +407,46 @@ test('the command: plan first, only the caller confirms, a changed plan is refus
     g.members.push({ user: { id: OTHER, username: 'someone' }, roles: [COUNCIL] });
     let c = interaction({ customId: id });
     await cmd.confirm(c);
-    assert.match(c.said.at(-1)[1].content, /Nothing applied: the server or Kira's code changed[\s\S]*REMOVALS \(1\)/);
+    assert.match(c.said.at(-1)[1].content, /Nothing applied: the server or Kira's code changed[\s\S]*! someone holds 🏛️ Council/);
     assert.equal(rest.writes.length, 0);
     assert.match(logged.at(-1), /apply step=seats .* result=refused: plan changed/);
     assert.equal(cmd.busy.busy, null, 'the lock is released');
+    g.members.pop();
 
     // while another step is being applied: refused
-    g.members.pop();
     i = interaction({ step: 'seats' });
     await cmd.start(i);
-    const id2 = i.said.at(-1)[1].components[0].components[0].data.custom_id;
+    const id2 = button(i);
     cmd.busy.take('someone else');
     c = interaction({ customId: id2 });
     await cmd.confirm(c);
     assert.match(c.said[0][1].content, /being applied right now/);
     cmd.busy.release();
 
-    // that confirmation was used up; a new plan, confirmed by its caller, applies
+    // the caller lost 🏛️ Council since: the fresh read refuses before any write
     i = interaction({ step: 'seats' });
     await cmd.start(i);
-    const id3 = i.said.at(-1)[1].components[0].components[0].data.custom_id;
-    c = interaction({ customId: id3 });
+    g.callers[CALLER] = [MANAGER];
+    c = interaction({ customId: button(i) }); // the interaction still carries the old roles
+    await cmd.confirm(c);
+    assert.match(c.said.at(-1)[1].content, /^Nothing applied: Only 🏛️ Council may run step seats/);
+    assert.equal(rest.writes.length, 0);
+    assert.match(logged.at(-1), /result=refused: Only 🏛️ Council/);
+    g.callers[CALLER] = [COUNCIL];
+
+    // a new plan, confirmed by its caller, applies
+    i = interaction({ step: 'seats' });
+    await cmd.start(i);
+    c = interaction({ customId: button(i) });
     await cmd.confirm(c);
     assert.match(c.said.at(-1)[1].content, /\*\*Step seats applied\.\*\*\n✓ give 🏛️ Council to duckybertduck/);
-    assert.deepEqual(rest.writes.map((w) => w.method + ' ' + w.route), [`PUT ${Routes.guildMemberRole(GUILD_ID, DUCKY, COUNCIL)}`]);
+    assert.deepEqual(routes(rest), [`PUT ${Routes.guildMemberRole(GUILD_ID, DUCKY, COUNCIL)}`]);
     assert.match(logged.at(-1), /apply step=seats .* creates=1 edits=0 deletes=0 result=ok \(1 done\)$/);
 
     // expired
-    cmd.setDeps({ now: () => 1000 });
     i = interaction({ step: 'role-definitions' });
     await cmd.start(i);
-    const id4 = i.said.at(-1)[1].components[0].components[0].data.custom_id;
+    const id4 = button(i);
     cmd.setDeps({ now: () => 1000 + kit.CONFIRM_MS });
     c = interaction({ customId: id4 });
     await cmd.confirm(c);
@@ -291,6 +460,17 @@ test('the command: plan first, only the caller confirms, a changed plan is refus
     console.log = origLog;
     cmd.setDeps({ now: () => Date.now() });
   }
+});
+
+test('a long result comes whole as a file; the reply keeps the failure', () => {
+  const out = { done: Array.from({ length: 80 }, (_, n) => `post message number ${n} in #somewhere: a long enough line`), failed: { line: 'pin x: pinned', error: 'DiscordAPIError status 403 code 50013: Missing Permissions' }, notDone: ['edit y'] };
+  const r = cmd.applyReply('texts', out);
+  assert.ok(r.content.length <= 2000);
+  assert.match(r.content, /stopped at a failure[\s\S]*✗ pin x: pinned[\s\S]*80 done, 1 failed, 1 not done: the whole result is in the file/);
+  const text = r.files[0].attachment.toString('utf8');
+  assert.match(text, /✓ post message number 79/);
+  assert.match(text, /… not done: edit y/);
+  assert.deepEqual(cmd.applyReply('texts', { done: ['a'], failed: null, notDone: [] }).files, []);
 });
 
 test('importing setup.js runs nothing', async () => {
@@ -320,6 +500,7 @@ test('the audit goes to #staff-log only when it is in this server and Kira may p
   const origLog = console.log;
   console.log = () => {};
   core.client.user = { id: ME };
+  delete core.state.channels.stafflog;
   try {
     core.client.channels.cache.set(SETUP_COMMAND.staffLog, fake('123456789012345678', true));
     assert.equal(await cmd.audit('line a'), 'modlog');
@@ -335,26 +516,10 @@ test('the audit goes to #staff-log only when it is in this server and Kira may p
   }
 });
 
-test('seats refuses an empty registry or a plan that leaves nobody on the council; a seat already holding it is only entered', async () => {
-  await assert.rejects(plan('seats', ctxOf(mockRest(guild()), freshState({ council: {} }))), /registry is empty/);
-  const g = guild();
-  g.members.push({ user: { id: OTHER, username: 'someone' }, roles: [COUNCIL] });
-  g.members = g.members.filter((m) => !FOUNDERS.includes(m.user.id)); // the founders left the server
-  await assert.rejects(plan('seats', ctxOf(mockRest(g), freshState({ work: {} }))), /leave nobody holding/);
-  const g2 = guild();
-  g2.members.find((m) => m.user.id === DUCKY).roles.push(COUNCIL);
-  const state = freshState();
-  const rest = mockRest(g2);
-  const p = await plan('seats', ctxOf(rest, state));
-  assert.deepEqual(p.ops.map((o) => o.line), ['enter duckybertduck (GitHub NikitaMGrimm) in the council registry (horizon#17573)']);
-  await apply(p, ctxOf(rest, state));
-  assert.equal(rest.writes.length, 0);
-  assert.equal(state.council[DUCKY], 'NikitaMGrimm');
-});
-
 test('a plan with nothing to do still shows its notes (a seat waiting for a verified login)', async () => {
-  Object.assign(core.state, freshState({ work: {}, council: undefined }));
+  Object.assign(core.state, freshState({ work: {} }));
   delete core.state.council;
+  delete core.state.seats;
   const g = guild();
   g.members = g.members.filter((m) => m.user.id !== DUCKY);
   cmd.setDeps({ rest: () => mockRest(g), meId: () => ME });
@@ -363,7 +528,7 @@ test('a plan with nothing to do still shows its notes (a seat waiting for a veri
   try {
     const i = interaction({ step: 'seats' });
     await cmd.start(i);
-    assert.match(i.said.at(-1)[1].content, /nothing to change\.\n! the council seat of GitHub NikitaMGrimm \(horizon#17573\) waits: no member has verified/);
+    assert.match(i.said.at(-1)[1].content, /nothing to change\.\n! the council seat of GitHub NikitaMGrimm \(horizon#17573\) waits: no member has proved/);
     assert.deepEqual(i.said.at(-1)[1].components, []);
   } finally { console.log = origLog; }
 });

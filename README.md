@@ -101,14 +101,15 @@ It is **on by default** (no switch) and gated by role id, never by name:
 | --- | --- | --- |
 | `texts` | Kira's own posts: start post, rules, FAQ, pins, forum guides, forum guidelines | 🔧 Server Manager, 🏛️ Council |
 | `onboarding` | the Onboarding (default channels, questions) | 🔧 Server Manager, 🏛️ Council |
-| `layout` | the channels and categories `LAYOUT` lists: names, types, topics, slowmode, bitrate, overwrites, order, missing ones made | 🔧 Server Manager, 🏛️ Council |
-| `seats` | who holds 🏛️ Council: the council registry plus `GOVERNANCE.seats` (gives and removes that role on members only) | 🏛️ Council |
-| `role-definitions` | name, colour, hoist, mentionable, permissions of the roles in `ROLES` (missing ones made) | 🏛️ Council |
+| `layout` | the channels and categories `LAYOUT` lists and setup bound by id (state, or the `id` pinned in `LAYOUT`): names, types, topics, slowmode, bitrate, overwrites, order; missing ones made. One found by name only is listed and left alone | 🔧 Server Manager, 🏛️ Council |
+| `seats` | gives 🏛️ Council to the council registry and to a seat in `GOVERNANCE.seats` (grant only: it never takes the role from anyone; one vote, one Discord seat; a seat needs the member's own `/verify-github` proof) | 🏛️ Council |
+| `role-definitions` | name, colour, hoist, mentionable, permissions of the roles in `ROLES` bound by setup's stored id (not @everyone, not managed, below Kira, not another known role); missing ones made, one found by name only left alone | 🏛️ Council |
 
-The first reply is the plan, shown only to the caller (removals under their own ⚠️ heading), with one button. The
+The first reply is the plan, shown only to the caller (what it leaves alone as `!` notes, a deletion under its own ⚠️ heading), with one button. The
 button is the caller's alone, for 5 minutes, and one use; on confirm Kira plans again and applies only if the plan is
-the same, else shows the new one. One step runs at a time server-wide; a failure stops the step and the reply says
-what was done and what was not (nothing is retried). Every plan shown and every apply is one line in #staff-log (else
+the same, and the caller's roles still allow it (read fresh), else shows why. One step runs at a time server-wide; a
+failure stops the step and the reply says what was done and what was not, each write of a post-and-pin or a guide on
+its own, the whole of it as a file when long (nothing is retried). Every plan shown and every apply is one line in #staff-log (else
 #mod-log) and the process log: `🛠️ /kira-setup <plan|apply> step=… by=<@id> plan=<12 hex> creates=N edits=N deletes=N result=…`.
 No step deletes a role, or touches a role outside `ROLES` (hand-made ones, `RETIRED_ROLES`), a role's order, AutoMod,
 rules screening, Community settings, the invite, the Server Guide, or the retired and replaced channels: those stay

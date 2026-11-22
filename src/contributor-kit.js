@@ -3,6 +3,7 @@
 // src/features/contributors.js does the talking. The data lives in `work` (state.work, shared with the work board):
 //   links:      Discord id → GitHub login (/link-github)
 //   verified:   Discord id → login proved with /verify-github (or by a mod)
+//   proof:      Discord id → 'code' (they proved it themselves, the code in their bio or a gist) or 'mod' (a mod said so)
 //   challenges: Discord id → { login, code, expires }
 //   grace:      Discord id → { until, dmFailed } (holds the role until `until`, then loses it unless verified)
 import { randomInt } from 'node:crypto';
@@ -31,18 +32,25 @@ export function verifiedPairs(work, fixed = {}) {
 // The member a login is verified to.
 export const holderOf = (work, login, fixed = {}) => verifiedPairs(work, fixed).find(([, l]) => same(l, login))?.[0] ?? null;
 
-// A login belongs to one member: verifying it takes it from anyone else who had linked it.
-export function markVerified(work, id, login) {
+// The member's own proof (the code), not a mod's word or config: what a council seat needs (/kira-setup step:seats).
+export const selfProved = (work, id) => work.proof?.[id] === 'code' && !!work.links?.[id] && same(work.verified?.[id], work.links[id]);
+export const selfProvedPairs = (work) => Object.keys(work.links ?? {}).filter((id) => selfProved(work, id)).map((id) => [id, work.links[id]]);
+
+// A login belongs to one member: verifying it takes it from anyone else who had linked it. `by`: 'code' when the
+// member proved it with the code, else 'mod'.
+export function markVerified(work, id, login, { by = 'mod' } = {}) {
   for (const [other, l] of Object.entries(work.links ?? {})) {
     if (other !== id && same(l, login)) clearVerification(work, other, { link: true });
   }
   (work.links ??= {})[id] = login;
   (work.verified ??= {})[id] = login;
+  (work.proof ??= {})[id] = by === 'code' ? 'code' : 'mod';
   delete work.challenges?.[id];
 }
 // A changed or removed link, or a removed verification.
 export function clearVerification(work, id, { link = false } = {}) {
   delete work.verified?.[id];
+  delete work.proof?.[id];
   delete work.challenges?.[id];
   if (link) delete work.links?.[id];
 }

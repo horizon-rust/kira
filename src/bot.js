@@ -5,6 +5,7 @@
 import { MessageFlags, MessageType } from 'discord.js';
 import { LAYOUT, GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE } from './config.js';
 import { client, state, save, channel } from './core.js';
+import { safeError } from './safe-error.js';
 import { newReleases } from './feeds.js';
 import { deliver, launcherChannel } from './releases.js';
 import { makeGitHub, persistEtags } from './github.js';
@@ -202,8 +203,9 @@ client.on('interactionCreate', async (i) => {
   try {
     await run(i);
   } catch (e) {
-    console.error('command', i.commandName, e);
-    const reply = { content: `Something went wrong: ${e.message}`.slice(0, 300), flags: MessageFlags.Ephemeral };
+    // Never the error itself: a discord.js error carries the request URL, and an interaction's holds its token.
+    console.error('command', i.commandName, safeError(e));
+    const reply = { content: `Something went wrong: ${safeError(e)}`.slice(0, 300), flags: MessageFlags.Ephemeral };
     await (i.deferred || i.replied ? i.followUp(reply) : i.reply(reply)).catch(() => {});
   }
 });

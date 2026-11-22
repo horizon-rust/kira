@@ -4,6 +4,7 @@
 // what it needs (a failed fetch, two copies, a channel it cannot find) refuses: it never guesses.
 //   ctx = { rest, guildId, meId, ownerId, state, save, log }
 import { createHash } from 'node:crypto';
+import { safeError } from './safe-error.js';
 import { Routes, ChannelType } from 'discord.js';
 import { LAYOUT, ROLES, HOWTO, CHANNEL_MODS, TEAMS, GOVERNANCE, AGE, WORK } from './config.js';
 import * as gk from './governance-kit.js';
@@ -88,7 +89,8 @@ async function planLayout(ctx) {
     ? (group.staff ? permissionOverwrites(ids, { staff: true }, undefined) : [])
     : permissionOverwrites(ids, spec, group.staff, CHANNEL_MODS[spec.key]));
   const bitrate = maxBitrate(guild.premium_tier);
-  const ops = layoutOps({ layout: LAYOUT, live, state: ctx.state, wantedOverwrites, bitrate, quarantine: quarantineId(ctx.state) });
+  const all = layoutOps({ layout: LAYOUT, live, state: ctx.state, wantedOverwrites, bitrate, quarantine: quarantineId(ctx.state), trusted: true });
+  const ops = all.filter((o) => o.kind !== 'note');
   const resolved = resolveChannels(ctx, live);
   for (const o of ops) {
     if (o.do === 'createCategory') {
@@ -102,6 +104,7 @@ async function planLayout(ctx) {
     }
     o.fp = { do: o.do, id: o.id ?? null, parent: o.parent ?? null, body: o.body ?? null };
   }
+  ops.notes = all.filter((o) => o.kind === 'note').map((o) => o.line);
   return ops;
 }
 const maxBitrate = (tier) => [96000, 128000, 256000, 384000][tier ?? 0] ?? 96000;
@@ -121,21 +124,50 @@ function restChannel(d) {
 }
 
 // ── role-definitions ───────────────────────────────────────────────────────────
-// Only the roles in ROLES, field by field (live → ROLES). Never a role's order, never a retired role, never a role
-// made by hand; never a member's roles.
+// Only the roles in ROLES, field by field (live → ROLES). An existing role is edited only through the id setup stored
+// for it, and only if that role is one Kira may define: not @everyone, not managed by Discord or an integration, below
+// Kira's highest role, and not a role Kira knows as something outside ROLES. A role found by its name alone is a note.
+// Never a role's order, never a retired or hand-made role, never a member's roles. A missing role is made.
 async function planRoles(ctx) {
+  const { state } = ctx;
   const live = await read(ctx, Routes.guildRoles(ctx.guildId), "the server's roles");
-  // A role without a stored id is found by name: two of that name and it can't tell which is Kira's.
+  const me = await read(ctx, Routes.guildMember(ctx.guildId, ctx.meId), "Kira's own roles");
+  const top = Math.max(0, ...live.filter((r) => me.roles?.includes(r.id)).map((r) => r.position ?? 0));
+  const keys = new Set([...ROLES.map((r) => r.key), ...ROLES.map((r) => r.was).filter(Boolean)]);
+  const outside = new Set([
+    ...Object.entries(GOVERNANCE.roles).filter(([k]) => !keys.has(k)).map(([, id]) => id),
+    ...Object.values(AGE.extraRoles),
+    ...Object.entries(state.roles ?? {}).filter(([k]) => !keys.has(k)).map(([, id]) => id),
+  ]);
+  const ops = [], notes = [];
   for (const spec of ROLES) {
-    const stored = ctx.state.roles?.[spec.key] ?? ctx.state.roles?.[spec.was];
-    if (!live.some((r) => r.id === stored) && live.filter((r) => r.name === spec.name).length > 1) throw new Refused(`two roles are named ${spec.name}: nothing planned`);
+    const stored = state.roles?.[spec.key] ?? state.roles?.[spec.was];
+    const role = stored ? live.find((r) => r.id === stored) : null;
+    if (!role) {
+      if (live.some((r) => r.name === spec.name)) { notes.push(`role ${spec.name} found by name, not adopted; not changed`); continue; }
+      if (!spec.managed) ops.push(...rolesOps({ roles: [spec], live: [], state: { roles: {} } }));
+      continue;
+    }
+    const twice = ROLES.some((o) => o.key !== spec.key && (state.roles?.[o.key] ?? state.roles?.[o.was]) === role.id);
+    const why = role.id === ctx.guildId ? 'it is @everyone'
+      : role.managed || role.tags?.bot_id || role.tags?.integration_id || (role.tags && 'premium_subscriber' in role.tags) ? 'Discord or an integration manages it'
+      : (role.position ?? 0) >= top ? "it is not below Kira's highest role"
+      : outside.has(role.id) || twice ? 'its id is known as another role'
+      : null;
+    if (why) { notes.push(`role ${role.name} (${spec.key}): ${why}; not changed`); continue; }
+    ops.push(...rolesOps({ roles: [spec], live: [role], state: { roles: { [spec.key]: role.id } } }));
   }
-  return rolesOps({ roles: ROLES, live, state: ctx.state }).map((o) => ({ ...o, fp: { do: o.do, id: o.id ?? null, body: o.body } }));
+  for (const o of ops) o.fp = { do: o.do, id: o.id ?? null, body: o.body };
+  ops.notes = notes;
+  return ops;
 }
 
 // ── seats ──────────────────────────────────────────────────────────────────────
-// Who holds 🏛️ Council: the council registry (state.council, else the founding six) plus the seats recorded in
-// GOVERNANCE.seats. Gives and removes the role on members; never edits a role, never touches another role.
+// Gives 🏛️ Council to the members the council registry names (state.council, else the founding six) and to a seat
+// recorded in GOVERNANCE.seats, which it then enters in the registry. Grant only: it never takes the role from anyone,
+// whatever the lists say; a holder they don't name is a note. Never edits a role, never touches another role.
+// One vote, one Discord seat: a granted seat is kept in state.seats (ref → { id, login, at }) and goes to that id
+// only, for good. A seat needs the member's own proof of the GitHub login (the code), not a mod's word or config.
 async function allMembers(ctx) {
   const out = [];
   let after = '0';
@@ -156,44 +188,54 @@ async function planSeats(ctx) {
   const members = await allMembers(ctx);
   const byId = new Map(members.map((m) => [m.user.id, m]));
   const registry = gk.registry(state, GOVERNANCE);
-  if (!Object.keys(registry).length) throw new Refused('the council registry is empty: it would take 🏛️ Council from everyone; nothing planned');
   const why = state.council ? 'council registry' : 'founding council';
   const wanted = new Map(Object.entries(registry).map(([id, login]) => [id, { login, why }]));
   const work = state.work ?? {};
+  const used = state.seats ?? {};
+  const notes = [];
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
   let next = registry;
-  const seats = [], seatNotes = [];
   for (const s of GOVERNANCE.seats ?? []) {
     if (s.role !== 'council') continue;
-    const ids = contributorKit.verifiedPairs(work, WORK.github).filter(([, login]) => login.toLowerCase() === s.login.toLowerCase()).map(([id]) => id);
-    if (ids.length > 1) throw new Refused(`the council seat of GitHub ${s.login} (${s.ref}): ${ids.length} Discord members verified that login; nothing planned`);
-    if (!ids.length) { seatNotes.push(`the council seat of GitHub ${s.login} (${s.ref}) waits: no member has verified that GitHub login with Kira (/link-github, then /verify-github)`); continue; }
-    const id = ids[0];
-    if (Object.hasOwn(next, id)) continue; // in the registry already
-    const changed = gk.change({ council: next }, GOVERNANCE, { id, login: s.login, add: true });
-    if (!changed.council) throw new Refused(`the council seat of ${s.login} (${s.ref}): ${changed.why}`);
-    next = changed.council;
-    wanted.set(id, { login: s.login, why: `council seat, ${s.ref}` });
-    seats.push({ id, s });
+    const proved = contributorKit.selfProvedPairs(work).filter(([, login]) => same(login, s.login)).map(([id]) => id);
+    let id = used[s.ref]?.id;
+    if (id) {
+      if (proved.length && !proved.includes(id)) notes.push(`the council seat ${s.ref} went to <@${id}>; GitHub ${s.login} is now proved by <@${proved[0]}>, who is not given it (one vote, one seat)`);
+    } else {
+      if (proved.length > 1) throw new Refused(`the council seat of GitHub ${s.login} (${s.ref}): ${proved.length} members proved that login; nothing planned`);
+      if (!proved.length) {
+        const attested = contributorKit.verifiedPairs(work, WORK.github).some(([, login]) => same(login, s.login));
+        notes.push(attested
+          ? `the council seat of GitHub ${s.login} (${s.ref}) waits: that login was verified by a mod or set in config, not proved by its owner. A seat needs the owner's own proof: /verify-github, the code in the GitHub bio or a gist`
+          : `the council seat of GitHub ${s.login} (${s.ref}) waits: no member has proved that GitHub login with Kira (/link-github, then /verify-github)`);
+        continue;
+      }
+      id = proved[0];
+    }
+    const listed = Object.hasOwn(next, id);
+    if (listed && used[s.ref]) continue; // granted before: the registry carries it now
+    if (!listed) {
+      const changed = gk.change({ council: next }, GOVERNANCE, { id, login: s.login, add: true });
+      if (!changed.council) throw new Refused(`the council seat of ${s.login} (${s.ref}): ${changed.why}`);
+      next = changed.council;
+    }
+    wanted.set(id, { login: s.login, why: `council seat, ${s.ref}`, seat: { ref: s.ref, login: s.login, name: s.name ?? s.login, enter: !listed } });
   }
-  const ops = [], notes = [...seatNotes], ready = new Set();
+  const ops = [];
   const who = (m, id) => (m ? m.user.username : `<@${id}>`);
   for (const [id, w] of wanted) {
     const m = byId.get(id);
     if (!m) { notes.push(`${w.login} (${w.why}) is not in the server: no role to give`); continue; }
-    if (m.roles.includes(roleId)) { ready.add(id); continue; }
+    if (m.roles.includes(roleId)) {
+      if (w.seat) ops.push({ line: `enter ${w.seat.name} (GitHub ${w.seat.login}) in the council registry (${w.seat.ref}); they hold ${role.name} already`, kind: 'record', do: 'seat', member: id, seat: w.seat });
+      continue;
+    }
     if (GOVERNANCE.on && AGE.on && AGE.roles.includes('council') && !ageKit.isDeclared(state.age?.declared, id)) { notes.push(`${who(m, id)}: no 18+ declaration yet (/age-declaration), so 🏛️ Council is not given`); continue; }
-    // A seat's give also enters them in the registry, once the role is on (one line, one confirm).
-    const seat = seats.find((x) => x.id === id);
-    ops.push({ line: `give ${role.name} to ${who(m, id)} (${w.why})`, kind: 'create', do: 'giveRole', member: id, role: roleId, ...(seat ? { seat: seat.s.login } : {}) });
+    ops.push({ line: `give ${role.name} to ${who(m, id)} (${w.why})`, kind: 'create', do: 'giveRole', member: id, role: roleId, ...(w.seat ? { seat: w.seat } : {}) });
   }
-  // A seat already holding the role: only the registry entry. Never one without the role: a seat is never half made.
-  for (const { id, s } of seats.filter((x) => ready.has(x.id))) ops.push({ line: `enter ${s.name ?? s.login} (GitHub ${s.login}) in the council registry (${s.ref})`, kind: 'record', do: 'seat', member: id, login: s.login });
   for (const m of members) {
     if (m.user.bot || !m.roles.includes(roleId) || wanted.has(m.user.id)) continue;
-    ops.push({ line: `remove ${role.name} from ${m.user.username} (not in the council registry)`, kind: 'delete', do: 'removeRole', member: m.user.id, role: roleId });
-  }
-  if (members.some((m) => m.roles.includes(roleId) && !m.user.bot) && !members.some((m) => !m.user.bot && wanted.has(m.user.id) && (m.roles.includes(roleId) || ops.some((o) => o.do === 'giveRole' && o.member === m.user.id)))) {
-    throw new Refused('this would leave nobody holding 🏛️ Council; nothing planned');
+    notes.push(`${m.user.username} holds ${role.name} but is not in the ${why}: not changed by this command`);
   }
   for (const o of ops) o.fp = { do: o.do, member: o.member, role: o.role ?? null, seat: o.seat ?? null };
   ops.notes = notes;
@@ -235,40 +277,45 @@ async function planOnboarding(ctx) {
 
 // ── texts ──────────────────────────────────────────────────────────────────────
 const isMine = (ctx, m, body) => m.author?.id === ctx.meId && (body.embeds[0]?.title ? m.embeds?.[0]?.title === body.embeds[0].title : !!body.content && (m.content ?? '').startsWith(body.content.slice(0, 40)));
+// → { m } (null: there is none, it is posted) or { skip } (a stored id that isn't Kira's message: left alone).
 async function findPost(ctx, key, chId, body) {
   const id = ctx.state.messages?.[key];
   if (id) {
     const m = await readStored(ctx, Routes.channelMessage(chId, id), `the message ${key}`);
-    if (m) return m;
+    if (m && m.author?.id !== ctx.meId) return { skip: `the stored message ${key} in <#${chId}> is not Kira's: not changed` };
+    if (m) return { m };
   }
   const recent = await read(ctx, `${Routes.channelMessages(chId)}?limit=50`, `the messages of <#${chId}>`);
   const copies = recent.filter((m) => isMine(ctx, m, body));
   if (copies.length > 1) throw new Refused(`${copies.length} copies of the message ${key} in <#${chId}>: delete the extra ones first`);
-  return copies[0] ?? null;
+  return { m: copies[0] ?? null };
 }
+// → { t } (null: none, it is posted) or { skip } (the stored id is not Kira's guide in this forum: left alone).
 async function findGuide(ctx, spec, forumId) {
   const id = ctx.state.messages?.['howto:' + spec.key];
   if (id) {
     const t = await readStored(ctx, Routes.channel(id), `the guide of #${spec.name}`);
-    if (t && t.parent_id === forumId) return t;
+    if (t && !(t.parent_id === forumId && t.owner_id === ctx.meId && t.name === HOWTO.name)) return { skip: `the stored guide of #${spec.name} is not Kira's "${HOWTO.name}" post in that forum: not changed` };
+    if (t) return { t };
   }
   const active = (await read(ctx, Routes.guildActiveThreads(ctx.guildId), 'the active threads')).threads ?? [];
   const archived = (await read(ctx, `${Routes.channelThreads(forumId, 'public')}?limit=100`, `the archived posts of #${spec.name}`)).threads ?? [];
   const found = [...active, ...archived].filter((t) => t.parent_id === forumId && t.owner_id === ctx.meId && t.name === HOWTO.name);
   if (found.length > 1) throw new Refused(`${found.length} "${HOWTO.name}" posts in #${spec.name}: delete the extra ones first`);
-  return found[0] ?? null;
+  return { t: found[0] ?? null };
 }
 async function planTexts(ctx) {
   const live = await liveChannels(ctx);
   const resolved = resolveChannels(ctx, live);
   const st = { ...ctx.state, channels: { ...ctx.state.channels, ...resolved } };
-  const ops = [];
+  const ops = [], notes = [];
   const where = (id) => `#${live.find((c) => c.id === id)?.name ?? id}`;
   for (const post of textPosts(st)) {
     const chId = resolved[post.channel];
     if (!chId) throw new Refused(`#${specOf(post.channel)?.spec.name ?? post.channel} (for ${post.key}) is not on the server`);
     const body = messageBody(post.payload);
-    const m = await findPost(ctx, post.key, chId, body);
+    const { m, skip } = await findPost(ctx, post.key, chId, body);
+    if (skip) { notes.push(skip); continue; }
     if (!m) ops.push({ line: `post ${post.key} in ${where(chId)}${post.pin ? ', pinned' : ''}: ${gist(body)}`, kind: 'create', do: 'post', key: post.key, channel: chId, body, pin: !!post.pin });
     else {
       if (shown(m) !== shown(body)) ops.push({ line: `edit ${post.key} in ${where(chId)}: "${gist(m)}" → "${gist(body)}"`, kind: 'edit', do: 'editMessage', key: post.key, channel: chId, id: m.id, body });
@@ -289,13 +336,15 @@ async function planTexts(ctx) {
     const topic = channelTopic(spec, st) ?? '';
     if ((forum.topic ?? '') !== topic) ops.push({ line: `edit the post guidelines of #${forum.name}: "${short(forum.topic)}" → "${short(topic)}"`, kind: 'edit', do: 'patchChannel', id: forumId, body: { topic: topic || null } });
     const body = messageBody(howToPost(spec, st));
-    const t = await findGuide(ctx, spec, forumId);
+    const { t, skip } = await findGuide(ctx, spec, forumId);
+    if (skip) { notes.push(skip); continue; }
     if (!t) {
       const readMe = (forum.available_tags ?? []).find((x) => x.name === HOWTO.tag[1])?.id;
       ops.push({ line: `post the "${HOWTO.name}" guide in #${forum.name} (locked, pinned)`, kind: 'create', do: 'guide', key: 'howto:' + spec.key, channel: forumId, body: { name: HOWTO.name, message: body, applied_tags: readMe ? [readMe] : [] } });
       continue;
     }
     const starter = await readStored(ctx, Routes.channelMessage(t.id, t.id), `the guide of #${forum.name}`);
+    if (starter && starter.author?.id !== ctx.meId) { notes.push(`the first message of the guide of #${forum.name} is not Kira's: not changed`); continue; }
     if (starter && shown(starter) !== shown(body)) ops.push({ line: `edit the guide of #${forum.name}: "${gist(starter)}" → "${gist(body)}"`, kind: 'edit', do: 'editMessage', key: null, channel: t.id, id: t.id, body });
     const state = {};
     if (t.thread_metadata?.archived) state.archived = false;
@@ -305,6 +354,7 @@ async function planTexts(ctx) {
     if (ctx.state.messages?.['howto:' + spec.key] !== t.id) ops.push({ line: `record the guide of #${forum.name}`, kind: 'record', do: 'record', key: 'howto:' + spec.key, id: t.id });
   }
   for (const o of ops) o.fp ??= { do: o.do, id: o.id ?? null, channel: o.channel ?? null, body: o.body ? shownOrBody(o.body) : null };
+  ops.notes = notes;
   return ops;
 }
 const shownOrBody = (b) => (b.message ? { name: b.name, m: shown(b.message) } : b.embeds || b.content !== undefined ? shown(b) : b);
@@ -320,31 +370,44 @@ export async function plan(step, ctx) {
   return { step, ops: [...ops], notes, hash: h, ...counts(ops) };
 }
 
-// Performs the plan's operations in order, each its one write. The first failure stops it: → { done, failed, notDone }
-// (lines), so the report says what was done and what was not. Nothing is retried.
+// Performs the plan's operations in order. The first failure stops it: → { done, failed, notDone } (lines), so the
+// report says what was done and what was not. An operation of several writes (post and pin, a guide and its lock, a
+// seat) reports each one it finished. Nothing is retried.
 export async function apply(p, ctx) {
   const done = [];
   const made = {}; // group key → the category created by this apply (for a channel created in it)
   for (let i = 0; i < p.ops.length; i++) {
     const o = p.ops[i];
+    const parts = [];
+    const part = async (label, fn) => {
+      try { const r = await fn(); parts.push(label); return r; } catch (e) { e.stage ??= label; throw e; }
+    };
     try {
-      await run(o, ctx, made);
+      await run(o, ctx, made, part);
       done.push(o.line);
     } catch (e) {
-      return { done, failed: { line: o.line, error: String(e.message ?? e).slice(0, 300) }, notDone: p.ops.slice(i + 1).map((x) => x.line) };
+      done.push(...parts.map((x) => `${o.line}: ${x}`));
+      return { done, failed: { line: e.stage ? `${o.line}: ${e.stage}` : o.line, error: safeError(e) }, notDone: p.ops.slice(i + 1).map((x) => x.line) };
     }
   }
   return { done, failed: null, notDone: [] };
 }
 
-function enterSeat(ctx, id, login) {
-  const next = gk.change(ctx.state, GOVERNANCE, { id, login, add: true });
-  if (!next.council) throw new Error(`the role is on, but the registry entry failed: ${next.why}`);
+// A seat is first kept as given to this id (no later run gives it to anyone else), then, once the role is on,
+// entered in the registry.
+function useSeat(ctx, id, seat) {
+  (ctx.state.seats ??= {})[seat.ref] = { id, login: seat.login, at: new Date().toISOString() };
+  return ctx.save();
+}
+function enterSeat(ctx, id, seat) {
+  if (!seat.enter || Object.hasOwn(gk.registry(ctx.state, GOVERNANCE), id)) return ctx.save();
+  const next = gk.change(ctx.state, GOVERNANCE, { id, login: seat.login, add: true });
+  if (!next.council) throw new Error(`the registry entry failed: ${next.why}`);
   ctx.state.council = next.council;
   return ctx.save();
 }
 
-async function run(o, ctx, made) {
+async function run(o, ctx, made, part) {
   const { rest, guildId, state } = ctx;
   const remember = (where, key, id) => { if (key) { state[where][key] = id; ctx.save(); } };
   switch (o.do) {
@@ -365,26 +428,36 @@ async function run(o, ctx, made) {
     case 'patchRole': return rest.patch(Routes.guildRole(guildId, o.id), { body: o.body, reason: 'kira-setup' });
     case 'onboarding': return rest.put(Routes.guildOnboarding(guildId), { body: o.body, reason: 'kira-setup' });
     case 'post': {
-      const m = await rest.post(Routes.channelMessages(o.channel), { body: o.body });
-      remember('messages', o.key, m.id);
-      if (o.pin) await rest.put(Routes.channelPin(o.channel, m.id), { reason: 'kira-setup' });
+      const m = await part('posted', async () => {
+        const made = await rest.post(Routes.channelMessages(o.channel), { body: o.body });
+        remember('messages', o.key, made.id);
+        return made;
+      });
+      if (o.pin) await part('pinned', () => rest.put(Routes.channelPin(o.channel, m.id), { reason: 'kira-setup' }));
       return m;
     }
     case 'editMessage': { await rest.patch(Routes.channelMessage(o.channel, o.id), { body: o.body }); return remember('messages', o.key, o.id); }
     case 'pin': { await rest.put(Routes.channelPin(o.channel, o.id), { reason: 'kira-setup' }); return remember('messages', o.key, o.id); }
     case 'deleteMessage': { await rest.delete(Routes.channelMessage(o.channel, o.id), { reason: 'kira-setup' }); delete state.messages.roles; return ctx.save(); }
     case 'guide': {
-      const t = await rest.post(Routes.threads(o.channel), { body: o.body, reason: 'kira-setup' });
-      remember('messages', o.key, t.id);
-      return rest.patch(Routes.channel(t.id), { body: { locked: true, flags: 2 }, reason: 'kira-setup' });
+      const t = await part('posted', async () => {
+        const made = await rest.post(Routes.threads(o.channel), { body: o.body, reason: 'kira-setup' });
+        remember('messages', o.key, made.id);
+        return made;
+      });
+      return part('locked and pinned', () => rest.patch(Routes.channel(t.id), { body: { locked: true, flags: 2 }, reason: 'kira-setup' }));
     }
     case 'record': return remember('messages', o.key, o.id);
     case 'giveRole': {
-      await rest.put(Routes.guildMemberRole(guildId, o.member, o.role), { reason: 'kira-setup seats' });
-      return o.seat ? enterSeat(ctx, o.member, o.seat) : null;
+      if (!o.seat) return rest.put(Routes.guildMemberRole(guildId, o.member, o.role), { reason: 'kira-setup seats' });
+      await part(`seat ${o.seat.ref} kept for this member`, () => useSeat(ctx, o.member, o.seat));
+      await part('role given', () => rest.put(Routes.guildMemberRole(guildId, o.member, o.role), { reason: 'kira-setup seats' }));
+      return part('entered in the council registry', () => enterSeat(ctx, o.member, o.seat));
     }
-    case 'removeRole': return rest.delete(Routes.guildMemberRole(guildId, o.member, o.role), { reason: 'kira-setup seats' });
-    case 'seat': return enterSeat(ctx, o.member, o.login);
+    case 'seat': {
+      await part(`seat ${o.seat.ref} kept for this member`, () => useSeat(ctx, o.member, o.seat));
+      return part('entered in the council registry', () => enterSeat(ctx, o.member, o.seat));
+    }
     default: throw new Error(`unknown operation ${o.do}`);
   }
 }

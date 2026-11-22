@@ -2,12 +2,13 @@
 // GOVERNANCE.md gives it to (Kira's host is a machine the team cannot reach: setup can't be run there). One step
 // per call, a plan first (ephemeral, src/setup-plan.js), applied only when its caller confirms within 5 minutes and
 // only if the plan is still the same. Rules in src/setup-command-kit.js. On by default, gated by role ids.
-import { SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, AttachmentBuilder } from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, AttachmentBuilder, Routes } from 'discord.js';
 import { GUILD_ID, OWNER_ID, SETUP_COMMAND } from '../config.js';
 import { client, state, modlog } from '../core.js';
 import { save, reloadSetup } from '../store.js';
 import * as kit from '../setup-command-kit.js';
 import { plan, apply, STEPS, Refused } from '../setup-plan.js';
+import { safeError } from '../safe-error.js';
 
 const PREFIX = 'kira-setup:ok:';
 const pending = kit.pendings();
@@ -62,6 +63,19 @@ function planReply(p, nonce) {
   return { content: `**/kira-setup step:${p.step}**: ${p.ops.length} changes (${p.creates} create, ${p.edits} edit, ${p.deletes} delete), the full plan in the file · plan \`${p.hash.slice(0, 12)}\`${footer}`, components: button, files: [file] };
 }
 
+// What an apply did: every write done, the one that failed, the ones not done. A long report comes whole as a file.
+function applyReply(step, out) {
+  const report = [
+    out.failed ? `**Step ${step} stopped at a failure**: ${out.failed.error}` : `**Step ${step} applied.**`,
+    ...out.done.map((l) => `✓ ${l}`),
+    ...(out.failed ? [`✗ ${out.failed.line}`, ...out.notDone.map((l) => `… not done: ${l}`)] : []),
+  ].join('\n');
+  if (report.length <= 1900) return { content: report, components: [], files: [] };
+  const head = out.failed ? `**Step ${step} stopped at a failure**: ${out.failed.error}\n✗ ${out.failed.line}` : `**Step ${step} applied.**`;
+  const file = new AttachmentBuilder(Buffer.from(report.replace(/\*\*/g, ''), 'utf8'), { name: `kira-setup-${step}-result.txt` });
+  return { content: `${head}`.slice(0, 1700) + `\n${out.done.length} done${out.failed ? `, 1 failed, ${out.notDone.length} not done` : ''}: the whole result is in the file.`, components: [], files: [file] };
+}
+
 async function start(i) {
   const step = i.options.getString('step');
   const no = check(i, step);
@@ -70,7 +84,7 @@ async function start(i) {
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   let p;
   try { p = await plan(step, ctx()); } catch (e) {
-    const why = e instanceof Refused ? e.message : `planning failed: ${e.message}`;
+    const why = e instanceof Refused ? e.message : `planning failed: ${safeError(e)}`;
     await audit(kit.auditLine({ phase: 'plan', step, user: i.user.id, result: `refused: ${why}` }));
     return i.editReply({ content: `Nothing planned: ${why}` });
   }
@@ -91,7 +105,7 @@ async function confirm(i) {
     await i.update({ content: `Applying step ${step}…`, components: [], files: [] });
     let p;
     try { p = await plan(step, ctx()); } catch (e) {
-      const why = e instanceof Refused ? e.message : `planning failed: ${e.message}`;
+      const why = e instanceof Refused ? e.message : `planning failed: ${safeError(e)}`;
       await audit(kit.auditLine({ phase: 'apply', step, user: i.user.id, hash, result: `refused: ${why}` }));
       return i.editReply({ content: `Nothing applied: ${why}` });
     }
@@ -101,15 +115,17 @@ async function confirm(i) {
       const r = planReply(p, nonce);
       return i.editReply({ ...r, content: `Nothing applied: the server or Kira's code changed since the plan you confirmed. The plan now:\n${r.content}` });
     }
+    // The caller's roles once more, fresh from Discord, right before the first write.
+    const fresh = await deps.rest().get(Routes.guildMember(GUILD_ID, i.user.id)).catch(() => null);
+    const now = fresh ? kit.gate({ step, guildId: i.guildId, wantGuild: GUILD_ID, memberRoles: fresh.roles ?? [], ids: kit.roleIds(state) }) : 'your roles could not be read just now.';
+    if (now) {
+      await audit(kit.auditLine({ phase: 'apply', step, user: i.user.id, hash, counts: p, result: `refused: ${now}` }));
+      return i.editReply({ content: `Nothing applied: ${now}` });
+    }
     const out = await apply(p, ctx());
     const result = out.failed ? `failed at "${out.failed.line}": ${out.failed.error} (done ${out.done.length}, not done ${out.notDone.length + 1})` : `ok (${out.done.length} done)`;
     await audit(kit.auditLine({ phase: 'apply', step, user: i.user.id, hash, counts: p, result }));
-    const report = [
-      out.failed ? `**Step ${step} stopped at a failure**: ${out.failed.error}` : `**Step ${step} applied.**`,
-      ...out.done.map((l) => `✓ ${l}`),
-      ...(out.failed ? [`✗ ${out.failed.line}`, ...out.notDone.map((l) => `… not done: ${l}`)] : []),
-    ].join('\n');
-    return i.editReply({ content: report.slice(0, 1900) + (report.length > 1900 ? '\n(the rest is in the log)' : ''), components: [] });
+    return i.editReply(applyReply(step, out));
   } finally {
     busy.release();
   }
@@ -120,8 +136,8 @@ export const handlers = { 'kira-setup': start };
 export function setup() {
   client.on('interactionCreate', (i) => {
     if (!i.isButton?.() || !i.customId.startsWith(PREFIX)) return;
-    confirm(i).catch((e) => { console.error('kira-setup', e); i.reply?.(ephemeral(`Something went wrong: ${e.message}`.slice(0, 300))).catch(() => {}); });
+    confirm(i).catch((e) => { console.error('kira-setup', safeError(e)); i.reply?.(ephemeral(`Something went wrong: ${safeError(e)}`.slice(0, 300))).catch(() => {}); });
   });
 }
 
-export const _test = { start, confirm, pending, busy, audit, setDeps: (d) => { deps = { ...deps, ...d }; }, STEPS };
+export const _test = { start, confirm, pending, busy, audit, applyReply, setDeps: (d) => { deps = { ...deps, ...d }; }, STEPS };
