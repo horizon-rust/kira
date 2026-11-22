@@ -37,7 +37,9 @@ async function audit(line) {
 
 export const commands = [
   new SlashCommandBuilder().setName('kira-setup').setDescription('Staff: one step of setup, shown as a plan first, applied when you confirm')
-    .setDefaultMemberPermissions(P.ManageChannels) // a first filter; the real check is by role id (Server Manager, Council)
+    // A first filter, the real check is by role id. Manage Messages: 🏛️ Council has it, 🔧 Server Manager doesn't, but
+    // its holders also hold 🌌 Horizon Team or Council (survey 2026-11-22); Manage Channels would hide it from Council.
+    .setDefaultMemberPermissions(P.ManageMessages)
     .setContexts(InteractionContextType.Guild)
     .addStringOption((o) => o.setName('step').setDescription('Which step').setRequired(true)
       .addChoices(
@@ -54,7 +56,7 @@ function planReply(p, nonce) {
   const text = kit.planText(p);
   const footer = '\nConfirm within 5 minutes; only you can. Nothing changes until you do.';
   const button = nonce ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(PREFIX + nonce).setStyle(ButtonStyle.Danger).setLabel(`Apply ${p.ops.length} change${p.ops.length === 1 ? '' : 's'}`))] : [];
-  if (!p.ops.length) return { content: `**/kira-setup step:${p.step}**: nothing to change.`, components: [], files: [] };
+  if (!p.ops.length) return { content: [`**/kira-setup step:${p.step}**: nothing to change.`, ...(p.notes ?? []).map((n) => `! ${n}`)].join('\n').slice(0, 1900), components: [], files: [] };
   if (text.length + footer.length <= 1900) return { content: text + footer, components: button, files: [] };
   const file = new AttachmentBuilder(Buffer.from(text, 'utf8'), { name: `kira-setup-${p.step}-${p.hash.slice(0, 12)}.txt` });
   return { content: `**/kira-setup step:${p.step}**: ${p.ops.length} changes (${p.creates} create, ${p.edits} edit, ${p.deletes} delete), the full plan in the file · plan \`${p.hash.slice(0, 12)}\`${footer}`, components: button, files: [file] };

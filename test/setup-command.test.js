@@ -69,7 +69,7 @@ function ctxOf(rest, state) {
 }
 const freshState = (extra = {}) => ({
   channels: {}, messages: {}, ownRoles: {},
-  roles: Object.fromEntries(['modder', 'horizon', 'releases', 'mod'].map((k, i) => [k, String(500000000000000000n + BigInt(i))])),
+  roles: { ...Object.fromEntries(['modder', 'horizon', 'releases', 'mod'].map((k, i) => [k, String(500000000000000000n + BigInt(i))])), rapper: RETIRED.id }, // a retired role's id still in state
   work: { links: { [DUCKY]: 'NikitaMGrimm' }, verified: { [DUCKY]: 'nikitamgrimm' } },
   ...extra,
 });
@@ -146,7 +146,7 @@ test('each step writes only its own things; no step deletes a role or touches on
 
 test('role-definitions: drift reads live → ROLES; a retired role and a hand-made one are left alone', async () => {
   const g = guild();
-  const p = await plan('role-definitions', ctxOf(mockRest(g), freshState({ roles: { ...freshState().roles, rapper: RETIRED.id } })));
+  const p = await plan('role-definitions', ctxOf(mockRest(g), freshState()));
   assert.deepEqual(p.ops.map((o) => o.line), [`colour of role ${ROLES.find((r) => r.key === 'tester').name}: 123 → ${ROLES.find((r) => r.key === 'tester').color}`]);
   assert.ok(RETIRED_ROLES.includes('rapper'));
   // two live roles of one ROLES name, neither stored: it can't tell which is Kira's
@@ -160,7 +160,6 @@ test('seats: one give for the recorded seat, then the registry; plain plan lines
   const p = await plan('seats', ctxOf(rest, state));
   assert.deepEqual(p.ops.map((o) => o.line), [
     'give 🏛️ Council to duckybertduck (council seat, horizon#17573)',
-    'enter duckybertduck (GitHub NikitaMGrimm) in the council registry (horizon#17573)',
   ]);
   assert.deepEqual(p.notes, []);
   assert.equal(p.deletes, 0);
@@ -272,7 +271,7 @@ test('the command: plan first, only the caller confirms, a changed plan is refus
     await cmd.confirm(c);
     assert.match(c.said.at(-1)[1].content, /\*\*Step seats applied\.\*\*\n✓ give 🏛️ Council to duckybertduck/);
     assert.deepEqual(rest.writes.map((w) => w.method + ' ' + w.route), [`PUT ${Routes.guildMemberRole(GUILD_ID, DUCKY, COUNCIL)}`]);
-    assert.match(logged.at(-1), /apply step=seats .* creates=1 edits=0 deletes=0 result=ok \(2 done\)$/);
+    assert.match(logged.at(-1), /apply step=seats .* creates=1 edits=0 deletes=0 result=ok \(1 done\)$/);
 
     // expired
     cmd.setDeps({ now: () => 1000 });
@@ -334,4 +333,37 @@ test('the audit goes to #staff-log only when it is in this server and Kira may p
     core.client.channels.cache.delete(SETUP_COMMAND.staffLog);
     core.client.user = null;
   }
+});
+
+test('seats refuses an empty registry or a plan that leaves nobody on the council; a seat already holding it is only entered', async () => {
+  await assert.rejects(plan('seats', ctxOf(mockRest(guild()), freshState({ council: {} }))), /registry is empty/);
+  const g = guild();
+  g.members.push({ user: { id: OTHER, username: 'someone' }, roles: [COUNCIL] });
+  g.members = g.members.filter((m) => !FOUNDERS.includes(m.user.id)); // the founders left the server
+  await assert.rejects(plan('seats', ctxOf(mockRest(g), freshState({ work: {} }))), /leave nobody holding/);
+  const g2 = guild();
+  g2.members.find((m) => m.user.id === DUCKY).roles.push(COUNCIL);
+  const state = freshState();
+  const rest = mockRest(g2);
+  const p = await plan('seats', ctxOf(rest, state));
+  assert.deepEqual(p.ops.map((o) => o.line), ['enter duckybertduck (GitHub NikitaMGrimm) in the council registry (horizon#17573)']);
+  await apply(p, ctxOf(rest, state));
+  assert.equal(rest.writes.length, 0);
+  assert.equal(state.council[DUCKY], 'NikitaMGrimm');
+});
+
+test('a plan with nothing to do still shows its notes (a seat waiting for a verified login)', async () => {
+  Object.assign(core.state, freshState({ work: {}, council: undefined }));
+  delete core.state.council;
+  const g = guild();
+  g.members = g.members.filter((m) => m.user.id !== DUCKY);
+  cmd.setDeps({ rest: () => mockRest(g), meId: () => ME });
+  const origLog = console.log;
+  console.log = () => {};
+  try {
+    const i = interaction({ step: 'seats' });
+    await cmd.start(i);
+    assert.match(i.said.at(-1)[1].content, /nothing to change\.\n! the council seat of GitHub NikitaMGrimm \(horizon#17573\) waits: no member has verified/);
+    assert.deepEqual(i.said.at(-1)[1].components, []);
+  } finally { console.log = origLog; }
 });

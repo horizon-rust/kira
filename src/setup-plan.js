@@ -156,6 +156,7 @@ async function planSeats(ctx) {
   const members = await allMembers(ctx);
   const byId = new Map(members.map((m) => [m.user.id, m]));
   const registry = gk.registry(state, GOVERNANCE);
+  if (!Object.keys(registry).length) throw new Refused('the council registry is empty: it would take 🏛️ Council from everyone; nothing planned');
   const why = state.council ? 'council registry' : 'founding council';
   const wanted = new Map(Object.entries(registry).map(([id, login]) => [id, { login, why }]));
   const work = state.work ?? {};
@@ -181,16 +182,20 @@ async function planSeats(ctx) {
     if (!m) { notes.push(`${w.login} (${w.why}) is not in the server: no role to give`); continue; }
     if (m.roles.includes(roleId)) { ready.add(id); continue; }
     if (GOVERNANCE.on && AGE.on && AGE.roles.includes('council') && !ageKit.isDeclared(state.age?.declared, id)) { notes.push(`${who(m, id)}: no 18+ declaration yet (/age-declaration), so 🏛️ Council is not given`); continue; }
-    ops.push({ line: `give ${role.name} to ${who(m, id)} (${w.why})`, kind: 'create', do: 'giveRole', member: id, role: roleId });
-    ready.add(id);
+    // A seat's give also enters them in the registry, once the role is on (one line, one confirm).
+    const seat = seats.find((x) => x.id === id);
+    ops.push({ line: `give ${role.name} to ${who(m, id)} (${w.why})`, kind: 'create', do: 'giveRole', member: id, role: roleId, ...(seat ? { seat: seat.s.login } : {}) });
   }
-  // The registry entry only once they hold the role or this plan gives it: a seat is never left half made.
+  // A seat already holding the role: only the registry entry. Never one without the role: a seat is never half made.
   for (const { id, s } of seats.filter((x) => ready.has(x.id))) ops.push({ line: `enter ${s.name ?? s.login} (GitHub ${s.login}) in the council registry (${s.ref})`, kind: 'record', do: 'seat', member: id, login: s.login });
   for (const m of members) {
     if (m.user.bot || !m.roles.includes(roleId) || wanted.has(m.user.id)) continue;
     ops.push({ line: `remove ${role.name} from ${m.user.username} (not in the council registry)`, kind: 'delete', do: 'removeRole', member: m.user.id, role: roleId });
   }
-  for (const o of ops) o.fp = { do: o.do, member: o.member, role: o.role ?? null };
+  if (members.some((m) => m.roles.includes(roleId) && !m.user.bot) && !members.some((m) => !m.user.bot && wanted.has(m.user.id) && (m.roles.includes(roleId) || ops.some((o) => o.do === 'giveRole' && o.member === m.user.id)))) {
+    throw new Refused('this would leave nobody holding 🏛️ Council; nothing planned');
+  }
+  for (const o of ops) o.fp = { do: o.do, member: o.member, role: o.role ?? null, seat: o.seat ?? null };
   ops.notes = notes;
   return ops;
 }
@@ -332,6 +337,13 @@ export async function apply(p, ctx) {
   return { done, failed: null, notDone: [] };
 }
 
+function enterSeat(ctx, id, login) {
+  const next = gk.change(ctx.state, GOVERNANCE, { id, login, add: true });
+  if (!next.council) throw new Error(`the role is on, but the registry entry failed: ${next.why}`);
+  ctx.state.council = next.council;
+  return ctx.save();
+}
+
 async function run(o, ctx, made) {
   const { rest, guildId, state } = ctx;
   const remember = (where, key, id) => { if (key) { state[where][key] = id; ctx.save(); } };
@@ -367,14 +379,12 @@ async function run(o, ctx, made) {
       return rest.patch(Routes.channel(t.id), { body: { locked: true, flags: 2 }, reason: 'kira-setup' });
     }
     case 'record': return remember('messages', o.key, o.id);
-    case 'giveRole': return rest.put(Routes.guildMemberRole(guildId, o.member, o.role), { reason: 'kira-setup seats' });
-    case 'removeRole': return rest.delete(Routes.guildMemberRole(guildId, o.member, o.role), { reason: 'kira-setup seats' });
-    case 'seat': {
-      const next = gk.change(state, GOVERNANCE, { id: o.member, login: o.login, add: true });
-      if (!next.council) throw new Error(next.why);
-      state.council = next.council;
-      return ctx.save();
+    case 'giveRole': {
+      await rest.put(Routes.guildMemberRole(guildId, o.member, o.role), { reason: 'kira-setup seats' });
+      return o.seat ? enterSeat(ctx, o.member, o.seat) : null;
     }
+    case 'removeRole': return rest.delete(Routes.guildMemberRole(guildId, o.member, o.role), { reason: 'kira-setup seats' });
+    case 'seat': return enterSeat(ctx, o.member, o.login);
     default: throw new Error(`unknown operation ${o.do}`);
   }
 }

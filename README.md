@@ -112,7 +112,8 @@ what was done and what was not (nothing is retried). Every plan shown and every 
 #mod-log) and the process log: `🛠️ /kira-setup <plan|apply> step=… by=<@id> plan=<12 hex> creates=N edits=N deletes=N result=…`.
 No step deletes a role, or touches a role outside `ROLES` (hand-made ones, `RETIRED_ROLES`), a role's order, AutoMod,
 rules screening, Community settings, the invite, the Server Guide, or the retired and replaced channels: those stay
-with `npm run setup`. The slash command needs Manage Channels to show up; the role check is the real gate.
+with `npm run setup`. The command shows to members with Manage Messages (🏛️ Council, and the 🌌 Horizon Team every 🔧 Server Manager also
+holds); the role check is the real gate.
 
 ## What kira does
 
