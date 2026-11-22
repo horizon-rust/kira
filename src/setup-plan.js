@@ -200,6 +200,14 @@ function history(ctx) {
   }
 }
 const seatEntry = (entries, ref) => entries.find((d) => d.type === 'council' && d.of === ref);
+// A seat is used once the log or Kira's state (state.seats) names it: a state moved to a host without its log still
+// stops a second grant.
+function usedSeat(ctx, entries, ref) {
+  const d = seatEntry(entries, ref);
+  if (d) return { where: 'in the decision history', id: d.id, member: d.member };
+  const s = ctx.state.seats?.[ref];
+  return s ? { where: "recorded as given in Kira's state", id: s.decision ?? 'no decision id', member: s.id } : null;
+}
 async function planSeats(ctx) {
   const { state } = ctx;
   const entries = history(ctx);
@@ -220,9 +228,9 @@ async function planSeats(ctx) {
   let next = registry;
   for (const s of GOVERNANCE.seats ?? []) {
     if (s.role !== 'council') continue;
-    const used = seatEntry(entries, s.ref);
+    const used = usedSeat(ctx, entries, s.ref);
     if (used) {
-      if (!inPlace(used.member)) notes.push(`seat ${s.ref} is in the decision history (${used.id}, <@${used.member}>): /kira-setup never grants it again. Give 🏛️ Council by hand (Manage Roles), or add a new seat entry`);
+      if (!inPlace(used.member)) notes.push(`seat ${s.ref} is ${used.where} (${used.id}, <@${used.member}>): /kira-setup never grants it again. Give 🏛️ Council by hand (Manage Roles), or add a new seat entry`);
       continue;
     }
     const proved = contributorKit.selfProvedPairs(work).filter(([, login]) => same(login, s.login)).map(([id]) => id);
@@ -543,8 +551,8 @@ async function run(o, ctx, made, part) {
 function logSeat(ctx, o, part) {
   return part((d) => (d ? `decision ${d.id} logged: seat ${o.seat.ref} to ${o.member}` : 'logged in the decisions log'), () => {
     const entries = checkedEntries(ctx.decisions);
-    const used = seatEntry(entries, o.seat.ref);
-    if (used) throw new Error(`seat ${o.seat.ref} is in the decision history already (${used.id}); nothing granted`);
+    const used = usedSeat(ctx, entries, o.seat.ref);
+    if (used) throw new Error(`seat ${o.seat.ref} is ${used.where} already (${used.id}); nothing granted`);
     const changed = seatMoved(ctx, o);
     if (changed) throw new Error(`the seat's binding changed since the plan (${changed}): nothing written; run /kira-setup step:seats again for a new plan and confirm it`);
     return ctx.decisions.append({ type: 'council', of: o.seat.ref, member: o.member, login: o.seat.login, action: 'add', by: 'kira-setup' });

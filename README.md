@@ -102,7 +102,7 @@ It is **on by default** (no switch) and gated by role id, never by name:
 | `texts` | Kira's own posts under their stored ids (start post, rules, FAQ, pins, forum guides) and the forum guidelines, only in channels bound by id; a copy found without a stored id, or a channel found by name only, is listed and left alone | 🔧 Server Manager, 🏛️ Council |
 | `onboarding` | the Onboarding (default channels, questions) | 🔧 Server Manager, 🏛️ Council |
 | `layout` | the channels and categories `LAYOUT` lists and setup bound by id (state, or the `id` pinned in `LAYOUT`; an id another key also names is left alone): names, types, topics, slowmode, bitrate, overwrites, order; missing ones made. One found by name only is listed and left alone | 🔧 Server Manager, 🏛️ Council |
-| `seats` | gives 🏛️ Council to the council registry and to a seat in `GOVERNANCE.seats` (grant only: it never takes the role from anyone; a seat needs the member's own `/verify-github` proof; one vote, one Discord seat: the decisions log is the authority, an entry naming the seat and the Discord id is appended before any Discord write, and once it is there the command never grants that seat again; with no log yet its entry starts one, as a first poll's does; it refuses when `data/decisions.json` is unreadable or invalid, or changed or gone since Kira read it) | 🏛️ Council |
+| `seats` | gives 🏛️ Council to the council registry and to a seat in `GOVERNANCE.seats` (grant only: it never takes the role from anyone; a seat needs the member's own `/verify-github` proof; one vote, one Discord seat: the decisions log is the authority, an entry naming the seat and the Discord id is appended before any Discord write, and once it is there, or `state.seats` records the seat, the command never grants that seat again; with no log yet its entry starts one, as a first poll's does; it refuses when `data/decisions.json` is unreadable or invalid, or changed or gone since Kira read it) | 🏛️ Council |
 | `role-definitions` | name, colour, hoist, mentionable, permissions of the roles in `ROLES` bound by setup's stored id (an id no other role key names, not @everyone, not managed, below Kira); missing ones made, one found by name only left alone | 🏛️ Council |
 
 The first reply is the plan, shown only to the caller (what it leaves alone as `!` notes, a deletion under its own ⚠️ heading), with one button. The
@@ -867,7 +867,7 @@ Health: `GET /health`. Logs: `journalctl -u kira`.
   `<NAME>` works too (it wins over the sealed one). A new `seal-key.pem` means sealing again.
 - **Backups**: the host's nightly `horizon-backup` copies `/var/lib/horizon/kira` (and the other services' data) to the
   Mac mini.
-- **Moving Kira's files** (state.json, agents.json): the admin routes are off. For a move, set
+- **Moving Kira's files** (state.json, agents.json, decisions.json): the admin routes are off. For a move, set
   `KIRA_ADMIN_TOKEN_SHA256` to `~/fleet/op read "op://Agents/Kira admin token/credential" | tr -d '\n' | sha256sum`
   (the hash only), then `node scripts/admin.mjs backup|restore <host>` with the
   admin token (`op://Agents/Kira admin token/credential`; the host only has its SHA-256 in

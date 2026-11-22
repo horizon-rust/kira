@@ -100,3 +100,36 @@ test('the contributor clean-up: a dry run unless told otherwise, one at a time, 
   server.closeAllConnections();
   server.close();
 });
+
+test('the decisions log moves with the state: backed up, restored only when valid, and added to after the restart', async () => {
+  const { openLog } = await import('../src/decisions-kit.js');
+  const src = mkdtempSync(join(tmpdir(), 'kira-adm-'));
+  const from = { state: join(src, 'state.json'), agents: join(src, 'agents.json'), decisions: join(src, 'decisions.json') };
+  writeFileSync(from.state, JSON.stringify({ channels: { a: '1' }, seats: { 'horizon#17573': { id: '1', login: 'x', decision: 'D1' } } }));
+  writeFileSync(from.agents, JSON.stringify({ tokens: {} }));
+  openLog(from.decisions).append({ type: 'council', of: 'horizon#17573', member: '1', login: 'x', action: 'add', by: 'kira-setup' }, 5);
+  const dst = mkdtempSync(join(tmpdir(), 'kira-adm-'));
+  const to = { state: join(dst, 'state.json'), agents: join(dst, 'agents.json'), decisions: join(dst, 'decisions.json') }; // a host with no log
+  const limiter = rateLimiter({ auth: [50, 60_000] });
+  const a = await serve(adminRoutes({ hash, files: from, limiter, save: () => {}, freeze: () => {}, exit: () => {} }), limiter);
+  const b = await serve(adminRoutes({ hash, files: to, limiter, save: () => {}, freeze: () => {}, exit: () => {} }), limiter);
+  const auth = { Authorization: `Bearer ${SECRET}` };
+  const backup = await (await fetch(`${a.url}/admin/backup`, { headers: auth })).json();
+  assert.deepEqual(backup.decisions.decisions.map((d) => [d.id, d.of]), [['D1', 'horizon#17573']]);
+  for (const decisions of [{ decisions: 'x' }, { decisions: [{ id: 'D2', type: 'council', at: 1 }] }, { decisions: [{ id: 'D1', type: 'nope', at: 1 }] }]) {
+    assert.equal((await fetch(`${b.url}/admin/restore`, { method: 'POST', headers: auth, body: JSON.stringify({ ...backup, decisions }) })).status, 400, JSON.stringify(decisions));
+  }
+  const r = await fetch(`${b.url}/admin/restore`, { method: 'POST', headers: auth, body: JSON.stringify(backup) });
+  assert.equal(r.status, 200);
+  assert.deepEqual((await r.json()).restored, ['state', 'agents', 'decisions']);
+  // the restarted process reads the restored log and adds to it
+  const log = openLog(to.decisions);
+  assert.equal(log.refusal(), null);
+  assert.equal(log.append({ type: 'reopen', of: 'D1', by: '2' }, 6).id, 'D2');
+  // a damaged log is not backed up as if it were fine
+  writeFileSync(from.decisions, '{"decisions": [');
+  const bad = await fetch(`${a.url}/admin/backup`, { headers: auth });
+  assert.equal(bad.status, 500);
+  assert.match((await bad.json()).error, /^decisions is not valid JSON/);
+  for (const s of [a.server, b.server]) { s.closeAllConnections(); s.close(); }
+});

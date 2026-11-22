@@ -79,6 +79,9 @@ function invalid(data) {
   return bad >= 0 ? `entry ${bad + 1} is not a valid decision` : null;
 }
 
+// Whether a parsed log is one Kira would add to (an admin restore takes only such a log).
+export const validLog = (data) => !invalid(data);
+
 // An append that doesn't throw, for the entries that follow a decision already logged (a role applied, a registry
 // change, a veto, a reopen signature): → { entry } or { error } (safe to show and log).
 export function tryAppend(log, entry, now) {

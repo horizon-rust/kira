@@ -1,11 +1,13 @@
-// Moving Kira between hosts: GET /admin/backup returns state.json and agents.json, POST /admin/restore
-// replaces them and restarts the process (the host starts it again on the new files). Both need the admin
+// Moving Kira between hosts: GET /admin/backup returns state.json, agents.json and the decisions log, POST
+// /admin/restore replaces them and restarts the process (the host starts it again on the new files, so the log is
+// read afresh and Kira adds to it). A seat's log entry moves with the state that records it. Both need the admin
 // token: its secret is in 1Password (op://Agents/Kira admin token/credential), the host only has its SHA-256
 // (KIRA_ADMIN_TOKEN_SHA256). No variable, no admin routes. Failed attempts count in the "auth" rate limit.
 // POST /admin/game-token issues, lists and revokes game servers' tokens (src/features/game.js `gameTokens`).
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { clientIp } from './agents.js';
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
+import { validLog } from './decisions-kit.js';
 
 const MAX = 2 * 1024 * 1024;
 
@@ -107,7 +109,12 @@ export function adminRoutes({ hash, files, limiter, save, freeze, cleanup = null
       if (!ok(req)) return deny(req, res);
       save(); // what is in memory, first
       const out = {};
-      for (const [name, file] of Object.entries(files)) out[name] = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+      for (const [name, file] of Object.entries(files)) {
+        try { out[name] = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null; } catch {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          return res.end(JSON.stringify({ error: `${name} is not valid JSON: repair it before a backup` }));
+        }
+      }
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(out));
     },
@@ -119,9 +126,9 @@ export function adminRoutes({ hash, files, limiter, save, freeze, cleanup = null
       req.on('end', () => {
         let body;
         try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { body = null; }
-        if (size > MAX || !body || typeof body.state !== 'object' || !body.state?.channels || (body.agents && !validAgents(body.agents))) {
+        if (size > MAX || !body || typeof body.state !== 'object' || !body.state?.channels || (body.agents && !validAgents(body.agents)) || (body.decisions && !validLog(body.decisions))) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({ error: 'expected { state, agents } with a real state' }));
+          return res.end(JSON.stringify({ error: 'expected { state, agents, decisions? } with a real state and a valid decisions log' }));
         }
         freeze();
         for (const [name, file] of Object.entries(files)) {

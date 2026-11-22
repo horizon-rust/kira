@@ -870,3 +870,25 @@ test('the seat\'s binding is checked again with the append: a link that moved si
   assert.match(out.failed.error, /binding changed since the plan \(GitHub NikitaMGrimm is on the council as <@900000000000000005>\)/);
   assert.deepEqual(log.all(), []);
 });
+
+test('a seat Kira\'s state records as given is used too: a state moved to a host without its log grants nothing again', async () => {
+  const g = guild();
+  g.members.push({ user: { id: SECOND, username: 'second' }, roles: [] });
+  const given = { 'horizon#17573': { id: DUCKY, login: 'NikitaMGrimm', decision: 'D1', at: '2026-11-22T00:00:00.000Z' } };
+  // the old host's state, a new host with no decisions log, the login now proved by a second account
+  const state = freshState({ seats: given, work: proved(SECOND, 'NikitaMGrimm') });
+  const p = await plan('seats', ctxOf(mockRest(g), state, memoryLog()));
+  assert.ok(!p.ops.some((o) => o.do === 'seat' || o.member === SECOND), JSON.stringify(p.ops));
+  assert.ok(p.notes.includes(`seat horizon#17573 is recorded as given in Kira's state (D1, <@${DUCKY}>): /kira-setup never grants it again. Give 🏛️ Council by hand (Manage Roles), or add a new seat entry`), p.notes.join('\n'));
+  // and at the write: recorded between the plan and the confirm
+  const fresh = freshState();
+  const rest = mockRest(guild());
+  const log = memoryLog();
+  const p2 = await plan('seats', ctxOf(rest, fresh, log));
+  assert.deepEqual(p2.ops.map((o) => o.line), [seatLine]);
+  fresh.seats = given;
+  const out = await apply(p2, ctxOf(rest, fresh, log));
+  assert.equal(out.failed.error, "Error: seat horizon#17573 is recorded as given in Kira's state already (D1); nothing granted");
+  assert.equal(rest.writes.length, 0);
+  assert.deepEqual(log.all(), []);
+});
