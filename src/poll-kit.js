@@ -122,6 +122,11 @@ export function outcome({ ballots, eligible: ids, threshold }) {
 }
 
 // Whether every eligible member has voted (the poll then closes early).
+// The order a timer goes through open polls or elections: the held ones first, by the time they closed (then id), so
+// their entries and role changes land in the order the votes ended; the others after, as they are.
+export const closeOrder = (list) => [...list].sort((a, b) => (a.held ? a.held.closedAt : Infinity) - (b.held ? b.held.closedAt : Infinity)
+  || (a.held && b.held ? String(a.id).localeCompare(String(b.id), 'en', { numeric: true }) : 0));
+
 export const allVoted = (ballots, ids) => ids.length > 0 && ids.every((id) => Object.hasOwn(ballots ?? {}, id));
 
 // The reminders due now: [{ mark, ids }] for each mark (hours before the end) reached and not sent yet; ids: the

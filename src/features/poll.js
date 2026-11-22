@@ -366,9 +366,11 @@ async function apply(d, o, now) {
 
 // Every minute: the polls whose time is up, then the reminders by DM.
 export async function tick(now = Date.now()) {
-  for (const p of Object.values(polls())) {
+  let stuck = false; // a held one still refused: the later ones wait, so none overtakes it
+  for (const p of kit.closeOrder(Object.values(polls()))) {
     try {
-      if (p.held || now >= p.endsAt) { await close(p, now); continue; } // held: retried every minute, no reminders
+      if (p.held && stuck) continue;
+      if (p.held || now >= p.endsAt) { await close(p, now); stuck ||= !!polls()[p.id]?.held; continue; } // held: retried every minute, no reminders
       for (const r of kit.remindersDue(p, kit.eligible(council(), p), now)) {
         p.reminded.push(r.mark);
         save();

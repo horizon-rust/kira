@@ -19,6 +19,7 @@ import { client, state, save } from '../core.js';
 import * as kit from '../elections-kit.js';
 import * as gk from '../governance-kit.js';
 import * as poll from './poll.js';
+import { closeOrder } from '../poll-kit.js';
 import { tryAppend } from '../decisions-kit.js';
 import { safeError } from '../safe-error.js';
 import * as age from './age.js';
@@ -540,9 +541,11 @@ if (enabled()) poll.hooks.bodyVote = voteCommand;
 
 // Every minute: votes whose time is up; veto buttons whose 24 hours are over.
 export async function tick(now = Date.now()) {
-  for (const e of openList()) {
+  let stuck = false; // as /poll's timer: held ones in the order they closed, none overtaking one still refused
+  for (const e of closeOrder(openList())) {
     try {
-      if (e.held || (e.stage === 'nominating' ? now >= e.nominateUntil : now >= e.endsAt)) await close(e, now); // held: retried every minute, even before its deadline
+      if (e.held && stuck) continue;
+      if (e.held || (e.stage === 'nominating' ? now >= e.nominateUntil : now >= e.endsAt)) { await close(e, now); stuck ||= !!E().open[e.id]?.held; } // held: retried every minute, even before its deadline
     } catch (err) { console.error('elections', e.id, err.message); }
   }
   for (const c of Object.values(E().closed)) {

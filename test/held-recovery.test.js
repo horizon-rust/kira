@@ -207,3 +207,29 @@ test('an election already in the log is only finished: no second entry or role c
   assert.match(sent.filter(([c]) => c === MODS).at(-1)[1].content, new RegExp(`Decision \\*\\*${logged.id}\\*\\*\\.\\nRecorded as ${logged.id} before Kira finished closing it: nothing is applied again`));
   assert.match(lastSent(GOVERNANCE.channels.polls).content, new RegExp(`Election \\*\\*${logged.id}\\*\\* \\(${e.id}\\): <@${CAND}> elected`));
 }));
+
+test('held polls are recorded and applied in the order they closed, not the order they opened', () => quiet(async () => {
+  const who = G4;
+  assert.match(await startPoll(LUDO, { kind: 'member-add', question: 'Should this member join the Horizon Team now?', member: who, role: 'team' }), /Poll P\d+ started/);
+  const grant = Object.values(core.state.polls).at(-1);
+  assert.match(await startPoll(LUDO, { kind: 'member-remove', question: 'Should this member leave the Horizon Team now?', member: who, role: 'team' }), /Poll P\d+ started/);
+  const removal = Object.values(core.state.polls).at(-1);
+  spoil();
+  for (const v of [LUDO, KACPER, LEVZZZ, RDBT, ONLINE, DEZER]) await pressPoll(v, removal.id, 'yes'); // the removal ends first
+  await new Promise((ok) => setTimeout(ok, 5));
+  for (const v of [LUDO, KACPER, LEVZZZ, RDBT, ONLINE, DEZER]) await pressPoll(v, grant.id, 'yes'); // the grant after it
+  assert.ok(removal.held.closedAt < grant.held.closedAt);
+  const before = members.get(who).log.length;
+  repair();
+  await poll.tick(Date.now());
+  assert.deepEqual(members.get(who).log.slice(before).map((x) => x[0]), ['remove', 'add'], 'the removal, then the grant');
+  assert.ok(members.get(who).set.has(R.team), 'the later decision stands');
+  const ids = decisions().filter((x) => x.type === 'poll' && [grant.id, removal.id].includes(x.poll)).map((x) => x.poll);
+  assert.deepEqual(ids, [removal.id, grant.id]);
+}));
+
+test('the timers go through held ones by close time, then id; the others after them as they are', async () => {
+  const pk = await import('../src/poll-kit.js');
+  const list = [{ id: 'P3' }, { id: 'P10', held: { closedAt: 5 } }, { id: 'P2', held: { closedAt: 9 } }, { id: 'P1' }, { id: 'P9', held: { closedAt: 5 } }];
+  assert.deepEqual(pk.closeOrder(list).map((x) => x.id), ['P9', 'P10', 'P2', 'P3', 'P1']);
+});
