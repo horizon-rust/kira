@@ -592,6 +592,11 @@ export const TEAM_VOTE = {
   checkEveryMs: 5 * 60_000,
 };
 
+// /kira-setup (src/features/setupcmd.js): setup's steps from Discord, for 🔧 Server Manager and 🏛️ Council (seats and
+// role-definitions: the council only). On by default: Kira's host cannot be reached to set a switch. Its audit lines go to #staff-log
+// when Kira can post there, else to #mod-log.
+export const SETUP_COMMAND = { staffLog: '1569665379112853547' };
+
 // Governance (horizon-rust/horizon GOVERNANCE.md): a council of equals decides by 24-hour polls, and Kira applies the
 // role outcomes of passed polls. Everything that depends on it is off until the launch: KIRA_GOVERNANCE=on turns it
 // on (src/governance-kit.js). The founding council (GOVERNANCE.md 4.1), Discord id → GitHub login. Later changes come
@@ -607,6 +612,12 @@ export const GOVERNANCE = {
     '663689837483655188': 'dezer-x',
   },
   maxSize: 9, // seats; more only by a 2/3 poll that changes this
+  // Council seats decided by a recorded vote outside Kira's polls (on GitHub), by GitHub login: /kira-setup step:seats
+  // finds the member who verified that login with Kira (/link-github, /verify-github), gives 🏛️ Council once it is
+  // confirmed, and enters them in the registry (state.council), which is the record from then on.
+  seats: [
+    { role: 'council', login: 'NikitaMGrimm', name: 'duckybertduck', ref: 'horizon#17573' }, // 2/3 vote, confirmed by levzzz5154
+  ],
   // Discord, created hidden on 2026-11-09 (horizon-parity agent-state/governance-discord.md); state.roles/channels win.
   roles: {
     council: '1569448235008004291',

@@ -93,8 +93,14 @@ const names = (bitfield) => new PermissionsBitField(bitfield).toArray().join(', 
 //   layout: LAYOUT; live: the guild's channels (REST); state: setup's state; wantedOverwrites(spec, group, kind) →
 //   the overwrites it would set (kind 'category' or 'channel'); bitrate: the bitrate it sets on voice channels;
 //   quarantine: the 🔒 Quarantined role's id, whose existing deny is kept (keepQuarantine).
-export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate, quarantine }) {
+export const layoutDiff = (args) => layoutOps(args).map((o) => o.line);
+
+// The same, as operations: { line, kind ('create' | 'edit'), do, ... }, each carrying exactly what /kira-setup
+// step:layout writes for it (src/setup-plan.js) and nothing else: `patch` a channel's REST fields, `createCategory`,
+// `createChannel`, `positions` of the categories or of one category's channels.
+export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quarantine }) {
   const out = [];
+  const push = (line, kind, op) => out.push({ line, kind, ...op });
   const rooms = state.rooms ?? {};
   const pool = live.filter((c) => !rooms[c.id]);
   const topicState = { channels: { ...state.channels } }; // the IDs a topic's #mentions turn into
@@ -111,36 +117,39 @@ export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate, qua
   layout.forEach((group, gi) => {
     const cat = cats[gi];
     if (group.keep) return; // a `keep` category: never made, renamed or re-permissioned (config.js)
-    if (!cat) { out.push(`create category ${group.category}`); }
+    if (!cat) push(`create category ${group.category}`, 'create', { do: 'createCategory', group: group.key });
     else {
-      if (cat.name !== group.category) out.push(`rename category "${cat.name}" → "${group.category}"`);
+      if (cat.name !== group.category) push(`rename category "${cat.name}" → "${group.category}"`, 'edit', { do: 'patch', id: cat.id, body: { name: group.category } });
       if (wantedOverwrites) {
-        const have = overwriteLines(cat.permission_overwrites), want = overwriteLines(keepQuarantine(wantedOverwrites(null, group, 'category'), cat.permission_overwrites, quarantine));
-        if (have.join('\n') !== want.join('\n')) out.push(`category ${group.category}: permission overwrites differ (now ${have.length}, wanted ${want.length})`);
+        const wanted = keepQuarantine(wantedOverwrites(null, group, 'category'), cat.permission_overwrites, quarantine);
+        const have = overwriteLines(cat.permission_overwrites), want = overwriteLines(wanted);
+        if (have.join('\n') !== want.join('\n')) push(`category ${group.category}: permission overwrites differ (now ${have.length}, wanted ${want.length})`, 'edit', { do: 'patch', id: cat.id, body: { permission_overwrites: restOverwrites(wanted) } });
       }
     }
     for (const spec of group.channels) {
       const wantedType = TYPE_OF[spec.type];
       const ch = findChannel(spec, pool, state);
-      if (!ch) { out.push(`create #${spec.name} in ${group.category}`); continue; }
+      if (!ch) { push(`create #${spec.name} in ${group.category}`, 'create', { do: 'createChannel', group: group.key, spec: spec.key }); continue; }
       if (spec.keep) continue; // left where and as it is (`keep` in config.js)
       const label = `#${ch.name}`;
-      if (ch.name !== spec.name) out.push(`rename ${label} → "${spec.name}"`);
-      if (ch.type !== wantedType) out.push(`retype ${label}: ${Object.keys(TYPE_OF).find((k) => TYPE_OF[k] === ch.type) ?? ch.type} → ${spec.type}`);
-      if (cat && ch.parent_id !== cat.id) out.push(`move ${label} to ${group.category}`);
+      const patch = (line, body) => push(line, 'edit', { do: 'patch', id: ch.id, body });
+      if (ch.name !== spec.name) patch(`rename ${label} → "${spec.name}"`, { name: spec.name });
+      if (ch.type !== wantedType) patch(`retype ${label}: ${Object.keys(TYPE_OF).find((k) => TYPE_OF[k] === ch.type) ?? ch.type} → ${spec.type}`, { type: wantedType });
+      if (cat && ch.parent_id !== cat.id) patch(`move ${label} to ${group.category}`, { parent_id: cat.id });
       if (spec.type === 'voice') {
         const want = spec.bitrate ?? bitrate;
-        if (want && ch.bitrate !== want) out.push(`bitrate of ${label}: ${ch.bitrate} → ${want}`);
+        if (want && ch.bitrate !== want) patch(`bitrate of ${label}: ${ch.bitrate} → ${want}`, { bitrate: want });
       } else {
         const want = channelTopic(spec, topicState) ?? '', have = ch.topic ?? '';
-        if (have !== want) out.push(`topic of ${label} differs`);
-        if ((ch.rate_limit_per_user ?? 0) !== (spec.slowmode ?? 0) && spec.type !== 'forum') out.push(`slowmode of ${label}: ${ch.rate_limit_per_user ?? 0} → ${spec.slowmode ?? 0}`);
+        if (have !== want) patch(`topic of ${label} differs`, { topic: want || null });
+        if ((ch.rate_limit_per_user ?? 0) !== (spec.slowmode ?? 0) && spec.type !== 'forum') patch(`slowmode of ${label}: ${ch.rate_limit_per_user ?? 0} → ${spec.slowmode ?? 0}`, { rate_limit_per_user: spec.slowmode ?? 0 });
       }
       if (wantedOverwrites) {
-        const have = overwriteLines(ch.permission_overwrites), want = overwriteLines(keepQuarantine(wantedOverwrites(spec, group, 'channel'), ch.permission_overwrites, quarantine));
+        const wanted = keepQuarantine(wantedOverwrites(spec, group, 'channel'), ch.permission_overwrites, quarantine);
+        const have = overwriteLines(ch.permission_overwrites), want = overwriteLines(wanted);
         if (have.join('\n') !== want.join('\n')) {
           const only = (a, b) => a.filter((l) => !b.includes(l));
-          out.push(`permission overwrites of ${label} differ: +[${only(want, have).join('; ')}] -[${only(have, want).join('; ')}]`);
+          patch(`permission overwrites of ${label} differ: +[${only(want, have).join('; ')}] -[${only(have, want).join('; ')}]`, { permission_overwrites: restOverwrites(wanted) });
         }
       }
     }
@@ -150,30 +159,46 @@ export function layoutDiff({ layout, live, state, wantedOverwrites, bitrate, qua
   const known = cats.map((c, i) => (layout[i].keep ? null : c?.id)); // setup never moves a `keep` category
   const catOrder = rank(live.filter((c) => known.includes(c.id))).map((c) => c.id);
   const wantCats = known.filter(Boolean);
-  if (catOrder.join() !== wantCats.join()) out.push('category order differs');
+  if (catOrder.join() !== wantCats.join()) {
+    push('category order differs', 'edit', { do: 'positions', body: layout.map((g, i) => ({ id: cats[i]?.id, position: i })).filter((x, i) => x.id && !layout[i].keep) });
+  }
   layout.forEach((group, gi) => {
     const cat = cats[gi];
     if (!cat) return;
-    const ids = group.channels.filter((spec) => !spec.keep).map((spec) => findChannel(spec, pool, state)?.id).filter(Boolean);
+    const specs = group.channels.map((spec, j) => ({ spec, j })).filter(({ spec }) => !spec.keep);
+    const ids = specs.map(({ spec }) => findChannel(spec, pool, state)?.id).filter(Boolean);
     const here = rank(live.filter((c) => c.parent_id === cat.id && ids.includes(c.id))).map((c) => c.id);
-    if (here.join() !== ids.filter((id) => live.find((c) => c.id === id)?.parent_id === cat.id).join()) out.push(`channel order in ${group.category} differs`);
+    if (here.join() !== ids.filter((id) => live.find((c) => c.id === id)?.parent_id === cat.id).join()) {
+      push(`channel order in ${group.category} differs`, 'edit', { do: 'positions', body: specs.map(({ spec, j }) => ({ id: findChannel(spec, pool, state)?.id, position: j })).filter((x) => x.id) });
+    }
   });
   return out;
 }
 
+// Overwrites as the REST API takes them: { id, type, allow, deny } with the flags as decimal strings.
+export const restOverwrites = (list) => (list ?? []).map((o) => ({ id: o.id, type: Number(o.type), allow: String(bits(o.allow)), deny: String(bits(o.deny)) }));
+
 // Roles: what editing them would change (name, colour, hoist, mentionable, permissions). `live`: the guild's roles (REST).
-export function rolesDiff({ roles, live, state }) {
+export const rolesDiff = (args) => rolesOps(args).map((o) => o.line);
+
+// The same, as operations carrying exactly what /kira-setup step:roles writes: { line, kind, do: 'createRole' |
+// 'patchRole', id, body }. Only the roles in ROLES: never their order, never a retired or hand-made role.
+export function rolesOps({ roles, live, state }) {
   const out = [];
   for (const spec of roles) {
     const role = live.find((r) => r.id === (state.roles?.[spec.key] ?? state.roles?.[spec.was])) ?? (spec.managed ? null : live.find((r) => r.name === spec.name));
-    if (!role) { if (!spec.managed) out.push(`create role ${spec.name}`); continue; }
-    if (role.name !== spec.name) out.push(`rename role "${role.name}" → "${spec.name}"`);
-    if (role.color !== spec.color) out.push(`colour of role ${role.name}: ${role.color} → ${spec.color}`);
-    if (!!role.hoist !== !!spec.hoist) out.push(`hoist of role ${role.name}: ${!!role.hoist} → ${!!spec.hoist}`);
-    if (!!role.mentionable !== !!spec.mentionable) out.push(`mentionable of role ${role.name}: ${!!role.mentionable} → ${!!spec.mentionable}`);
-    if (!spec.managed) {
-      const want = new PermissionsBitField((spec.permissions ?? []).map((p) => PermissionsBitField.Flags[p])).bitfield;
-      if (BigInt(role.permissions) !== want) out.push(`permissions of role ${role.name}: ${names(BigInt(role.permissions) & ~want)} removed, ${names(want & ~BigInt(role.permissions))} added`);
+    const want = new PermissionsBitField((spec.permissions ?? []).map((p) => PermissionsBitField.Flags[p])).bitfield;
+    if (!role) {
+      if (!spec.managed) out.push({ line: `create role ${spec.name}`, kind: 'create', do: 'createRole', key: spec.key, body: { name: spec.name, color: spec.color, hoist: !!spec.hoist, mentionable: !!spec.mentionable, permissions: String(want) } });
+      continue;
+    }
+    const patch = (line, body) => out.push({ line, kind: 'edit', do: 'patchRole', id: role.id, key: spec.key, body });
+    if (role.name !== spec.name) patch(`rename role "${role.name}" → "${spec.name}"`, { name: spec.name });
+    if (role.color !== spec.color) patch(`colour of role ${role.name}: ${role.color} → ${spec.color}`, { color: spec.color });
+    if (!!role.hoist !== !!spec.hoist) patch(`hoist of role ${role.name}: ${!!role.hoist} → ${!!spec.hoist}`, { hoist: !!spec.hoist });
+    if (!!role.mentionable !== !!spec.mentionable) patch(`mentionable of role ${role.name}: ${!!role.mentionable} → ${!!spec.mentionable}`, { mentionable: !!spec.mentionable });
+    if (!spec.managed && BigInt(role.permissions) !== want) {
+      patch(`permissions of role ${role.name}: ${names(BigInt(role.permissions) & ~want)} removed, ${names(want & ~BigInt(role.permissions))} added`, { permissions: String(want) });
     }
   }
   return out;

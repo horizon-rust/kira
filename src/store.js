@@ -34,12 +34,22 @@ export function load() {
 let frozen = false;
 export const freeze = () => { frozen = true; };
 
-export function save() {
+// /kira-setup (src/features/setupcmd.js) writes setup's keys from the bot: before it plans it takes them fresh from disk
+// (a CLI run may have changed them since), and its saves (`setup: true`) put its copy, then the newest, on disk.
+// The CLI's own saves are unchanged.
+export function reloadSetup() {
+  try {
+    const disk = JSON.parse(readFileSync(FILE, 'utf8'));
+    for (const key of SETUP_KEYS) if (key in disk) state[key] = disk[key];
+  } catch { /* no file yet */ }
+}
+export function save({ setup = false } = {}) {
   if (frozen) return;
   mkdirSync(dirname(FILE), { recursive: true });
   try {
     const disk = JSON.parse(readFileSync(FILE, 'utf8'));
     for (const key of Object.keys(disk)) {
+      if (setup && owner === 'bot' && SETUP_KEYS.includes(key)) continue;
       if (SETUP_KEYS.includes(key) === (owner === 'bot')) state[key] = disk[key];
     }
   } catch { /* no file yet */ }
