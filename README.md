@@ -2,7 +2,7 @@
 
 The bot of **Horizon**'s Discord server (Minecraft Java Edition rewritten in Rust, <https://playhorizon.dev>).
 Since 2026-10-14 the server is about Horizon only: everything else (music, AI coding, Ludovic's other
-projects) is talked about in #general (#off-topic was merged into it on 2026-10-30). Free: it runs on `ludothinkpad`, no paid bot.
+projects) is talked about in #general (#off-topic was merged into it on 2026-10-30). Free: it runs on Ludovic's home server `ludothinkpad`, no paid host.
 
 
 Open source under the [MIT licence](LICENSE): improvements are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and
@@ -189,10 +189,9 @@ Content intents), owned by Ludovic's account. Token: `op://Agents/Discord bot Ki
 
     npm ci
     ~/fleet/op run --env-file .env.op -- npm run setup     # creates what config.js lists and the server lacks; changes nothing else
-    systemctl --user restart kira                           # the bot (deploy/kira.service)
-    journalctl --user -u kira -f
 
-Install the unit with `ln -s ~/code/kira/deploy/kira.service ~/.config/systemd/user/`.
+The bot itself runs on ludothinkpad as the system service `kira` (see **Hosting**): `sudo systemctl restart kira`,
+`journalctl -u kira -f`.
 
 ## #updates
 
@@ -289,12 +288,11 @@ requests: Read-only**, **Commit statuses: Read-only** and **Checks: Read-only**.
 ## Agents (MCP server)
 
 Contributors connect their AI coding agent (Claude Code, Codex, Cursor…) to Kira's MCP server at the
-endpoint in the Railway variable `KIRA_MCP_URL` (now `https://kira-production-500e.up.railway.app/mcp`; later
-`https://mcp.playhorizon.dev/mcp`, once its DNS record exists). That one value feeds `/agent connect`, the
+endpoint `KIRA_MCP_URL` (`https://mcp.playhorizon.dev/mcp`). That one value feeds `/agent connect`, the
 announcement in #announcements and the pinned guide in #horizon-info (`ONE_OFFS` `agents-live` and
-`agents-info`, edited in place at every start): switching domains is setting the variable. Railway keeps the
-generated `*.up.railway.app` domain working after a custom domain is added, so agents set up with the old
-URL keep working.
+`agents-info`, edited in place at every start): switching domains is setting the variable. The old
+`kira-production-500e.up.railway.app` address stopped working when Kira left Railway (2026-11-22): agents set up
+with it must use `mcp.playhorizon.dev`.
 with a personal token from `/agent connect`. Streamable HTTP, stateless, the official SDK
 ([`src/mcp.js`](src/mcp.js)); tokens and limits in [`src/agents.js`](src/agents.js); the Discord side and the
 actions in [`src/features/agents.js`](src/features/agents.js).
@@ -317,7 +315,7 @@ snippets; Kira keeps only its SHA-256 (`data/agents.json`, mode 600). `kira_<id>
 id names it in `/agent tokens` and the logs. Scopes `read` < `write` < `maintain` (maintain: only for
 maintainers, and checked again at every call). 90 days by default, 365 at most, 5 live tokens per member.
 `/agent revoke id:` works at once (mods can revoke anyone's; `/agent tokens member:` lists them).
-**`/agent connect` is closed until `KIRA_AGENT_ISSUANCE=on`** (a Railway variable). From the host's shell:
+**`/agent connect` is closed until `KIRA_AGENT_ISSUANCE=on`** (a host variable). From the host's shell:
 `node scripts/agent-token.mjs issue|list|revoke` (test tokens, maintainers' own agents).
 
 **Every agent's work goes on the board.** Agents without MCP support use the same tools from a shell:
@@ -332,16 +330,16 @@ the staff channel `#agent-log` (grouped every 30 s) and the service log.
 | Threat | Answer |
 | --- | --- |
 | A token leaks (pasted in a repo, a log) | Only a hash is stored; revocation is immediate; tokens expire (90 days); scope `read` by default; every action is logged with the token id and owner. Tokens die when their owner leaves or is banned (all revoked at once, logged in #agent-log), and every call checks that the owner is still a member, past rules screening (not `pending`) and not timed out (5-second cache) |
-| Someone guesses or forges tokens | 256-bit secrets, constant-time hash comparison, 30 failures a minute per address then 429. The address is Railway's `X-Real-IP` (else the last `X-Forwarded-For` hop, the one Railway's edge adds), never a hop the client wrote |
+| Someone guesses or forges tokens | 256-bit secrets, constant-time hash comparison, 30 failures a minute per address then 429. The address is Cloudflare's `CF-Connecting-IP` (else the last `X-Forwarded-For` hop, the one Cloudflare's edge adds), never a hop the client wrote |
 | A contributor's agent does what the contributor may not | Scopes, then ownership: write tokens only move or note issues their owner **claimed** and Kira cards they own (a GitHub login linked with `/link-github` is not proof, so it never counts for writes); Done is for maintainers; maintainer actions check the scope **and** the Discord role at each call; actions run in the owner's name |
 | Prompt injection through issues, comments, notes, names, branches | All text people wrote comes wrapped in `<untrusted source=…>` (titles, bodies, comments, notes and their authors, Discord names, Kira cards' labels and links, pull request branch names, statuses), with `&`, `<`, `>` and their lookalikes (＜ ＞ ‹ › ⟨ ⟩ 〈 〉 …) escaped inside, so nothing in it can open or close a tag; every answer says to treat it as data. No tool can do anything an injected agent could abuse beyond its owner's own cards |
 | An agent reads what it shouldn't | No tool reads files, runs code, sees tokens (others' or its own), DMs, mod-mail, private channels or the server's members. `ludovic_now` uses only public GitHub data and the `/status` Ludovic sets |
 | Spam and abuse through agents | Limits per member, not per token; at most 3 tokens issued a day (revoked ones count) and 5 live; at most 10 open Kira cards per member. Claims (agents and `/claim` alike): 3 held at once per member, 2 minutes between two claims or unclaims by a member, 10 minutes between a claim and an unclaim of one issue; agents' claims also spend the GitHub budget above (maintainers are exempt from the per-member caps only through the maintain scope). An agent without maintain unclaims only its owner's claims.  Agents' notes and moves stay on the cards: nothing they do is posted in a public channel except `ask`. Agent text in Discord is one line (no headings, lists, quotes or fake `-#` lines), never pings (no mentions parsed, `@everyone` broken), can't make masked links (brackets escaped), and says it comes from an agent. Card links: https on github.com or playhorizon.dev only, exactly as parsed, with no spaces, `< > ( )`; labels: `a-z 0-9`, space, dash. Cards stored before these rules are re-checked at start |
 | Names in GitHub comments | Discord names go in a code span: no @mention, link or Markdown |
 | Malformed or oversized input, and errors | zod schemas on every argument (numbers, refs, columns, lengths, card links), 64 KB bodies, POST only, 15/30 s timeouts. Agents see refusals; any other error is logged and shown as "Internal error." |
-| The host is compromised | Kira runs on Railway, not on Ludovic's machines, as the unprivileged `node` user (the entrypoint only chowns `/data` as root); it holds only the Discord bot token and the fine-grained GitHub token (Issues: write on horizon). Nothing on the internet talks to the ThinkPad |
-| The admin routes (`/admin/backup`, `/admin/restore`: Kira's files, for moving hosts) | **Off**: `KIRA_ADMIN_TOKEN_SHA256` is empty on Railway, so the routes don't exist. Turned on only for a move (below), with a separate random token whose secret is only in 1Password; constant-time check; failures rate-limited like logins; a restore must have a well-formed agents.json. A backup holds token hashes, never tokens |
-| Secrets in transit to the host | Sealed: `op read … \| node scripts/seal.mjs <host>/seal-key` encrypts with a key generated on the host's volume; only ciphertext (`FOO_SEALED`) is in Railway's variables and anyone's terminal |
+| The host is compromised | Kira runs on ludothinkpad as the unprivileged system user `horizon`, in a sandboxed systemd service (read-only system, no home directories, its own data folder only), listening on 127.0.0.1: only the Cloudflare Tunnel reaches it, no port is open. It holds only its own secrets (Discord bot token, GitHub App key, fine-grained GitHub token), never the machine's other credentials |
+| The admin routes (`/admin/backup`, `/admin/restore`: Kira's files, for moving hosts) | **Off**: `KIRA_ADMIN_TOKEN_SHA256` is empty on the host, so the routes don't exist. Turned on only for a move (below), with a separate random token whose secret is only in 1Password; constant-time check; failures rate-limited like logins; a restore must have a well-formed agents.json. A backup holds token hashes, never tokens |
+| Secrets in transit to the host | Sealed: `op read … \| node scripts/seal.mjs <host>/seal-key` encrypts with a key generated on the host's volume; only ciphertext (`FOO_SEALED`) is in the host's environment file and anyone's terminal |
 
 ## One-off: the 🎬 Videos role for everyone already here
 
@@ -411,7 +409,7 @@ react fast. [`src/features/notify.js`](src/features/notify.js) (Discord, the web
 One signed endpoint, `POST /github/webhook` on Kira's HTTP server ([`src/webhook.js`](src/webhook.js)), receives
 GitHub's deliveries for horizon-rust's repositories (events `push`, `pull_request`, `pull_request_review`,
 `issue_comment`, `issues`, `check_run`, `check_suite`, `release`; JSON). Each delivery is checked against
-`X-Hub-Signature-256` with `KIRA_GITHUB_WEBHOOK_SECRET` (1Password `Kira GitHub webhook secret`, sealed in Railway as
+`X-Hub-Signature-256` with `KIRA_GITHUB_WEBHOOK_SECRET` (1Password `Kira GitHub webhook secret`, sealed on the host as
 `KIRA_GITHUB_WEBHOOK_SECRET_SEALED`); a bad signature is a 401 and counts in the "auth" rate limit; a redelivery (same
 `X-GitHub-Delivery`) is handled once; deliveries from repositories of another account are dropped. No secret, no route.
 Kira answers 202 at once and hands the delivery to every listener:
@@ -434,7 +432,7 @@ reads from GitHub for 15 minutes or more. A push to Horizon's main, its issues a
 labelled…), its releases and a push to horizon-mods' main make Kira call the site's `POST /api/revalidate` with the
 matching cache tags (`github:horizon:main`, `github:horizon:issues`, `github:horizon:releases`,
 `github:horizon-mods:main`; horizon-site's `components/github-fresh.ts`), `Authorization: Bearer
-$KIRA_SITE_REVALIDATE_SECRET` (1Password `Site revalidate secret`, sealed in Railway; the site's `REVALIDATE_SECRET`).
+$KIRA_SITE_REVALIDATE_SECRET` (1Password `Site revalidate secret`, sealed on the host; the site's `REVALIDATE_SECRET`).
 At most one call every 30 s per tag; horizon-mods' tag once more 3 minutes later (its registry index is published by a
 Pages build). Then Kira loads the pages that show the data once (`SITE.warm`) so the next visitor gets them fresh, and
 #updates reads the journal again. `KIRA_SITE_DRY_RUN=1` logs the calls instead.
@@ -682,7 +680,7 @@ Kira answers questions herself with the Claude API ([`src/ai.js`](src/ai.js), [`
   - Nothing else is ever done on the model's say: no bans, no warnings, no roles. Budget spent, the API down (the check pauses 5 minutes after an error) or switched off: nothing is read and the filters still run.
   - **Cost, measured** on 50 real messages from the language channels and #off-topic, before it merged into #general (`node scripts/measure-ai-mod.mjs`, read-only): $0.00009 per message (36 calls; the ~2K-token rules block read from cache, ~140 output tokens a call). 10,000 messages a day would cost about $0.90 of the daily budget.
 - **Off switch:** `/kira-ai off` (Ludovic and the mods) stops all of it (answers, bug reports, moderation) at once, `/kira-ai mod off` only the moderation (`mod on` restarts it), `/kira-ai on` restarts it, and `/kira-ai status` shows the day's use. Removing `KIRA_AI` (or setting it to `0`) turns it off for good.
-- **Variables:** `KIRA_AI`, `ANTHROPIC_API_KEY` (1Password `Horizon Claude API Key`, set on Railway with the CLI, never printed), `KIRA_AI_DAILY_USD`, `KIRA_USAGE_TOKEN`, `KIRA_AI_BUGS`, `KIRA_AI_MOD`.
+- **Variables:** `KIRA_AI`, `ANTHROPIC_API_KEY` (1Password `Horizon Claude API Key`, set in the host's environment from 1Password, never printed), `KIRA_AI_DAILY_USD`, `KIRA_USAGE_TOKEN`, `KIRA_AI_BUGS`, `KIRA_AI_MOD`.
 - **Cost, measured** on 38 real questions from the server's history: $0.0013 per answer with Haiku and a warm cache. The 21K-token sources block is cached for an hour as the first block of the user turn: a breakpoint on the system prompt was never read back on this account.
 
 ## Batch moderation
@@ -777,30 +775,39 @@ body `{ "player": "<Minecraft name>", "question": "kira why …" }` (the `kira`/
   that one."; a reply that fails the checks becomes the pass line.
 - **Log**: one line per question in #mod-log (`🎮 Kira answered in game`): server, player, question, reply, model, cost.
 
-## Hosting (Railway)
+## Hosting
 
-Kira runs on Railway (project **kira**, service **kira**, volume `kira-data` at `/data`: `state.json`,
-`board.json`, `agents.json`, `seal-key.pem`, `ai-sources.json`, `github-etags.json`: the GitHub clients' ETag caches, saved every 5 minutes and on SIGTERM so a deploy starts with conditional reads; `KIRA_GITHUB_ETAGS`), built from this repo's `Dockerfile` on every push to `main`.
-Variables: `KIRA_STATE=/data/state.json`, `DISCORD_TOKEN_SEALED`, `GITHUB_TOKEN_SEALED`, `GITHUB_APP_ID` +
-`GITHUB_APP_PRIVATE_KEY_SEALED` (the GitHub App kira-horizon: Kira's own hour of calls; `/sponsor` keeps
-`GITHUB_TOKEN`; key in 1Password `GitHub App Kira`, a document: `op document get`),
-`ROADMAP_SUGGESTIONS_CHANNEL_ID`,
-`KIRA_AGENT_ISSUANCE` (`on` opens `/agent connect`), and for tests `KIRA_DISCORD=off` (no Discord: board and
-MCP server only) and `KIRA_GITHUB_DRY_RUN=1`. Health: `GET /health`.
+Kira runs on Ludovic's home server **ludothinkpad** (NixOS) since 2026-11-22, as the system service `kira` (user
+`horizon`, slice `horizon.slice`: capped CPU and memory, low priority), declared in `nixos/ludothinkpad/horizon.nix` of
+ludovic111/LifeOS. It listens on `127.0.0.1:8184`; a Cloudflare Tunnel publishes it at `https://mcp.playhorizon.dev`
+(no open port). Its files are in `/var/lib/horizon/kira` (`KIRA_STATE=/var/lib/horizon/kira/state.json`): `state.json`,
+`board.json`, `agents.json`, `seal-key.pem`, `ai-sources.json`, `staff.json`, `github-etags.json` (the GitHub clients'
+ETag caches, saved every 5 minutes and on SIGTERM so a deploy starts with conditional reads; `KIRA_GITHUB_ETAGS`).
+Health: `GET /health`. Logs: `journalctl -u kira`.
 
+- **A push to `main` goes live** within a few minutes: the host's `horizon-deploy` timer pulls main, runs `npm ci
+  --omit=dev` into a new release folder, restarts `kira`, checks `/health` and rolls back to the previous release if it
+  fails. Kira never runs in two places: the host is the only one.
+- **Variables** (secrets included) are one environment file per service, kept in 1Password (Agents, `Horizon host env
+  kira`, field `env`) and written to `/var/lib/horizon/env/kira.env` by `horizon-secrets kira` on the host (it
+  restarts the service). Among them: `DISCORD_TOKEN_SEALED`, `GITHUB_TOKEN_SEALED`, `GITHUB_APP_ID` +
+  `GITHUB_APP_PRIVATE_KEY_SEALED` (the GitHub App kira-horizon: Kira's own hour of calls; `/sponsor` keeps
+  `GITHUB_TOKEN`; key in 1Password `GitHub App Kira`, a document: `op document get`), `ROADMAP_SUGGESTIONS_CHANNEL_ID`,
+  `KIRA_AGENT_ISSUANCE` (`on` opens `/agent connect`), and for tests `KIRA_DISCORD=off` (no Discord: board and MCP
+  server only) and `KIRA_GITHUB_DRY_RUN=1`.
 - **A secret changes**: `~/fleet/op read "op://Agents/<item>/credential" | node scripts/seal.mjs https://mcp.playhorizon.dev/seal-key`,
-  then set the printed blob as `<NAME>_SEALED`. A new volume means a new key: seal again.
+  then put the printed blob as `<NAME>_SEALED` in the 1Password env item and run `horizon-secrets kira`. A plain
+  `<NAME>` works too (it wins over the sealed one). A new `seal-key.pem` means sealing again.
+- **Backups**: the host's nightly `horizon-backup` copies `/var/lib/horizon/kira` (and the other services' data) to the
+  Mac mini.
 - **Moving Kira's files** (state.json, agents.json): the admin routes are off. For a move, set
   `KIRA_ADMIN_TOKEN_SHA256` to `~/fleet/op read "op://Agents/Kira admin token/credential" | tr -d '\n' | sha256sum`
   (the hash only), then `node scripts/admin.mjs backup|restore <host>` with the
-  admin token (`op://Agents/Kira admin token/credential`; Railway only has its SHA-256 in
+  admin token (`op://Agents/Kira admin token/credential`; the host only has its SHA-256 in
   `KIRA_ADMIN_TOKEN_SHA256`). A restore replaces the files and restarts the service on them. Empty the variable again afterwards.
-- **Setup** (`npm run setup`): back up, run setup on the ThinkPad against the backup's state
-  (`KIRA_STATE=… npm run setup`), restore it. Setup only touches Discord and its own keys of the state,
-  and only adds what is missing unless `--apply-layout --yes` is given.
-- **Rollback to the ThinkPad**: back up from Railway, set `KIRA_DISCORD=off` on Railway (or remove the
-  service), put the backup's `state` and `agents` in `~/code/kira/data/state.json` and `data/agents.json`,
-  `systemctl --user enable --now kira`. The unit stays installed there, disabled.
+- **Setup** (`npm run setup`): stop Kira (`sudo systemctl stop kira`), run setup against a copy of its state
+  (`KIRA_STATE=… npm run setup`), put the state back and start it. Setup only touches Discord and its own keys of the
+  state, and only adds what is missing unless `--apply-layout --yes` is given.
 
 ## The hub
 
@@ -881,16 +888,11 @@ give it the desktop's `gh` login: that token can do everything.
    can no longer reach `horizon-rust/horizon`; it needs `horizon-rust` as resource owner (and the org must allow it).
 2. In 1Password, vault **Agents**, a new **API Credential** item named `GitHub Kira issues` with the
    token in its `credential` field (`op://Agents/GitHub Kira issues/credential`).
-3. Only then add it to `.env.op` (before the item exists, `op run` fails and Kira can't start):
+3. Only then add it to the host's environment (`GITHUB_TOKEN`, or sealed as `GITHUB_TOKEN_SEALED`, in the 1Password
+   item `Horizon host env kira`) and run `horizon-secrets kira` on the host (see **Hosting**).
+4. `journalctl -u kira -n 30` should say `github issues: on, 0 posts linked`.
 
-       GITHUB_TOKEN="op://Agents/GitHub Kira issues/credential"
-
-   commit, push, and deploy on the ThinkPad:
-   `cd ~/code/kira && git pull --ff-only && npm ci && systemctl --user restart kira`.
-4. `journalctl --user -u kira -n 30` should say `github issues: on, 0 posts linked`.
-
-To try it first without writing anything, add `Environment=KIRA_GITHUB_DRY_RUN=1` with
-`systemctl --user edit kira`, restart, and read the journal. Test end to end in a staff-only forum
+To try it first without writing anything, add `KIRA_GITHUB_DRY_RUN=1` the same way, and read the journal. Test end to end in a staff-only forum
 post (`/issue repo:horizon`), with a throwaway issue labelled `test`, closed afterwards.
 
 ## Discord brand assets
@@ -922,10 +924,9 @@ a form at playhorizon.dev/apply. Who owns what between the dashboards and the Di
   only by the bot. Before the first write of each day the file is copied to `/data/staff-backups/staff-<date>.json`
   (mode 600, the last 7 days kept). A file Kira can't read stops the staff side with a message; nothing else of
   Kira stops.
-- **Restoring a backup**: `railway ssh --project kira --service kira` (it needs an SSH key on the Railway account
-  first: `railway ssh keys add`, Ludovic's call), then
-  `ls -l /data/staff-backups/` and `cp /data/staff-backups/staff-<date>.json /data/staff.json`, then restart the
-  service (`railway redeploy --service kira` or the dashboard). Everything since that copy is lost (sessions,
+- **Restoring a backup**: on ludothinkpad, `sudo ls -l /var/lib/horizon/kira/staff-backups/` and
+  `sudo -u horizon cp /var/lib/horizon/kira/staff-backups/staff-<date>.json /var/lib/horizon/kira/staff.json`, then
+  `sudo systemctl restart kira`. Everything since that copy is lost (sessions,
   decisions, applications), and members whose password was set later need a new link.
 - **Getting in**: `/staff password` (Team and Mods; `member:` sends it to another of them) DMs a one-time link
   `playhorizon.dev/hub/setup#…`; the username is the Discord username. Losing the role, or leaving, removes the

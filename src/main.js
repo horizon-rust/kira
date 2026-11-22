@@ -1,5 +1,5 @@
-// The entry point on a host with sealed secrets (Railway): opens them (src/secrets.js) before anything reads
-// the environment, then starts Kira. On the ThinkPad, src/bot.js is started directly.
+// The entry point: opens sealed secrets (src/secrets.js), if any, before anything reads the environment, then
+// starts Kira.
 import { dirname } from 'node:path';
 import { unseal } from './secrets.js';
 

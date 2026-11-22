@@ -1,4 +1,4 @@
-# Kira on Railway: the Discord bot, the work board and the MCP server, in one process.
+# Kira in a container: the Discord bot, the work board and the MCP server, in one process.
 # State lives on the volume mounted at /data (state.json, board.json, agents.json, seal-key.pem).
 FROM node:22-slim
 WORKDIR /app

@@ -55,7 +55,7 @@ review.
 
 ## Review and deploy
 
-**Every merge to `main` deploys Kira live to Horizon's server** (Railway, within minutes), so only maintainers merge.
+**Every merge to `main` deploys Kira live to Horizon's server** (Ludovic's home server ludothinkpad, within minutes), so only maintainers merge.
 Changes are reviewed by the Horizon Team or the council (see
 [GOVERNANCE.md](https://github.com/horizon-rust/horizon/blob/main/GOVERNANCE.md) in horizon-rust/horizon). `main`
 needs a pull request and a green `test` check.
