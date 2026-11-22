@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-additive-')), 'state.json');
 const { LAYOUT, ROLES, GUILD_ID, OWNER_ID } = await import('../src/config.js');
-const { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, overwriteLines, TYPE_OF } = await import('../src/layout-diff.js');
+const { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, overwriteLines, TYPE_OF, leaveAlone } = await import('../src/layout-diff.js');
 const { linkify, handles, plain, channelTopic } = await import('../src/texts.js');
 const { applyAutomod, automodRules } = await import('../src/automod.js');
 const { overwrites } = await import('../src/permissions.js');
@@ -124,6 +124,42 @@ test('keep: a channel outside its group\'s category is recorded, never moved, re
   // and a channel without keep is still moved back
   const away = structuredClone(live); away.find((c) => c.id === '1559242412121919620').parent_id = '1573936465371598878';
   assert.ok(layoutDiff({ layout: LAYOUT, live: away, state }).includes('move #💬・horizon-chat to Horizon'));
+});
+
+// setup's two ensureChannels passes (Community off, then on), mocked: the same decisions on an in-memory guild.
+function mockedSetup(guild, { apply }) {
+  const state = { channels: {} }, madeHere = new Set();
+  let next = 1;
+  const pass = (community) => {
+    for (const spec of specs.filter((s) => s.type !== 'forum' || community)) {
+      const type = !community && spec.type === 'announcement' ? TYPE_OF.text : TYPE_OF[spec.type];
+      let ch = findChannel(spec, guild, state, { type });
+      if (ch && leaveAlone(spec, ch, { apply, madeHere })) { state.channels[spec.key] = ch.id; continue; }
+      if (ch) ch.type = type; // setType + edit
+      else { ch = { id: `new${next++}`, name: spec.name, type }; guild.push(ch); madeHere.add(ch.id); }
+      state.channels[spec.key] = ch.id;
+    }
+  };
+  pass(false);
+  pass(true);
+  return state;
+}
+
+test('keep: a kept announcement channel this run creates ends up an announcement channel once Community is on', () => {
+  assert.equal(spec('ludovicvideos').keep, true);
+  for (const apply of [true, false]) {
+    const guild = structuredClone(live).filter((c) => c.id !== '1563700249724461168'); // #ludovic-videos missing
+    const state = mockedSetup(guild, { apply });
+    const made = guild.find((c) => c.id === state.channels.ludovicvideos);
+    assert.ok(made.id.startsWith('new'), 'made by this run');
+    assert.equal(made.type, TYPE_OF.announcement, `apply: ${apply}`);
+  }
+  // one that existed before the run is left as it is, even with --apply-layout --yes
+  const guild = structuredClone(live);
+  guild.find((c) => c.id === '1563700249724461168').type = TYPE_OF.text;
+  const state = mockedSetup(guild, { apply: true });
+  assert.equal(state.channels.ludovicvideos, '1563700249724461168');
+  assert.equal(guild.find((c) => c.id === '1563700249724461168').type, TYPE_OF.text);
 });
 
 test('findChannel: state, then LAYOUT id, then the only match by name; copies stop setup; temporary rooms are skipped', () => {

@@ -42,6 +42,11 @@ export function findChannel(spec, channels, state, { type = TYPE_OF[spec.type], 
   return found[0] ?? null;
 }
 
+// Whether setup only records an existing channel's id and leaves it as it is: always without --apply-layout, and for a
+// `keep` entry. A channel this same run made (madeHere: its ids) is setup's own to finish: the second pass, with
+// Community on, turns the text channel it made for an announcement entry into an announcement channel.
+export const leaveAlone = (spec, ch, { apply, madeHere }) => !madeHere.has(ch.id) && (!apply || !!spec.keep);
+
 // The category of a group: state, else a category with its name (or old name).
 export function findCategory(group, channels, state) {
   const all = [...channels].filter((c) => c.type === TYPE_OF.category);
