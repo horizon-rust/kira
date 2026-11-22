@@ -190,7 +190,7 @@ test('fewer than 3 voters: the council decides by poll', async () => {
 });
 
 test('a group lead: active members and the Team vote, sockpuppets do not', async () => {
-  core.state.elections.roleSince[`ui:${G2}`] = NOW - 2 * kit.DAY; // picked the role 2 days ago
+  core.state.elections.roleSince[`ui:${G2}`] = Date.now() - 2 * kit.DAY; // picked the role 2 days ago (/elect runs on the real clock)
   const reply = await elect(T1, { post: 'lead', group: 'ui', member: G1 });
   assert.match(reply, /started/);
   const e = openE().at(-1);
