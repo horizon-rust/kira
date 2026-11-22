@@ -19,6 +19,9 @@ import { client, state, save } from '../core.js';
 import * as kit from '../elections-kit.js';
 import * as gk from '../governance-kit.js';
 import * as poll from './poll.js';
+import { closeOrder } from '../poll-kit.js';
+import { tryAppend } from '../decisions-kit.js';
+import { safeError } from '../safe-error.js';
 import * as age from './age.js';
 import { levelOf } from './levels.js';
 import { makeEvidence } from '../election-evidence.js';
@@ -214,6 +217,7 @@ export async function startElection(starter, args, { now = Date.now() } = {}) {
 
 // A further nominee for the same seat: an approval ballot from now on (Yes ballots approve the first candidate).
 async function join(e, member, now) {
+  if (!E().open[e.id] || e.held) return { ok: false, why: `${e.id} has ended: its result decides the seat.` }; // frozen: no nominee
   e.candidates.push(member);
   e.voters = e.voters.filter((id) => !e.candidates.includes(id));
   if (e.stage === 'vote' && e.candidates.length === 2) {
@@ -266,6 +270,7 @@ export async function onButton(i, now = Date.now()) {
   if (verb === 'veto') return onVeto(i, id, now);
   const e = E().open[id];
   if (!e) return i.reply(ephemeral('This vote is closed.'));
+  if (e.held) return i.reply(ephemeral(`This vote is closed; its result waits until the decisions log can be written (${e.held.error}).`));
   const me = String(i.user.id);
   if (verb === 'decline') return decline(i, e, me, now);
   if (e.candidates.includes(me)) return i.reply(ephemeral("This election is about you: you don't vote on it."));
@@ -336,18 +341,43 @@ async function end(e, now, why) {
 export async function close(e, now = Date.now()) {
   if (!E().open[e.id]) return null;
   if (e.stage === 'nominating') return endNominations(e, now);
-  const r = countOf(e);
-  if (e.kind === 'election' && e.stage === 'vote' && e.candidates.length > 1 && r.runoff) return startRunoff(e, r, now);
+  // The decisions log first (as /poll: src/features/poll.js close). Refused (damaged or changed on disk), the vote stays
+  // open but `held` with its result as at the close: frozen (no ballot, nominee or decline), said once, and recorded
+  // later with that result, never a recount. One already in the log (logged, then Kira stopped before it left the open
+  // ones) is only finished: no second entry, and nothing applied again.
+  const done = poll.log.all().find((d) => (e.kind === 'vote' ? d.type === 'bodyvote' && d.vote === e.id : d.type === 'election' && d.election === e.id) && d.startedAt === e.startedAt);
+  const frozen = done ?? e.held;
+  const r = frozen?.result ?? countOf(e);
+  if (!frozen && e.kind === 'election' && e.stage === 'vote' && e.candidates.length > 1 && r.runoff) return startRunoff(e, r, now);
+  const closedAt = frozen?.closedAt ?? now;
+  const ballots = frozen?.ballots ?? Object.fromEntries(Object.entries(e.ballots).filter(([id]) => e.voters.includes(id)));
+  const winner = frozen ? frozen.result.winner ?? null : e.kind === 'vote' ? null : r.winner ?? (r.passed ? e.candidates[0] : null);
+  const result = frozen?.result ?? { passed: r.passed, why: r.why, voted: r.voted, size: r.size, needed: r.needed, winner, ...(r.counts ? { counts: r.counts } : { yes: r.yes, no: r.no, abstain: r.abstain }) };
+  let d = done;
+  if (!d) try {
+    d = e.kind === 'vote'
+      ? poll.log.append({ type: 'bodyvote', vote: e.id, body: e.body, question: e.question, private: e.private, startedBy: e.startedBy, startedAt: e.startedAt, closedAt, result, ballots }, now)
+      : poll.log.append({ type: 'election', election: e.id, post: e.post, group: e.group, action: e.action, body: e.body, candidates: e.candidates, startedBy: e.startedBy, startedAt: e.startedAt, closedAt, vacancy: !!e.vacancy, result, ballots }, now);
+  } catch (err) {
+    const error = safeError(err);
+    const first = !e.held;
+    e.held = { closedAt, ballots, result, error };
+    save();
+    if (first) {
+      console.error('decisions log: election', e.id, 'not recorded:', error);
+      const ch = await getChannel(e.channelId);
+      await ch?.send({ content: `⚠️ ${e.id} has ended, but its result could not be written to the decisions log (${error}). The result is kept and nothing is applied; it is recorded once data/decisions.json is repaired and Kira restarted.`.slice(0, 2000), allowedMentions: { parse: [] }, reply: { messageReference: e.messageId, failIfNotExists: false } }).catch(() => {});
+    }
+    return null;
+  }
   delete E().open[e.id];
-  e.closedAt = now;
-  const ballots = Object.fromEntries(Object.entries(e.ballots).filter(([id]) => e.voters.includes(id)));
-  const winner = e.kind === 'vote' ? null : r.winner ?? (r.passed ? e.candidates[0] : null);
-  const result = { passed: r.passed, why: r.why, voted: r.voted, size: r.size, needed: r.needed, winner, ...(r.counts ? { counts: r.counts } : { yes: r.yes, no: r.no, abstain: r.abstain }) };
-  const d = e.kind === 'vote'
-    ? poll.log.append({ type: 'bodyvote', vote: e.id, body: e.body, question: e.question, private: e.private, startedBy: e.startedBy, startedAt: e.startedAt, closedAt: now, result, ballots }, now)
-    : poll.log.append({ type: 'election', election: e.id, post: e.post, group: e.group, action: e.action, body: e.body, candidates: e.candidates, startedBy: e.startedBy, startedAt: e.startedAt, closedAt: now, vacancy: !!e.vacancy, result, ballots }, now);
+  e.closedAt = closedAt;
+  delete e.held;
   save();
-  const applied = e.kind === 'election' && r.passed ? await apply(e, winner, d, e.action, now) : [];
+  if (done) console.error('decisions log: election', e.id, 'was already', d.id, '- closed without a second entry or apply');
+  const applied = e.kind !== 'election' || !r.passed ? []
+    : done ? [`Recorded as ${d.id} before Kira finished closing it: nothing is applied again; a council member checks the change, citing ${d.id}.`]
+      : await apply(e, winner, d, e.action, now);
   await refresh(e);
   const counts = r.counts ? Object.entries(r.counts).map(([c, n]) => `<@${c}> ${n}`).join(', ') : `${r.yes} Yes, ${r.no} No, ${r.abstain} Abstain`;
   const head = r.passed ? '✅ **Passed**' : `❌ **Not passed** (${r.why})`;
@@ -404,7 +434,8 @@ async function apply(e, member, d, action, now) {
         if (give) await m.roles.add(roleId(key), `Election ${d.id}`); else await m.roles.remove(roleId(key), `Election ${d.id}`);
       } catch (err) { error = String(err.message).slice(0, 200); }
     }
-    poll.log.append({ type: 'applied', of: d.id, member, role: key, action, ok: !error, error }, now);
+    const logged = tryAppend(poll.log, { type: 'applied', of: d.id, member, role: key, action, ok: !error, error }, now);
+    if (logged.error) { console.error('decisions log: after', d.id, logged.error); lines.push(`⚠️ Not in the decisions log: ${logged.error}.`); }
     lines.push(error ? `⚠️ Kira could not ${give ? 'give' : 'take'} ${gk_roleName(key)} (${error}): a council member does it by hand, citing ${d.id}.` : `Kira ${give ? 'gave' : 'took'} ${gk_roleName(key)} ${give ? 'to' : 'from'} <@${member}> (${d.id}).`);
   }
   if (e.post === 'team') lines.push(await githubTeam(member, give, d));
@@ -455,7 +486,8 @@ export async function onPollClosed(p, d, now = Date.now()) {
   if (!c) return;
   delete E().closed[id];
   save();
-  poll.log.append({ type: 'veto', of: c.decision, poll: p.id, post: c.post, group: c.group, action: c.action, member: c.member, passed: !!d.result?.passed }, now);
+  const logged = tryAppend(poll.log, { type: 'veto', of: c.decision, poll: p.id, post: c.post, group: c.group, action: c.action, member: c.member, passed: !!d.result?.passed }, now);
+  if (logged.error) console.error('decisions log: veto', p.id, logged.error);
   const ch = await getChannel(channelOf(c.body));
   if (!d.result?.passed) {
     await ch?.send({ content: `The council's veto poll ${p.id} on ${c.decision} did not pass: ${c.decision} stands.`, allowedMentions: { parse: [] } }).catch(() => {});
@@ -509,9 +541,11 @@ if (enabled()) poll.hooks.bodyVote = voteCommand;
 
 // Every minute: votes whose time is up; veto buttons whose 24 hours are over.
 export async function tick(now = Date.now()) {
-  for (const e of openList()) {
+  let stuck = false; // as /poll's timer: held ones in the order they closed, none overtaking one still refused
+  for (const e of closeOrder(openList())) {
     try {
-      if (e.stage === 'nominating' ? now >= e.nominateUntil : now >= e.endsAt) await close(e, now);
+      if (e.held && stuck) continue;
+      if (e.held || (e.stage === 'nominating' ? now >= e.nominateUntil : now >= e.endsAt)) { await close(e, now); stuck ||= !!E().open[e.id]?.held; } // held: retried every minute, even before its deadline
     } catch (err) { console.error('elections', e.id, err.message); }
   }
   for (const c of Object.values(E().closed)) {

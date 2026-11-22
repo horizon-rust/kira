@@ -5,6 +5,7 @@
 import { MessageFlags, MessageType } from 'discord.js';
 import { LAYOUT, GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE } from './config.js';
 import { client, state, save, channel } from './core.js';
+import { safeError } from './safe-error.js';
 import { newReleases } from './feeds.js';
 import { deliver, launcherChannel } from './releases.js';
 import { makeGitHub, persistEtags } from './github.js';
@@ -44,6 +45,7 @@ import * as modcases from './features/modcases.js';
 import * as batchmod from './features/batchmod.js';
 import * as teamroles from './features/teamroles.js';
 import * as perfsweep from './features/perfsweep.js';
+import * as setupcmd from './features/setupcmd.js';
 import { startServer } from './mcp.js';
 import { adminRoutes } from './admin.js';
 import * as launcherGithub from './launcher-github.js';
@@ -53,7 +55,7 @@ import { dataFile, freeze } from './store.js';
 import { publicKey } from './secrets.js';
 import { applyBrand } from './brand.js';
 
-const FEATURES = [modcases, moderation, batchmod, levels, rooms, community, forums, github, workboard, contributors, notify, site, smp, triage, agents, hub, updates, x, kiraAi, chatclear, sponsors, staff, support, apply, teamroles, teamvote, poll, age, elections, perfsweep];
+const FEATURES = [modcases, moderation, batchmod, levels, rooms, community, forums, github, workboard, contributors, notify, site, smp, triage, agents, hub, updates, x, kiraAi, chatclear, sponsors, staff, support, apply, teamroles, teamvote, poll, age, elections, perfsweep, setupcmd];
 const DISCORD = process.env.KIRA_DISCORD !== 'off';
 const handlers = Object.assign({}, ...FEATURES.map((f) => f.handlers));
 const commands = FEATURES.flatMap((f) => f.commands);
@@ -74,7 +76,7 @@ async function checkReleases() {
         const ch = key === 'updates'
           ? launcherChannel({ fromState: channel('updates'), cache: client.channels.cache, pinnedId: DEV_UPDATES_ID, guildId: GUILD_ID })
           : channel(key);
-        if (!ch) throw new Error(`no #${key} (run setup, then restart)`);
+        if (!ch) throw new Error(`no #${key} (/kira-setup step:layout makes it)`);
         return ch.send(message);
       };
       await deliver(repo, list, { state, send, save, role: state.roles.releases });
@@ -88,7 +90,7 @@ async function checkReleases() {
 // the channel nothing is fetched or recorded, so the first poll after setup is the one that records what is out.
 async function checkVideos() {
   const target = channel('ludovicvideos');
-  if (!target) return console.log('videos: no #ludovic-videos yet (run setup, then restart)');
+  if (!target) return console.log('videos: no #ludovic-videos yet (/kira-setup step:layout makes it)');
   await videos.poll({ state, save, role: state.roles.newvideos, send: (msg) => target.send(msg) });
 }
 
@@ -170,7 +172,7 @@ if (port) {
     ...webhook.routes({ limiter, owner: GITHUB.owner }), // POST /github/webhook, when KIRA_GITHUB_WEBHOOK_SECRET is set (src/webhook.js)
     ...(DISCORD ? staff.routes(modcases.routes()) : {}), // the staff dashboards' API, only through the website's proxy (STAFF_PROXY_KEY)
     ...gameRoutes({ store: gameServers, ask: kiraAi.askInGame, limiter }),
-    ...adminRoutes({ hash: process.env.KIRA_ADMIN_TOKEN_SHA256, limiter, save, freeze, gameTokens: gameTokens({ store: gameServers, dm: async (id, text) => (await client.users.fetch(id)).send({ content: text, allowedMentions: { parse: [] } }), endpoint: `${AGENTS.url.replace(/\/mcp$/, '')}/game/ask` }), cleanup: DISCORD && contributors.enabled ? contributors.cleanup : null, ranks: DISCORD && contributors.enabled ? contributors.ensureRankRoles : null, files: { state: dataFile('state.json'), agents: process.env.KIRA_AGENTS || dataFile('agents.json') } }),
+    ...adminRoutes({ hash: process.env.KIRA_ADMIN_TOKEN_SHA256, limiter, save, freeze, gameTokens: gameTokens({ store: gameServers, dm: async (id, text) => (await client.users.fetch(id)).send({ content: text, allowedMentions: { parse: [] } }), endpoint: `${AGENTS.url.replace(/\/mcp$/, '')}/game/ask` }), cleanup: DISCORD && contributors.enabled ? contributors.cleanup : null, ranks: DISCORD && contributors.enabled ? contributors.ensureRankRoles : null, files: { state: dataFile('state.json'), agents: process.env.KIRA_AGENTS || dataFile('agents.json'), decisions: poll.log.file } }),
   };
   startServer(Number(port), { store: agents.store, api: agents.api, routes, limiter }).then(() => console.log(`mcp server on :${port}${routes['GET /admin/backup'] ? ', admin routes on' : ''}`));
 }
@@ -201,8 +203,9 @@ client.on('interactionCreate', async (i) => {
   try {
     await run(i);
   } catch (e) {
-    console.error('command', i.commandName, e);
-    const reply = { content: `Something went wrong: ${e.message}`.slice(0, 300), flags: MessageFlags.Ephemeral };
+    // Never the error itself: a discord.js error carries the request URL, and an interaction's holds its token.
+    console.error('command', i.commandName, safeError(e));
+    const reply = { content: `Something went wrong: ${safeError(e)}`.slice(0, 300), flags: MessageFlags.Ephemeral };
     await (i.deferred || i.replied ? i.followUp(reply) : i.reply(reply)).catch(() => {});
   }
 });

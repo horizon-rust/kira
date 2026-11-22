@@ -172,6 +172,7 @@ test('starting: held seats, the 12-hour join window, the cap of 3, the council a
   const running = { id: 'E9', post: 'chiefmod', body: 'mods', action: 'add', candidates: ['a'], joinUntil: NOW + k.HOUR, stage: 'vote' };
   assert.equal(k.startCheck(chief, { open: [running], seats: 1, now: NOW }).join, running, 'joins the same ballot');
   assert.match(k.startCheck(chief, { open: [running], seats: 1, now: NOW + 2 * k.HOUR }).why, /12 hours for more candidates are over/);
+  assert.equal(k.startCheck(chief, { open: [{ ...running, held: { error: 'x' } }], seats: 1, now: NOW }).why, 'E9 has ended: its result decides the seat.', 'a held election takes no nominee, even in its 12 hours');
   const nominating = { ...running, stage: 'nominating', joinUntil: 0, candidates: [] };
   assert.equal(k.startCheck(chief, { open: [nominating], seats: 1, now: NOW }).join, nominating, 'a vacancy collects nominations');
   const full = { ...running, candidates: ['1', '2', '3', '4', '5'] };

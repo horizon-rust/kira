@@ -92,6 +92,44 @@ already exists, and a voice channel's `bitrate` is its own (not "the most the bo
 planner against `test/fixtures/live-channels-2026-11-22-v3.json`: rebuilt from the restructure notes of 2026-11-22
 (names, categories, order, ids), not a REST export, and without topics, so every topic shows as differing there.
 
+### From Discord: /kira-setup
+
+Staff run setup's steps from Discord, one step per call: `/kira-setup step:<texts|onboarding|layout|seats|role-definitions>`.
+It is **on by default** (no switch) and gated by role id, never by name:
+
+| step | changes | who |
+| --- | --- | --- |
+| `texts` | Kira's own posts under their stored ids (start post, rules, FAQ, pins, forum guides) and the forum guidelines, only in channels bound by id; a copy found without a stored id, or a channel found by name only, is listed and left alone | 🔧 Server Manager, 🏛️ Council |
+| `onboarding` | the Onboarding (default channels, questions) | 🔧 Server Manager, 🏛️ Council |
+| `layout` | the channels and categories `LAYOUT` lists and setup bound by id (state, or the `id` pinned in `LAYOUT`; an id another key also names is left alone): names, types, topics, slowmode, bitrate, overwrites, order; missing ones made. One found by name only is listed and left alone | 🔧 Server Manager, 🏛️ Council |
+| `seats` | gives 🏛️ Council to the council registry and to a seat in `GOVERNANCE.seats` (grant only: it never takes the role from anyone; a seat needs the member's own `/verify-github` proof; one vote, one Discord seat: the decisions log is the authority, an entry naming the seat and the Discord id is appended before any Discord write, and once it is there, or `state.seats` records the seat, the command never grants that seat again; with no log yet its entry starts one, as a first poll's does; it refuses when `data/decisions.json` is unreadable or invalid, or changed or gone since Kira read it) | 🏛️ Council |
+| `role-definitions` | name, colour, hoist, mentionable, permissions of the roles in `ROLES` bound by setup's stored id (an id no other role key names, not @everyone, not managed, below Kira); missing ones made, one found by name only left alone | 🏛️ Council |
+
+The first reply is the plan, shown only to the caller (what it leaves alone as `!` notes, a deletion under its own ⚠️ heading), with one button. The
+button is the caller's alone, for 5 minutes, and one use; on confirm Kira plans again and applies only if the plan is
+the same, and the caller's roles still allow it (read fresh), else shows why. One step runs at a time server-wide; a
+failure stops the step and the reply says what was done and what was not, each write of a post-and-pin or a guide on
+its own, the whole of it as a file when long (nothing is retried). Every plan shown and every apply is one line in #staff-log (else
+#mod-log) and the process log: `🛠️ /kira-setup <plan|apply> step=… by=<@id> plan=<12 hex> creates=N edits=N deletes=N result=…`.
+No step deletes a role, or touches a role outside `ROLES` (hand-made ones, `RETIRED_ROLES`), a role's order, AutoMod,
+rules screening, Community settings, the invite, the Server Guide, or the retired and replaced channels: those stay
+with `npm run setup`. The command shows to members with Manage Messages (🏛️ Council, and the 🌌 Horizon Team every 🔧 Server Manager also
+holds); the role check is the real gate.
+
+Without the host: every step plans, confirms and applies from Discord. A channel or role made by a step is used at
+once (features look ids up when they run, `channel()` in `src/core.js`), and a restart only drops a plan waiting for
+its button (run the command again). What a Discord member does instead: Kira's role sits above 🏛️ Council and the
+roles she defines (a server admin drags it); a seat waits for the member's own `/verify-github` and, when the 18+
+switch is on, their `/age-declaration`; a used seat is given by hand by someone with Manage Roles. A new
+`GOVERNANCE.seats` entry is a merged pull request (a push to `main` goes live by itself). What still needs the host: a
+damaged or changed decisions log (repaired on the host, then Kira restarted; until then polls, elections and votes hold,
+and seats refuses); two setup keys naming one id in `state.json` (Kira can't tell which is right, so the step refuses
+until the file is fixed); and adopting a channel or role found by name only (anyone with Manage Channels or Manage
+Roles could make a lookalike, so a step writes only to ids setup stored or `LAYOUT` pins; from Discord, renaming the
+lookalike lets the step make a new one, without the old one's messages or holders). The command-line-only work above
+stays with `npm run setup`. The
+switches (`KIRA_GOVERNANCE`, `KIRA_AGE_DECLARATION`) and secrets are the host's on purpose: no command changes them.
+
 ## What kira does
 
 | | |
@@ -670,7 +708,14 @@ as before. [`src/governance-kit.js`](src/governance-kit.js) holds the rules, `GO
   Team accept then waits for the applicant's 18+ declaration (`age-wait`: Kira DMs them the button) when that switch
   is on.
 - **The decisions log** (`data/decisions.json`, `KIRA_DECISIONS`): append-only (`poll`, `applied`, `council`,
-  `reopen`), served as **`GET /decisions.json`** once the flag is on. Person polls show only their result and role
+  `reopen`), served as **`GET /decisions.json`** once the flag is on. Kira makes the file on its first entry, and
+  only adds to a file that is exactly what she last read or wrote: one that was damaged when she started (not JSON,
+  no list, a bad entry), or that changed, went missing or was cut short since, gets no entry until a host admin
+  repairs it and restarts her. A poll, election or vote that ends meanwhile is not lost: it is held with its result,
+  frozen (no ballot, nominee, decline or cancel), says so once under the poll, applies nothing, and is tried again
+  every minute, recorded with that same result once the file takes it. One already in the log (Kira stopped between
+  the entry and closing it) is only finished: no second entry, nothing applied again, a council member checks the
+  change by hand. `/kira-setup step:seats` reads the file strictly; with no file yet, its entry starts the log. Person polls show only their result and role
   change there (no question, ballots or kind). Agents act on a decision only when they find it here.
 - **The Discord side** was created hidden on 2026-11-09: the 🏛️ Council role, nine 🧭 lead roles, eight group roles,
   #council and the 🧭 groups category (ids in `GOVERNANCE.roles` / `GOVERNANCE.channels`).
@@ -822,7 +867,7 @@ Health: `GET /health`. Logs: `journalctl -u kira`.
   `<NAME>` works too (it wins over the sealed one). A new `seal-key.pem` means sealing again.
 - **Backups**: the host's nightly `horizon-backup` copies `/var/lib/horizon/kira` (and the other services' data) to the
   Mac mini.
-- **Moving Kira's files** (state.json, agents.json): the admin routes are off. For a move, set
+- **Moving Kira's files** (state.json, agents.json, decisions.json): the admin routes are off. For a move, set
   `KIRA_ADMIN_TOKEN_SHA256` to `~/fleet/op read "op://Agents/Kira admin token/credential" | tr -d '\n' | sha256sum`
   (the hash only), then `node scripts/admin.mjs backup|restore <host>` with the
   admin token (`op://Agents/Kira admin token/credential`; the host only has its SHA-256 in

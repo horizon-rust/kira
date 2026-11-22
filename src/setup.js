@@ -7,32 +7,30 @@
 //   npm run setup -- --apply-layout --yes   applies it: renames, retypes, topics, bitrates, overwrites, order,
 //                                        roles, Onboarding, server guide, AutoMod rules, screening, Community settings
 import {
-  Client, GatewayIntentBits, ChannelType, PermissionFlagsBits as P,
-  EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, Routes,
+  Client, GatewayIntentBits, ChannelType, PermissionFlagsBits as P, Routes,
   GuildVerificationLevel, GuildExplicitContentFilter, GuildDefaultMessageNotifications,
-  ForumLayoutType, SortOrderType, ChannelFlags,
 } from 'discord.js';
-import { TEAMS, GUILD_ID, OWNER_ID, SERVER, LINKS, COLOR, ROLES, RETIRED_ROLES, LAYOUT, RETIRED, REPLACED, PINS, WELCOME, RULES, RULES_FOOTER, FAQ, FAQ_MORE, HORIZON, OFFICIAL_SERVER, HOWTO, DEFAULT_CHANNELS, CHANNEL_MODS } from './config.js';
+import { TEAMS, GUILD_ID, OWNER_ID, SERVER, ROLES, RETIRED_ROLES, LAYOUT, RETIRED, REPLACED, RULES, HOWTO, CHANNEL_MODS } from './config.js';
 import { screeningBody, screeningUpToDate } from './screening.js';
 import { applyAutomod } from './automod.js';
 import { overwrites as permissionOverwrites } from './permissions.js';
 import { load, save, claim } from './store.js';
 import { unique, isCopy, ensureThread } from './adopt.js';
-import { linkify, howToPost, faqMessages, channelTopic, startPost, linkRows } from './texts.js';
-import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine, forumTags, requiresTag } from './layout-diff.js';
+import { howToPost } from './texts.js';
+import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine } from './layout-diff.js';
+import { TYPES, channelData, onboardingBody, textPosts, forumGuides } from './setup-steps.js';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { exportChannel } from './archive.js';
 import { createHash } from 'node:crypto';
 
-const TYPES = { text: ChannelType.GuildText, voice: ChannelType.GuildVoice, forum: ChannelType.GuildForum, announcement: ChannelType.GuildAnnouncement };
+// Set by main(): importing this file runs nothing (src/setup-steps.js holds what /kira-setup shares with it).
 let options;
-try { options = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
 // APPLY: may change what exists. Without it, setup only creates what is missing.
-const APPLY = options.mode === 'apply';
-claim('setup');
-const state = load();
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
+let APPLY = false;
+let state;
+let client;
 const log = (...a) => console.log('·', ...a);
 const madeHere = new Set(); // the channels this run created (ensureChannels runs twice: before and after Community)
 
@@ -137,19 +135,7 @@ async function ensureChannels(guild, community) {
       let ch = findChannel(spec, guild.channels.cache.values(), state, { type, skip: (c) => !!state.rooms?.[c.id] });
       if (ch && !state.channels[spec.key]) log('channel found', spec.name);
       if (ch && leaveAlone(spec, ch, { apply: APPLY, madeHere })) { state.channels[spec.key] = ch.id; save(); continue; }
-      const data = { name: spec.name, parent: cat.id, permissionOverwrites: keepQuarantine(overwrites(guild, spec, group.staff), existingOverwrites(ch), quarantineId()) };
-      if (spec.type === 'voice') data.bitrate = spec.bitrate ?? bitrate;
-      else { data.topic = spec.topic ?? null; data.rateLimitPerUser = spec.slowmode ?? 0; }
-      if (spec.type === 'forum') {
-        data.availableTags = forumTags(spec, ch?.availableTags ?? [], HOWTO.tag); // the guide post carries the "read me" tag
-        data.topic = channelTopic(spec, state);
-        data.defaultForumLayout = spec.gallery ? ForumLayoutType.GalleryView : ForumLayoutType.ListView;
-        data.defaultSortOrder = SortOrderType.CreationDate;
-        data.defaultReactionEmoji = spec.reaction ? { id: null, name: spec.reaction } : null;
-        data.rateLimitPerUser = Math.min(spec.every ?? 0, 21600);            // time between two posts by the same member
-        data.defaultThreadRateLimitPerUser = 0;              // and between two replies inside a post (none)
-        data.flags = requiresTag(spec, data.availableTags) ? ChannelFlags.RequireTag : 0;
-      } else if (spec.type !== 'voice' && spec.topic) data.topic = channelTopic(spec, state);
+      const data = channelData({ spec, cat, ch, state, overwrites: overwrites(guild, spec, group.staff), existing: existingOverwrites(ch), quarantine: quarantineId(), bitrate });
       if (ch && ch.type !== type) await ch.setType(type);
       if (ch) await ch.edit(data);
       else { ch = await guild.channels.create({ ...data, type }); madeHere.add(ch.id); log('channel created', spec.name); }
@@ -275,35 +261,22 @@ async function howTo(guild, spec) {
 }
 
 async function posts(guild) {
-  const L = (t) => linkify(t, state);
   // One start post (2026-11-22): the welcome, the official server, the role buttons and the disclaimer. The separate
   // roles message it replaces is Kira's own and is deleted once; the old #horizon-info and #join-server posts stay
   // where they are (archived) and are no longer edited.
-  await upsert(guild, 'welcome', 'welcome', startPost(state));
+  const [welcome, ...rest] = textPosts(state);
+  await upsert(guild, welcome.key, welcome.channel, welcome.payload);
   if (state.messages.roles) {
     const old = await guild.channels.cache.get(state.channels.welcome)?.messages.fetch(state.messages.roles).catch(() => null);
     if (old?.author.id === client.user.id) { await old.delete().catch(() => {}); log('removed', 'the old roles message (now in the start post)'); }
     delete state.messages.roles;
   }
   for (const key of ['horizon', 'officialserver', 'pin:introductions']) delete state.messages[key];
-  await upsert(guild, 'rules', 'rules', {
-    embeds: [new EmbedBuilder().setColor(COLOR).setTitle('Rules')
-      .setDescription(L(RULES.map(([t, d], i) => `**${i + 1}. ${t}**\n${d}`).join('\n\n')))
-      .setFooter({ text: RULES_FOOTER })],
-    components: linkRows([['Discord Community Guidelines', 'https://discord.com/guidelines']]),
-  });
-  // Two messages: Discord refuses a message whose embeds add up to more than 6000 characters (2026-10-30).
-  const [faq, faqMore] = faqMessages(state);
-  await upsert(guild, 'faq', 'faq', faq);
-  await upsert(guild, 'faqmore', 'faq', faqMore);
-  for (const group of LAYOUT) for (const spec of group.channels) {
-    if (spec.pin) {
-      const msg = await upsert(guild, 'pin:' + spec.key, spec.key, { content: L(PINS[spec.pin]) });
-      if (!msg.pinned) await msg.pin().catch(() => {});
-    }
-    // Each forum with a template gets ONE locked, pinned "How to post here" post: its guide and template.
-    if (spec.type === 'forum' && spec.template) await howTo(guild, spec);
+  for (const post of rest) {
+    const msg = await upsert(guild, post.key, post.channel, post.payload);
+    if (post.pin && !msg.pinned) await msg.pin().catch(() => {});
   }
+  for (const spec of forumGuides()) await howTo(guild, spec);
   // The old catalogue of Ludovic's projects (#projects) was deleted with the server's old scope.
   for (const key of Object.keys(state.messages)) if (key.startsWith('project:')) delete state.messages[key];
   save();
@@ -320,37 +293,7 @@ async function onboarding(guild) {
   }
   let n = 0;
   const id = () => String(((BigInt(Date.now()) - 1420070400000n) << 22n) + BigInt(n++));
-  const c = state.channels, r = state.roles;
-  const option = (emoji, title, description, roles, channels) => ({ id: id(), emoji_name: emoji, title, description, role_ids: roles.filter(Boolean), channel_ids: channels.filter(Boolean) });
-  await client.rest.put(Routes.guildOnboarding(guild.id), {
-    body: {
-      enabled: true,
-      mode: 0,
-      // Everyone sees these; the answers below add the rest.
-      default_channel_ids: DEFAULT_CHANNELS.map((k) => c[k]),
-      prompts: [
-        {
-          id: id(), type: 0, title: 'What brings you to Horizon?', single_select: false, required: false, in_onboarding: true,
-          options: [
-            option('🎮', 'Playing it', 'Download, help, chat, share your creations', [], [c.welcome, c.horizonsupport, c.horizonchat, c.showcase]),
-            option('🐛', 'Testing and bug reports', 'Find bugs and report them', [], [c.horizonbugs, c.releases]),
-            option('💡', 'Ideas', 'Suggest and vote on what comes next', [], [c.horizonideas]),
-            // No role: 🛠️ Contributor is earned with a merged PR and /verify-github (src/features/contributors.js).
-            option('🛠️', 'Contributing code', 'Claim an issue, follow what gets merged, connect your AI agent', [], [c.updates, c.contributors]),
-            option('🧩', 'Modding', 'Make or use mods for Horizon', [r.modder], [c.horizonideas]),
-            option('👀', 'Just following', 'News and hanging out', [], [c.general, c.announcements]),
-          ],
-        },
-        {
-          id: id(), type: 0, title: 'Want to be pinged?', single_select: false, required: false, in_onboarding: true,
-          options: [
-            option('📣', 'Big news', 'Major Horizon announcements', [r.horizon], []),
-            option('📦', 'Every release', 'Each new Horizon version', [r.releases], []),
-          ],
-        },
-      ],
-    },
-  });
+  await client.rest.put(Routes.guildOnboarding(guild.id), { body: onboardingBody(state, id) });
   log('onboarding: 2 questions');
 }
 
@@ -433,7 +376,17 @@ async function dryRun(guild) {
   console.log('Dry run: nothing changed. Add --yes to apply.');
 }
 
-client.once('clientReady', async () => {
+export function main(argv = process.argv.slice(2)) {
+  try { options = parseArgs(argv); } catch (e) { console.error(e.message); process.exit(2); }
+  APPLY = options.mode === 'apply';
+  claim('setup');
+  state = load();
+  client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
+  client.once('clientReady', run);
+  client.login(process.env.DISCORD_TOKEN);
+}
+
+async function run() {
   try {
     const guild = await client.guilds.fetch(GUILD_ID);
     await guild.channels.fetch();
@@ -460,6 +413,7 @@ client.once('clientReady', async () => {
   } finally {
     client.destroy();
   }
-});
+}
 
-client.login(process.env.DISCORD_TOKEN);
+// `npm run setup` (node src/setup.js): run. Imported (tests, tools): nothing happens.
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) main();

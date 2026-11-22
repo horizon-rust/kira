@@ -162,6 +162,7 @@ export function startCheck({ post, group = null, member, action, starter }, { op
   if (action === 'add' && seats != null) {
     const same = open.find((e) => e.action === 'add' && e.post === post && (e.group ?? null) === (group ?? null));
     if (same) {
+      if (same.held) return { ok: false, why: `${same.id} has ended: its result decides the seat.` }; // frozen until logged
       if (same.stage === 'nominating' || now < same.joinUntil) {
         if (same.candidates.length >= RULES.maxCandidates) return { ok: false, why: `That seat's ballot is full (${RULES.maxCandidates} candidates).` };
         return { ok: true, join: same };
