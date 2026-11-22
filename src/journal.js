@@ -3,8 +3,8 @@
 // No Discord, no network: src/features/updates.js fetches and posts.
 //
 // journal.json: { "entries": [ { "id", "kind", "date", "title", "plain"?, "dev"?, "url"?, "item"?, "item_title"?,
-//   "number"?, "tag"?, "shipped_in"?, "post"?, "announce"? } ] }, newest first. Kinds: "merge" (a merged pull
-// request, `item` = its roadmap:<id> label), "release" (a game or launcher release, `tag`), "weekly" (the week's
+//   "number"?, "tag"?, "shipped_in"?, "post"?, "announce"?, "author"?, "merged_by"?, "labels"? } ] }, newest first. Kinds: "merge" (a merged pull
+// request, `item` = its roadmap:<id> label; `author`, `merged_by` (logins) and `labels` are missing on older entries), "release" (a game or launcher release, `tag`), "weekly" (the week's
 // summary), "shipped" (a roadmap item that went out, `shipped_in`; `announce` = also on X).
 import { plainText } from './hub.js';
 
@@ -34,31 +34,107 @@ export function newEntries(journal, seen = [], now = Date.now()) {
 const safeUrl = (u) => (/^https:\/\/(github\.com|playhorizon\.dev)\/[^\s<>()]*$/.test(String(u ?? '')) ? u : null);
 const linked = (text, url) => (safeUrl(url) ? `[${text}](<${url}>)` : text);
 
-// The posts for new entries: merges grouped by roadmap item (one post per item), then releases, shipped items and
-// the weekly summary, each its own post. `releases`: the #releases channel id (Kira posts the releases there).
+// Merge groups, in the order a pull request is matched: the first group whose label it has. Without `labels` (older
+// entries) the title's prefix decides instead.
+const GROUPS = [
+  { name: 'Performance', label: 'perf', kinds: ['perf'] },
+  { name: 'Vanilla parity', label: 'parity', kinds: ['parity'] },
+  { name: 'Fixes', label: 'bug', kinds: ['bug', 'fix'] },
+  { name: 'Features', label: 'feature', kinds: ['feature', 'feat'] },
+  { name: 'Mods', label: 'mods', kinds: [] },
+  { name: 'Tooling', label: 'tooling', kinds: ['tooling'] },
+];
+const OTHER = 'Other';
+const PREFIX = /^([a-z][a-z0-9_-]*)(?:\([^)]*\))?!?:\s+/;
+
+export function groupOf(m) {
+  if (Array.isArray(m.labels)) {
+    const have = new Set(m.labels.map((l) => String(l).toLowerCase()));
+    return GROUPS.find((g) => have.has(g.label))?.name ?? OTHER;
+  }
+  const kind = PREFIX.exec(String(m.title ?? ''))?.[1];
+  return GROUPS.find((g) => g.kinds.includes(kind))?.name ?? OTHER;
+}
+
+// "parity(blocks): fire cannot finish..." → "Fire cannot finish..."
+export function cleanTitle(t) {
+  const s = String(t ?? '').trim().replace(PREFIX, '');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
+const MAX_LINES = 15;
+const LIMIT = 2000;
+
+// One merge: the link line, then (when the journal knows who) the small line with the people. Plain names, no @.
+function mergeBlock(m) {
+  const title = plainText(cleanTitle(m.plain || m.title), 160);
+  const first = m.number ? `${linked(`#${m.number}`, m.url)}  ${title}` : linked(title, m.url);
+  const author = plainText(m.author, 40);
+  const by = plainText(m.merged_by, 40);
+  const who = author && by ? `${author} · merged by ${by}` : author;
+  return who ? `${first}\n-# ${who}` : first;
+}
+
+// The merges of one refresh as one post: "Merged HH:MM–HH:MM UTC", the roadmap items' groups, then the label groups.
+// Past Discord's 2000 characters it is split between entries, never in the middle of one; a group that carries on in
+// the next message gets its heading again.
+function mergePosts(merges, hubUrl) {
+  const times = merges.map((m) => Date.parse(m.date)).filter(Number.isFinite);
+  const range = times.length ? [hhmm(Math.min(...times)), hhmm(Math.max(...times))] : [];
+  const header = `**Merged${range.length ? ` ${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`} UTC` : ''}**`;
+
+  const byItem = new Map();
+  const byLabel = new Map();
+  for (const m of merges) {
+    const into = m.item ? byItem : byLabel;
+    const key = m.item ? m.item : groupOf(m);
+    into.set(key, [...(into.get(key) ?? []), m]);
+  }
+  const sections = [];
+  for (const [item, list] of byItem) {
+    const name = plainText(list[0].item_title ?? item, 100);
+    sections.push({ head: `**${linked(name, `${hubUrl}#${encodeURIComponent(item)}`)}**`, list });
+  }
+  for (const name of [...GROUPS.map((g) => g.name), OTHER]) if (byLabel.has(name)) sections.push({ head: `**${name}**`, list: byLabel.get(name) });
+
+  const posts = [];
+  let cur = header;
+  for (const { head, list } of sections) {
+    const entries = list.slice(0, MAX_LINES).map(mergeBlock);
+    if (list.length > MAX_LINES) entries.push(`and ${list.length - MAX_LINES} more on the hub's journal`);
+    entries.forEach((entry, i) => {
+      const add = i === 0 ? `\n\n${head}\n${entry}` : `\n${entry}`;
+      if ((cur + add).length > LIMIT) {
+        posts.push(cur);
+        cur = `${head}${i ? ' (continued)' : ''}\n${entry}`;
+      } else {
+        cur += add;
+      }
+    });
+  }
+  if (cur) posts.push(cur);
+  return posts;
+}
+
+// The posts for new entries: all the merges of a refresh in one post (see mergePosts), then releases, shipped items
+// and the weekly summary, each its own post. `releases`: the #releases channel id (Kira posts the releases there).
 export function feedPosts(entries, { hubUrl, releases = null, titleOf = () => null } = {}) {
   const posts = [];
-  const groups = new Map(); // item id ('' when none) → merges
-  for (const e of entries.filter((x) => x.kind === 'merge')) groups.set(e.item ?? '', [...(groups.get(e.item ?? '') ?? []), e]);
-  for (const [item, merges] of groups) {
-    const name = item ? plainText(merges[0].item_title ?? titleOf(item) ?? item, 100) : 'Other changes';
-    const head = item ? `🔀 **${linked(name, `${hubUrl}#${encodeURIComponent(item)}`)}**` : `🔀 **${name}**`;
-    const lines = merges.slice(0, 15).map((m) => `• ${linked(plainText(`${m.number ? `#${m.number} ` : ''}${m.plain || m.title}`, 160), m.url)}`);
-    if (merges.length > 15) lines.push(`• and ${merges.length - 15} more on the hub's journal`);
-    posts.push(`${head}\n${lines.join('\n')}`);
-  }
+  const merges = entries.filter((x) => x.kind === 'merge').map((m) => (m.item && !m.item_title ? { ...m, item_title: titleOf(m.item) } : m));
+  if (merges.length) posts.push(...mergePosts(merges, hubUrl));
   for (const e of entries) {
     if (e.kind === 'release') {
       const where = releases ? ` (notes in <#${releases}>)` : '';
-      posts.push(`📦 **${linked(plainText(e.tag ?? e.title, 60), e.url)}** is out${where}${e.plain ? `: ${plainText(e.plain, 300)}` : ''}`);
+      posts.push(`**${linked(plainText(e.tag ?? e.title, 60), e.url)}** is out${where}${e.plain ? `: ${plainText(e.plain, 300)}` : ''}`);
     } else if (e.kind === 'shipped') {
       const inRelease = e.shipped_in ? ` in ${plainText(e.shipped_in, 40)}` : '';
-      posts.push(`✅ **Shipped${inRelease}: ${linked(plainText(e.item_title ?? e.title, 100), e.url ?? (e.item && `${hubUrl}#${encodeURIComponent(e.item)}`))}**\n${plainText(e.post || e.plain, 400)}`);
+      posts.push(`**Shipped${inRelease}: ${linked(plainText(e.item_title ?? e.title, 100), e.url ?? (e.item && `${hubUrl}#${encodeURIComponent(e.item)}`))}**\n${plainText(e.post || e.plain, 400)}`);
     } else if (e.kind === 'weekly') {
-      posts.push({ embeds: [{ color: 0xf2a33a, title: `🗓️ ${plainText(e.title, 200)}`, url: safeUrl(e.url) ?? hubUrl, description: plainText(e.plain, 3800) || 'The week on the hub.' }] });
+      posts.push({ embeds: [{ color: 0xf2a33a, title: plainText(e.title, 200), url: safeUrl(e.url) ?? hubUrl, description: plainText(e.plain, 3800) || 'The week on the hub.' }] });
     }
   }
-  return posts.map((p) => ({ ...(typeof p === 'string' ? { content: p.slice(0, 2000) } : p), allowedMentions: { parse: [] }, flags: 4096 })); // 4096: silent
+  return posts.map((p) => ({ ...(typeof p === 'string' ? { content: p.slice(0, LIMIT) } : p), allowedMentions: { parse: [] }, flags: 4096 })); // 4096: silent
 }
 
 // The message at the top of #updates, edited after each board refresh: the columns' counts, a few good first
