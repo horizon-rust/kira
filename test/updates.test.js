@@ -47,16 +47,106 @@ test('new entries: oldest first, each once, unknown kinds remembered and never s
   assert.ok(late.seen.includes('release-v0.2.49'));
 });
 
-test('the feed: merges grouped by roadmap item, a release points to #releases, shipped and the week; silent, no pings', () => {
+test('the feed: one merge post with the groups, a release points to #releases, shipped and the week; no emojis, silent, no pings', () => {
   const posts = journal.feedPosts(journal.newEntries(J, []).entries, { hubUrl: HUB, releases: '42', titleOf: (id) => (id === 'smooth-frames' ? 'Steady frames at long render distances' : null) });
-  assert.equal(posts.length, 5);
-  assert.match(posts[0].content, /^🔀 \*\*\[Steady frames at long render distances\]\(<https:\/\/playhorizon\.dev\/hub#smooth-frames>\)\*\*/);
-  assert.match(posts[0].content, /#1760 Worlds generate without queueing[\s\S]*#1778 Leave one core/, 'plain words first, the title when there are none');
-  assert.match(posts[1].content, /^🔀 \*\*Other changes\*\*\n• #1800 Fix a typo$/, 'a link outside GitHub or the site is dropped');
-  assert.match(posts[2].content, /📦 \*\*\[v0\.2\.61\]\(<https:\/\/github\.com\/horizon-rust\/horizon\/releases\/tag\/v0\.2\.61>\)\*\* is out \(notes in <#42>\): Smoother frames\./);
-  assert.match(posts[3].content, /✅ \*\*Shipped in v0\.2\.61: \[Steady frames\]\(<https:\/\/playhorizon\.dev\/hub#smooth-frames>\)\*\*\nHorizon now keeps steady frames/);
-  assert.equal(posts[4].embeds[0].title, '🗓️ The week of 19 October');
-  for (const p of posts) { assert.deepEqual(p.allowedMentions, { parse: [] }); assert.equal(p.flags, 4096); }
+  assert.equal(posts.length, 4);
+  assert.match(posts[0].content, /^\*\*Merged \d\d:\d\d–\d\d:\d\d UTC\*\*\n\n\*\*\[Steady frames at long render distances\]\(<https:\/\/playhorizon\.dev\/hub#smooth-frames>\)\*\*\n/);
+  assert.match(posts[0].content, /#1760\]\(<https:\/\/github\.com\/horizon-rust\/horizon\/pull\/1760>\)  Worlds generate without queueing[\s\S]*#1778\]\(<[^>]+>\)  Leave one core/, 'plain words first, the title when there are none');
+  assert.match(posts[0].content, /\n\n\*\*Other\*\*\n#1800  Fix a typo$/, 'a link outside GitHub or the site is dropped; no labels and no kind prefix: Other');
+  assert.match(posts[1].content, /^\*\*\[v0\.2\.61\]\(<https:\/\/github\.com\/horizon-rust\/horizon\/releases\/tag\/v0\.2\.61>\)\*\* is out \(notes in <#42>\): Smoother frames\./);
+  assert.match(posts[2].content, /^\*\*Shipped in v0\.2\.61: \[Steady frames\]\(<https:\/\/playhorizon\.dev\/hub#smooth-frames>\)\*\*\nHorizon now keeps steady frames/);
+  assert.equal(posts[3].embeds[0].title, 'The week of 19 October');
+  for (const p of posts) {
+    assert.deepEqual(p.allowedMentions, { parse: [] });
+    assert.equal(p.flags, 4096);
+    assert.doesNotMatch(p.content ?? p.embeds[0].title, /\p{Extended_Pictographic}/u);
+  }
+});
+
+const PR = (n, title, more = {}) => ({ id: `merge-${n}`, kind: 'merge', date: '2026-11-22T16:40:00Z', number: n, title, url: `https://github.com/horizon-rust/horizon/pull/${n}`, ...more });
+
+test('merge groups: labels decide, the first matching group wins, the title loses its prefix, people on the small line', () => {
+  const [p] = journal.feedPosts([
+    PR(19605, 'perf(shaders): upload solid sources by slot for packed flat shader packs', { author: 'liqttt', merged_by: 'kacpherek', labels: ['feature', 'perf'], date: '2026-11-22T17:45:00Z' }),
+    PR(19830, 'parity(blocks): fire cannot finish a partly filled nether portal', { author: 'angel2rider', merged_by: 'NikitaMGrimm', labels: ['parity', 'bug'] }),
+    PR(19831, 'tool: stops lying', { author: 'sam', merged_by: 'kacpherek', labels: ['tooling'] }),
+    PR(19832, 'whatever', { author: 'sam', merged_by: null, labels: ['skip-release'] }),
+    PR(19833, 'mod loader', { author: 'sam', merged_by: 'kacpherek', labels: ['mods'] }),
+  ], { hubUrl: HUB });
+  assert.equal(p.content, [
+    '**Merged 16:40–17:45 UTC**',
+    '',
+    '**Performance**',
+    '[#19605](<https://github.com/horizon-rust/horizon/pull/19605>)  Upload solid sources by slot for packed flat shader packs',
+    '-# liqttt · merged by kacpherek',
+    '',
+    '**Vanilla parity**',
+    '[#19830](<https://github.com/horizon-rust/horizon/pull/19830>)  Fire cannot finish a partly filled nether portal',
+    '-# angel2rider · merged by NikitaMGrimm',
+    '',
+    '**Mods**',
+    '[#19833](<https://github.com/horizon-rust/horizon/pull/19833>)  Mod loader',
+    '-# sam · merged by kacpherek',
+    '',
+    '**Tooling**',
+    '[#19831](<https://github.com/horizon-rust/horizon/pull/19831>)  Stops lying',
+    '-# sam · merged by kacpherek',
+    '',
+    '**Other**',
+    '[#19832](<https://github.com/horizon-rust/horizon/pull/19832>)  Whatever',
+    '-# sam',
+  ].join('\n'));
+});
+
+test('merge groups: no labels in the entry → the title prefix decides; no author → no small line; one time when all equal', () => {
+  const [p] = journal.feedPosts([
+    PR(1, 'perf(mesher): faster'),
+    PR(2, 'fix(ui): a crash'),
+    PR(3, 'bug: other crash'),
+    PR(4, 'feat(hud): a thing'),
+    PR(5, 'feature: another'),
+    PR(6, 'parity: same as vanilla'),
+    PR(7, 'tooling(ci): cheaper'),
+    PR(8, 'extra(map): odd one'),
+    PR(9, 'no prefix at all'),
+    PR(10, 'Note: capital word is not a prefix'),
+  ], { hubUrl: HUB });
+  const heads = [...p.content.matchAll(/^\*\*(.+)\*\*$/gm)].map((m) => m[1]);
+  assert.deepEqual(heads, ['Merged 16:40 UTC', 'Performance', 'Vanilla parity', 'Fixes', 'Features', 'Tooling', 'Other']);
+  assert.match(p.content, /\*\*Fixes\*\*\n\[#2\]\([^)]+\)  A crash\n\[#3\]\([^)]+\)  Other crash\n/);
+  assert.match(p.content, /\*\*Other\*\*\n\[#8\]\([^)]+\)  Odd one\n\[#9\]\([^)]+\)  No prefix at all\n/);
+  assert.match(p.content, /Note: capital word is not a prefix/);
+  assert.doesNotMatch(p.content, /-#/);
+  assert.doesNotMatch(p.content, /@/);
+});
+
+test('merge groups: a roadmap item keeps its own group before the label groups; names cannot ping', () => {
+  const [p] = journal.feedPosts([
+    PR(7, 'perf: something', { labels: ['perf'] }),
+    PR(8, 'feat: item work', { item: 'smooth-frames', item_title: 'Steady frames', author: '@everyone', merged_by: 'a[b]', labels: ['feature'] }),
+  ], { hubUrl: HUB });
+  assert.match(p.content, /^\*\*Merged 16:40 UTC\*\*\n\n\*\*\[Steady frames\]\(<https:\/\/playhorizon\.dev\/hub#smooth-frames>\)\*\*\n\[#8\][^\n]+  Item work\n-# @\u200Beveryone · merged by a\\\[b\\\]\n\n\*\*Performance\*\*/);
+});
+
+test('merge groups: more than 15 in a group are cut with a line pointing to the journal', () => {
+  const merges = Array.from({ length: 17 }, (_, i) => PR(100 + i, `fix: n${i}`, { labels: ['bug'] }));
+  const [p] = journal.feedPosts(merges, { hubUrl: HUB });
+  assert.equal(p.content.match(/^\[#/gm).length, 15);
+  assert.match(p.content, /\nand 2 more on the hub's journal$/);
+});
+
+test('merge post over 2000 characters: split between entries, never in the middle of one, the group heading repeated', () => {
+  const merges = Array.from({ length: 24 }, (_, i) => PR(200 + i, `perf: ${'word '.repeat(30)}${i}`, { author: 'someone', merged_by: 'kacpherek', labels: [i < 12 ? 'perf' : 'bug'] }));
+  const posts = journal.feedPosts(merges, { hubUrl: HUB });
+  assert.ok(posts.length >= 2);
+  const all = posts.map((p) => p.content);
+  for (const c of all) assert.ok(c.length <= 2000);
+  assert.match(all[0], /^\*\*Merged/);
+  assert.doesNotMatch(all[1], /^\*\*Merged/);
+  assert.match(all[1], /^\*\*(Performance|Fixes)\*\*( \(continued\))?\n\[#/);
+  const text = all.join('\n');
+  assert.equal(text.match(/^\[#\d+\]/gm).length, 24, 'every entry is there once');
+  for (const c of all) for (const [i, line] of c.split('\n').entries()) if (line.startsWith('-# ')) assert.match(c.split('\n')[i - 1], /^\[#/, 'a people line stays under its entry');
 });
 
 test('the board summary: counts, a few good first tasks, the hub', () => {
@@ -83,9 +173,9 @@ test('#updates: the first look only records; then each new entry is posted once;
   await updates.poll();
   await updates.poll();
   assert.equal(sent.length, 3);
-  assert.match(sent[0].content, /^📦/);
-  assert.match(sent[1].content, /^✅/);
-  assert.match(sent[2].embeds[0].title, /^🗓️ The week/);
+  assert.match(sent[0].content, /^\*\*\[v0\.2\.61\]/);
+  assert.match(sent[1].content, /^\*\*Shipped/);
+  assert.match(sent[2].embeds[0].title, /^The week/);
 });
 
 test('the export before a channel is deleted: every page, oldest first, JSON and Markdown', async () => {

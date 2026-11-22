@@ -201,8 +201,13 @@ Install the unit with `ln -s ~/code/kira/deploy/kira.service ~/.config/systemd/u
 `https://playhorizon.dev/data/journal.json`, every 10 minutes) and posts each new entry once (`state.updates.seen`),
 silently and with no pings ([`src/journal.js`](src/journal.js)):
 
-- merged pull requests, **grouped by roadmap item** (their `roadmap:<id>` label): one post per item, its name
-  linked to `<hub>#<id>`, one line per pull request in plain words; merges with no item under "Other changes";
+- merged pull requests, **one post per refresh**: "Merged HH:MM–HH:MM UTC", then groups. A pull request with a roadmap
+  item (`roadmap:<id>` label) goes under the item's name, linked to `<hub>#<id>`, listed first. The rest go to the first
+  group whose label they have: `perf` Performance, `parity` Vanilla parity, `bug` Fixes, `feature` Features, `mods` Mods,
+  `tooling` Tooling, else Other (entries without `labels` use the title prefix: `perf(`, `parity(`, `bug(`/`fix(`,
+  `feature(`/`feat(`, `tooling(`). Each line is the number (linked), the title without its `kind(area):` prefix, and
+  a small line "author · merged by name" (plain names, no pings; left out when the journal has no author). 15 lines a
+  group at most; past 2000 characters the post continues in a second message between two entries;
 - each **release**: one line with its link, pointing to `#releases` for the notes (Kira still posts those there);
 - each roadmap item that **shipped**, with its `post` (or `plain`) text and the release;
 - the **weekly summary** (written by the maintainers into the horizon repo's `roadmap/journal/`), as an embed.
@@ -216,7 +221,8 @@ At the top of the channel, one pinned message is the **board's summary** (the co
 tasks, the hub's link), edited in place after every board refresh.
 
 **journal.json** (generated in the horizon repo): `{ "entries": [ { "id", "kind", "date", "title", "plain"?,
-"dev"?, "url"?, "item"?, "item_title"?, "number"?, "tag"?, "shipped_in"?, "post"?, "announce"? } ] }`. `kind` is
+"dev"?, "url"?, "item"?, "item_title"?, "number"?, "tag"?, "shipped_in"?, "post"?, "announce"?, "author"?,
+"merged_by"?, "labels"? } ] }`. `kind` is
 `merge`, `release`, `weekly` or `shipped` (others are skipped); `id` never changes (it is what "posted once" keys
 on); `item` is a roadmap id; links outside github.com and playhorizon.dev are not shown.
 
