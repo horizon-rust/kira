@@ -113,6 +113,23 @@ test('launcher versions go to #dev-updates, never pinging; the game stays in #re
   assert.equal(rel.pingDecision('horizon', launcher, {}).ping, false);
 });
 
+test('a launcher post that fails stays pending; the game release after it still goes out', async () => {
+  const launcher = { ...byTag('launcher-v0.1.1'), id: 501, tag_name: 'launcher@0.2.9', published_at: '2026-11-22T10:00:00Z' };
+  const nightly = { ...byTag('v2026.10.13.1'), id: 502, tag_name: 'nightly', prerelease: true, published_at: '2026-11-22T11:00:00Z' };
+  const state = { releases: {}, releasePings: {} };
+  const sent = [], errors = [];
+  const send = async (key, m) => { if (key === 'updates') throw new Error('no #updates'); sent.push([key, m.content]); return { id: 'm1' }; };
+  await rel.deliver('horizon', [launcher, nightly], { state, send, save: () => {}, log: { log: () => {}, error: (...a) => errors.push(a.join(' ')) } });
+  assert.deepEqual(sent.map(([k]) => k), ['releases']);
+  assert.deepEqual(state.releases.horizon, [502], 'only the failed launcher is left pending');
+  assert.match(errors[0], /launcher@0\.2\.9 no #updates/);
+  // next poll: the channel is back, the launcher goes out once, in #dev-updates
+  const again = [];
+  await rel.deliver('horizon', [launcher], { state, send: async (key) => { again.push(key); return { id: 'm2' }; }, save: () => {}, log: { log: () => {}, error: () => {} } });
+  assert.deepEqual(again, ['updates']);
+  assert.deepEqual(state.releases.horizon, [501, 502]);
+});
+
 test('other repos: a simple embed driven by the API', () => {
   const [k] = fixture('kimchi-releases');
   const m = rel.releaseMessage('kimchi', k, ROLE);

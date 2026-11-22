@@ -19,7 +19,7 @@ import { overwrites as permissionOverwrites } from './permissions.js';
 import { load, save, claim } from './store.js';
 import { unique, isCopy, ensureThread } from './adopt.js';
 import { linkify, howToPost, faqMessages, channelTopic, startPost, linkRows } from './texts.js';
-import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine, forumTags } from './layout-diff.js';
+import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine, forumTags, requiresTag } from './layout-diff.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { exportChannel } from './archive.js';
@@ -148,7 +148,7 @@ async function ensureChannels(guild, community) {
         data.defaultReactionEmoji = spec.reaction ? { id: null, name: spec.reaction } : null;
         data.rateLimitPerUser = Math.min(spec.every ?? 0, 21600);            // time between two posts by the same member
         data.defaultThreadRateLimitPerUser = 0;              // and between two replies inside a post (none)
-        data.flags = spec.readonly ? 0 : ChannelFlags.RequireTag;
+        data.flags = requiresTag(spec, data.availableTags) ? ChannelFlags.RequireTag : 0;
       } else if (spec.type !== 'voice' && spec.topic) data.topic = channelTopic(spec, state);
       if (ch && ch.type !== type) await ch.setType(type);
       if (ch) await ch.edit(data);

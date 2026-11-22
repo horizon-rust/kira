@@ -51,6 +51,29 @@ export const announced = (repo, release) => kind(repo, release.tag_name) !== 'ge
 // for the game only), mentioning nobody.
 export const releaseChannel = (repo, release) => (kind(repo, release.tag_name) === 'launcher' ? 'updates' : 'releases');
 
+// Posts each new release once, oldest first (bot.js; `send(key, message)` → the sent message, or throws). A release
+// whose send fails stays pending and is tried at the next poll; the ones after it still go out, so a missing or
+// refusing #dev-updates never holds back the game's releases.
+export async function deliver(repo, list, { state, send, save, role = null, log = console }) {
+  for (const release of list) {
+    if (!announced(repo, release)) { // another kind of tag (a test, a tool): remembered, never posted
+      state.releases[repo] = remember(state.releases[repo], release.id);
+      save();
+      continue;
+    }
+    const plan = pingDecision(repo, release, state.releasePings);
+    try {
+      const msg = await send(releaseChannel(repo, release), releaseMessage(repo, release, plan.ping ? role : null, plan.since));
+      state.releasePings = plan.pings;
+      state.releases[repo] = remember(state.releases[repo], release.id);
+      save();
+      log.log(`release posted: ${repo} ${release.tag_name} (${release.id})${plan.ping ? ' with the ping' : ''} → message ${msg?.id}`);
+    } catch (e) {
+      log.error('release', repo, release.tag_name, e.message);
+    }
+  }
+}
+
 // Cut to `n` characters with an ellipsis, at a word boundary when one is close.
 const clipTo = (s, n) => {
   if (s.length <= n) return s;

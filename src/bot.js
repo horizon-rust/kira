@@ -6,7 +6,7 @@ import { MessageFlags, MessageType } from 'discord.js';
 import { GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE } from './config.js';
 import { client, state, save, channel } from './core.js';
 import { newReleases } from './feeds.js';
-import { releaseMessage, remember, announced, pingDecision, releaseChannel } from './releases.js';
+import { deliver } from './releases.js';
 import { makeGitHub, persistEtags } from './github.js';
 import { githubToken } from './github-app.js';
 import * as videos from './videos.js';
@@ -69,19 +69,12 @@ async function checkReleases() {
   for (const repo of RELEASE_REPOS) {
     try {
       const list = await newReleases(releasesGh, repo, state.releases[repo], state.nightlies[repo] ?? []);
-      for (const release of list) {
-        if (!announced(repo, release)) { // another kind of tag (a test, a tool): remembered, never posted
-          state.releases[repo] = remember(state.releases[repo], release.id);
-          save();
-          continue;
-        }
-        const plan = pingDecision(repo, release, state.releasePings);
-        const msg = await channel(releaseChannel(repo, release)).send(releaseMessage(repo, release, plan.ping ? state.roles.releases : null, plan.since));
-        state.releasePings = plan.pings;
-        state.releases[repo] = remember(state.releases[repo], release.id);
-        save();
-        console.log(`release posted: ${repo} ${release.tag_name} (${release.id})${plan.ping ? ' with the ping' : ''} → message ${msg.id}`);
-      }
+      const send = (key, message) => {
+        const ch = channel(key);
+        if (!ch) throw new Error(`no #${key} (run setup, then restart)`);
+        return ch.send(message);
+      };
+      await deliver(repo, list, { state, send, save, role: state.roles.releases });
     } catch (e) {
       console.error('releases', repo, e.message);
     }

@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-additive-')), 'state.json');
 const { LAYOUT, ROLES, GUILD_ID, OWNER_ID } = await import('../src/config.js');
-const { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags } = await import('../src/layout-diff.js');
+const { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags, requiresTag } = await import('../src/layout-diff.js');
 const { HOWTO } = await import('../src/config.js');
 const { linkify, handles, plain, channelTopic } = await import('../src/texts.js');
 const { applyAutomod, automodRules } = await import('../src/automod.js');
@@ -174,6 +174,9 @@ test('a kept forum with no tags (#translation-teams) is made when missing, witho
   assert.equal(teams.type, 'forum');
   assert.equal(teams.tags, undefined);
   assert.deepEqual(forumTags(teams, [], HOWTO.tag), []);
+  assert.equal(requiresTag(teams, forumTags(teams, [], HOWTO.tag)), false, 'no RequireTag without tags: people can still post');
+  assert.equal(requiresTag(spec('horizonsupport'), forumTags(spec('horizonsupport'), [], HOWTO.tag)), true);
+  assert.match(readFileSync(new URL('../src/setup.js', import.meta.url), 'utf8'), /data\.flags = requiresTag\(spec, data\.availableTags\)/);
   assert.ok(layoutDiff({ layout: LAYOUT, live: live.filter((c) => c.id !== teams.id), state: { channels: {}, roles: {} } }).includes('create #🌐・translation-teams in Languages'));
   for (const s of specs.filter((x) => x.type === 'forum')) assert.ok(Array.isArray(forumTags(s, [], HOWTO.tag)), s.key);
   const support = forumTags(spec('horizonsupport'), [{ id: '9', name: 'launcher' }], HOWTO.tag);

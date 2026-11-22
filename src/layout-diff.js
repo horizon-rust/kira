@@ -84,6 +84,9 @@ export function forumTags(spec, existing = [], howtoTag) {
   return tags.map(([emoji, name, staffOnly]) => ({ ...(existing.find((t) => t.name === name) ?? {}), name, emoji: { id: null, name: emoji }, moderated: !!staffOnly }));
 }
 
+// RequireTag on a forum that has no tags would leave nobody able to post: only a forum with tags requires one.
+export const requiresTag = (spec, tags) => !spec.readonly && tags.length > 0;
+
 const names = (bitfield) => new PermissionsBitField(bitfield).toArray().join(', ') || 'nothing';
 
 // What differs between the server and LAYOUT. Every line is one change setup --apply-layout --yes would make.

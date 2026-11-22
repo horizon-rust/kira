@@ -7,6 +7,7 @@
 // request, `item` = its roadmap:<id> label; `author`, `merged_by` (logins) and `labels` are missing on older entries), "release" (a game or launcher release, `tag`), "weekly" (the week's
 // summary), "shipped" (a roadmap item that went out, `shipped_in`; `announce` = also on X).
 import { plainText } from './hub.js';
+import { kind } from './releases.js';
 
 export const KINDS = ['merge', 'release', 'weekly', 'shipped'];
 const KEEP = 2000; // ids remembered (the journal holds fewer than that)
@@ -124,6 +125,8 @@ export function feedPosts(entries, { hubUrl, releases = null, titleOf = () => nu
   const merges = entries.filter((x) => x.kind === 'merge').map((m) => (m.item && !m.item_title ? { ...m, item_title: titleOf(m.item) } : m));
   if (merges.length) posts.push(...mergePosts(merges, hubUrl));
   for (const e of entries) {
+    // A launcher release: Kira's release poller already posts it in #dev-updates (src/releases.js releaseChannel).
+    if (e.kind === 'release' && kind('horizon', String(e.tag ?? '')) === 'launcher') continue;
     if (e.kind === 'release') {
       const where = releases ? ` (notes in <#${releases}>)` : '';
       posts.push(`**${linked(plainText(e.tag ?? e.title, 60), e.url)}** is out${where}${e.plain ? `: ${plainText(e.plain, 300)}` : ''}`);
