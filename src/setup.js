@@ -345,8 +345,7 @@ async function onboarding(guild) {
           id: id(), type: 0, title: 'Want to be pinged?', single_select: false, required: false, in_onboarding: true,
           options: [
             option('📣', 'Big news', 'Major Horizon announcements', [r.horizon], []),
-            option('📦', 'Every release', 'Each new Horizon version and launcher', [r.releases], []),
-            option('🎬', 'New videos', "Ludovic's new YouTube videos", [r.newvideos], []),
+            option('📦', 'Every release', 'Each new Horizon version', [r.releases], []),
           ],
         },
       ],

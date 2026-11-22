@@ -101,6 +101,18 @@ test('a launcher release: its own small embed, even with empty notes', () => {
   assert.match(empty.description, /^Your launcher updates itself/);
 });
 
+test('launcher versions go to #dev-updates, never pinging; the game stays in #releases', () => {
+  const launcher = { ...byTag('launcher-v0.1.1'), tag_name: 'launcher@0.2.9' };
+  assert.equal(rel.releaseChannel('horizon', launcher), 'updates');
+  assert.equal(rel.releaseChannel('horizon', byTag('v2026.10.13.1')), 'releases');
+  assert.equal(rel.releaseChannel('horizon', { tag_name: 'nightly' }), 'releases');
+  const m = rel.releaseMessage('horizon', launcher, ROLE); // even if a role were passed
+  assert.equal(m.flags, undefined, 'a normal post, not @silent (see below)');
+  assert.deepEqual(m.allowedMentions, { parse: [], roles: [] });
+  assert.doesNotMatch(m.content, /<@&/);
+  assert.equal(rel.pingDecision('horizon', launcher, {}).ping, false);
+});
+
 test('other repos: a simple embed driven by the API', () => {
   const [k] = fixture('kimchi-releases');
   const m = rel.releaseMessage('kimchi', k, ROLE);

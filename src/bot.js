@@ -6,7 +6,7 @@ import { MessageFlags, MessageType } from 'discord.js';
 import { GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE } from './config.js';
 import { client, state, save, channel } from './core.js';
 import { newReleases } from './feeds.js';
-import { releaseMessage, remember, announced, pingDecision } from './releases.js';
+import { releaseMessage, remember, announced, pingDecision, releaseChannel } from './releases.js';
 import { makeGitHub, persistEtags } from './github.js';
 import { githubToken } from './github-app.js';
 import * as videos from './videos.js';
@@ -58,7 +58,7 @@ const DISCORD = process.env.KIRA_DISCORD !== 'off';
 const handlers = Object.assign({}, ...FEATURES.map((f) => f.handlers));
 const commands = FEATURES.flatMap((f) => f.commands);
 
-// New Horizon releases → #releases, each once by release id (state.releases). One channel since 2026-10-23: every
+// New Horizon releases → #releases (launcher versions → #dev-updates, no ping), each once by release id (state.releases). One channel since 2026-10-23: every
 // release gets one post, mentioning nobody except the day's ping (pingDecision, state.releasePings). state.nightlies holds the
 // ids posted as Alpha before that; it no longer grows, and those ids are never posted again.
 const releasesGh = makeGitHub({ token: githubToken() });
@@ -76,7 +76,7 @@ async function checkReleases() {
           continue;
         }
         const plan = pingDecision(repo, release, state.releasePings);
-        const msg = await channel('releases').send(releaseMessage(repo, release, plan.ping ? state.roles.releases : null, plan.since));
+        const msg = await channel(releaseChannel(repo, release)).send(releaseMessage(repo, release, plan.ping ? state.roles.releases : null, plan.since));
         state.releasePings = plan.pings;
         state.releases[repo] = remember(state.releases[repo], release.id);
         save();

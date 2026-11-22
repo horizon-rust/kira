@@ -97,3 +97,13 @@ test('label owners: a `translations` label pings and assigns the translations co
   assert.doesNotMatch(gov, /cocofire/i);
   assert.equal(cfg.TRIAGE.labelPings, false, 'off unless KIRA_LABEL_PINGS=on');
 });
+
+test('#sponsors: last in Start here, and the start post points to it in one line', () => {
+  const start = cfg.LAYOUT.find((g) => g.key === 'start').channels.filter((c) => !c.keep).map((c) => c.key);
+  assert.equal(start.at(-1), 'sponsors');
+  assert.ok(!cfg.LAYOUT.find((g) => g.key === 'general').channels.some((c) => c.key === 'sponsors'));
+  const line = cfg.WELCOME.description.split('\n').filter((l) => /Support Horizon/.test(l));
+  assert.equal(line.length, 1);
+  assert.match(line[0], /#sponsors/);
+  assert.ok(json(startPost(state).embeds[0]).includes(`<#${state.channels.sponsors}>`), 'linked in the post');
+});

@@ -154,7 +154,7 @@ test('the post pings the 🎬 Videos role and only that role', async () => {
   assert.deepEqual(sent[0].allowedMentions, { parse: [], roles: [ROLE] });
 });
 
-test('🎬 Videos: a role people pick (buttons, Onboarding), not the retired "videos" role', async () => {
+test('🎬 Videos: kept, no button or Onboarding answer since 2026-11-22, an old button still works; not the retired "videos" role', async () => {
   const { ROLES, RETIRED_ROLES } = await import('../src/config.js');
   const { rolesMessage } = await import('../src/texts.js');
   const spec = ROLES.find((r) => r.key === 'newvideos');
@@ -168,7 +168,21 @@ test('🎬 Videos: a role people pick (buttons, Onboarding), not the retired "vi
   const keys = ROLES.map((r) => r.key);
   assert.ok(Math.abs(keys.indexOf('newvideos') - keys.indexOf('releases')) <= 2); // next to the other ping roles
   const ids = rolesMessage({ channels: {} }).components.flatMap((row) => row.components.map((b) => b.data.custom_id));
-  assert.ok(ids.includes('role:newvideos'));
+  assert.ok(!ids.includes('role:newvideos'));
   assert.ok(ids.every((id) => ROLES.some((r) => `role:${r.key}` === id && r.self)));
-  assert.match(rolesMessage({ channels: {} }).embeds[0].data.description, /🎬 every new video/);
+  assert.doesNotMatch(rolesMessage({ channels: {} }).embeds[0].data.description, /🎬/);
+  const { readFileSync } = await import('node:fs');
+  assert.doesNotMatch(readFileSync(new URL('../src/setup.js', import.meta.url), 'utf8'), /r\.newvideos/, 'no Onboarding answer');
+  const { DEFAULT_CHANNELS, LAYOUT } = await import('../src/config.js');
+  assert.ok(!DEFAULT_CHANNELS.includes('ludovicvideos'));
+  assert.ok(LAYOUT.some((g) => g.channels.some((c) => c.key === 'ludovicvideos')), 'the channel stays');
+  // a button on an old message still toggles the role (it is still a self role)
+  const core = await import('../src/core.js');
+  const { onButton } = await import('../src/features/community.js');
+  core.state.roles.newvideos = '777';
+  const added = [], replies = [];
+  const i = { customId: 'role:newvideos', member: { roles: { cache: new Map(), add: async (id) => added.push(id), remove: async () => {} } }, reply: async (r) => replies.push(r) };
+  assert.equal(await onButton(i), true);
+  assert.deepEqual(added, ['777']);
+  assert.match(replies[0].content, /Added \*\*🎬 Videos\*\*/);
 });

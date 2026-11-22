@@ -44,8 +44,12 @@ export function kind(repo, tag) {
 
 export const NIGHTLY = 'nightly';
 
-// Whether #releases announces it: Horizon's game and launcher releases only.
+// Whether Kira announces it: Horizon's game and launcher releases only.
 export const announced = (repo, release) => kind(repo, release.tag_name) !== 'generic';
+
+// Where it goes (a LAYOUT key): the game in #releases; launcher versions in #dev-updates (2026-11-22: #releases is
+// for the game only), mentioning nobody.
+export const releaseChannel = (repo, release) => (kind(repo, release.tag_name) === 'launcher' ? 'updates' : 'releases');
 
 // Cut to `n` characters with an ellipsis, at a word boundary when one is close.
 const clipTo = (s, n) => {
@@ -166,13 +170,13 @@ export function releaseMessage(repo, release, role, since = []) {
       const changes = bullets(release.body, '(?:New|Fixed|Changed|Changes)');
       const what = changes.length ? bulletField(changes, 800) : firstLines(release.body, 800);
       return {
-        content: `${ping}${title}`,
+        content: title,
         embeds: [{
           color: COLOR, title, url: release.html_url,
           description: [what, `Your launcher updates itself; new here? [Download it](${LINKS.horizonLauncher}).`].filter(Boolean).join('\n\n'),
           footer,
         }],
-        allowedMentions,
+        allowedMentions: { parse: [], roles: [] }, // in #dev-updates: never a ping (a normal post, not @silent)
       };
     }
     default: {
