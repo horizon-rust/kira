@@ -13,6 +13,7 @@ process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-additive-')), 'st
 const { LAYOUT, ROLES, GUILD_ID, OWNER_ID } = await import('../src/config.js');
 const { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags, requiresTag } = await import('../src/layout-diff.js');
 const { HOWTO } = await import('../src/config.js');
+const { channelData } = await import('../src/setup-steps.js');
 const { linkify, handles, plain, channelTopic } = await import('../src/texts.js');
 const { applyAutomod, automodRules } = await import('../src/automod.js');
 const { overwrites } = await import('../src/permissions.js');
@@ -163,10 +164,12 @@ test('apply keeps the 🔒 Quarantined deny on every managed channel and categor
   assert.equal(keepQuarantine(want, [deny], null), want);
   const appeal = overwrites(ids, spec('appeal'), true);
   assert.equal(keepQuarantine(appeal, [deny], Q), appeal, '#appeal: LAYOUT\'s own overwrite for the role wins');
-  // setup applies it to both channel and category edits
+  // setup applies it to category edits, and to channel edits through channelData (shared with /kira-setup)
   const src = readFileSync(new URL('../src/setup.js', import.meta.url), 'utf8');
   assert.match(src, /cat\.edit\(\{ \.\.\.catData, permissionOverwrites: keepQuarantine\(/);
-  assert.match(src, /permissionOverwrites: keepQuarantine\(overwrites\(guild, spec, group\.staff\), existingOverwrites\(ch\)/);
+  assert.match(src, /channelData\(\{ spec, cat, ch, state, overwrites: overwrites\(guild, spec, group\.staff\), existing: existingOverwrites\(ch\), quarantine: quarantineId\(\)/);
+  const data = channelData({ spec: spec('translations'), cat: { id: 'cat' }, state: { channels: {} }, overwrites: want, existing: [deny], quarantine: Q });
+  assert.deepEqual(data.permissionOverwrites.at(-1), deny, 'channelData keeps the existing deny');
 });
 
 test('a kept forum with no tags (#translation-teams) is made when missing, without stopping setup', () => {
@@ -176,7 +179,8 @@ test('a kept forum with no tags (#translation-teams) is made when missing, witho
   assert.deepEqual(forumTags(teams, [], HOWTO.tag), []);
   assert.equal(requiresTag(teams, forumTags(teams, [], HOWTO.tag)), false, 'no RequireTag without tags: people can still post');
   assert.equal(requiresTag(spec('horizonsupport'), forumTags(spec('horizonsupport'), [], HOWTO.tag)), true);
-  assert.match(readFileSync(new URL('../src/setup.js', import.meta.url), 'utf8'), /data\.flags = requiresTag\(spec, data\.availableTags\)/);
+  assert.equal(channelData({ spec: teams, cat: { id: 'cat' }, state: { channels: {} }, overwrites: [] }).flags, 0, 'setup sets no RequireTag on it');
+  assert.ok(channelData({ spec: spec('horizonsupport'), cat: { id: 'cat' }, state: { channels: {} }, overwrites: [] }).flags > 0);
   assert.ok(layoutDiff({ layout: LAYOUT, live: live.filter((c) => c.id !== teams.id), state: { channels: {}, roles: {} } }).includes('create #🌐・translation-teams in Languages'));
   for (const s of specs.filter((x) => x.type === 'forum')) assert.ok(Array.isArray(forumTags(s, [], HOWTO.tag)), s.key);
   const support = forumTags(spec('horizonsupport'), [{ id: '9', name: 'launcher' }], HOWTO.tag);

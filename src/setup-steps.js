@@ -1,0 +1,90 @@
+// What `npm run setup` (src/setup.js) and `/kira-setup` (src/features/setupcmd.js) both build from config.js: a
+// channel's settings, the Onboarding body, Kira's own text posts. Pure: no Discord connection, nothing runs on import.
+import { ChannelType, ForumLayoutType, SortOrderType, ChannelFlags, EmbedBuilder } from 'discord.js';
+import { COLOR, RULES, RULES_FOOTER, LAYOUT, PINS, HOWTO, DEFAULT_CHANNELS } from './config.js';
+import { linkify, faqMessages, channelTopic, startPost, linkRows } from './texts.js';
+import { keepQuarantine, forumTags, requiresTag } from './layout-diff.js';
+
+export const TYPES = { text: ChannelType.GuildText, voice: ChannelType.GuildVoice, forum: ChannelType.GuildForum, announcement: ChannelType.GuildAnnouncement };
+
+// A channel's settings as setup sets them (discord.js names): `overwrites` the LAYOUT overwrites, `existing` the
+// channel's current overwrites (its 🔒 Quarantined deny is kept), `ch` the channel when it exists (forum tag ids kept).
+export function channelData({ spec, cat, ch, state, overwrites, existing = [], quarantine, bitrate }) {
+  const data = { name: spec.name, parent: cat.id, permissionOverwrites: keepQuarantine(overwrites, existing, quarantine) };
+  if (spec.type === 'voice') data.bitrate = spec.bitrate ?? bitrate;
+  else { data.topic = spec.topic ?? null; data.rateLimitPerUser = spec.slowmode ?? 0; }
+  if (spec.type === 'forum') {
+    data.availableTags = forumTags(spec, ch?.availableTags ?? [], HOWTO.tag); // the guide post carries the "read me" tag
+    data.topic = channelTopic(spec, state);
+    data.defaultForumLayout = spec.gallery ? ForumLayoutType.GalleryView : ForumLayoutType.ListView;
+    data.defaultSortOrder = SortOrderType.CreationDate;
+    data.defaultReactionEmoji = spec.reaction ? { id: null, name: spec.reaction } : null;
+    data.rateLimitPerUser = Math.min(spec.every ?? 0, 21600);            // time between two posts by the same member
+    data.defaultThreadRateLimitPerUser = 0;              // and between two replies inside a post (none)
+    data.flags = requiresTag(spec, data.availableTags) ? ChannelFlags.RequireTag : 0;
+  } else if (spec.type !== 'voice' && spec.topic) data.topic = channelTopic(spec, state);
+  return data;
+}
+
+// The Onboarding (PUT /guilds/:id/onboarding). `id()` makes each prompt's and option's id (snowflake-like).
+export function onboardingBody(state, id) {
+  const c = state.channels, r = state.roles;
+  const option = (emoji, title, description, roles, channels) => ({ id: id(), emoji_name: emoji, title, description, role_ids: roles.filter(Boolean), channel_ids: channels.filter(Boolean) });
+  return {
+    enabled: true,
+    mode: 0,
+    // Everyone sees these; the answers below add the rest.
+    default_channel_ids: DEFAULT_CHANNELS.map((k) => c[k]),
+    prompts: [
+      {
+        id: id(), type: 0, title: 'What brings you to Horizon?', single_select: false, required: false, in_onboarding: true,
+        options: [
+          option('🎮', 'Playing it', 'Download, help, chat, share your creations', [], [c.welcome, c.horizonsupport, c.horizonchat, c.showcase]),
+          option('🐛', 'Testing and bug reports', 'Find bugs and report them', [], [c.horizonbugs, c.releases]),
+          option('💡', 'Ideas', 'Suggest and vote on what comes next', [], [c.horizonideas]),
+          // No role: 🛠️ Contributor is earned with a merged PR and /verify-github (src/features/contributors.js).
+          option('🛠️', 'Contributing code', 'Claim an issue, follow what gets merged, connect your AI agent', [], [c.updates, c.contributors]),
+          option('🧩', 'Modding', 'Make or use mods for Horizon', [r.modder], [c.horizonideas]),
+          option('👀', 'Just following', 'News and hanging out', [], [c.general, c.announcements]),
+        ],
+      },
+      {
+        id: id(), type: 0, title: 'Want to be pinged?', single_select: false, required: false, in_onboarding: true,
+        options: [
+          option('📣', 'Big news', 'Major Horizon announcements', [r.horizon], []),
+          option('📦', 'Every release', 'Each new Horizon version', [r.releases], []),
+        ],
+      },
+    ],
+  };
+}
+// The channel and role keys the Onboarding names: all must resolve before it is sent.
+export const ONBOARDING_CHANNELS = [...new Set([...DEFAULT_CHANNELS, 'welcome', 'horizonsupport', 'horizonchat', 'showcase', 'horizonbugs', 'releases', 'horizonideas', 'updates', 'contributors', 'general', 'announcements'])];
+export const ONBOARDING_ROLES = ['modder', 'horizon', 'releases'];
+
+// Kira's own messages, in the order setup posts them: { key (state.messages), channel (LAYOUT key), payload, pin }.
+// The forum guides ("How to post here") are threads, listed by forumGuides().
+export function textPosts(state) {
+  const L = (t) => linkify(t, state);
+  const [faq, faqMore] = faqMessages(state);
+  const out = [
+    { key: 'welcome', channel: 'welcome', payload: startPost(state) },
+    {
+      key: 'rules', channel: 'rules', payload: {
+        embeds: [new EmbedBuilder().setColor(COLOR).setTitle('Rules')
+          .setDescription(L(RULES.map(([t, d], i) => `**${i + 1}. ${t}**\n${d}`).join('\n\n')))
+          .setFooter({ text: RULES_FOOTER })],
+        components: linkRows([['Discord Community Guidelines', 'https://discord.com/guidelines']]),
+      },
+    },
+    // Two messages: Discord refuses a message whose embeds add up to more than 6000 characters (2026-10-30).
+    { key: 'faq', channel: 'faq', payload: faq },
+    { key: 'faqmore', channel: 'faq', payload: faqMore },
+  ];
+  for (const group of LAYOUT) for (const spec of group.channels) {
+    if (spec.pin) out.push({ key: 'pin:' + spec.key, channel: spec.key, payload: { content: L(PINS[spec.pin]) }, pin: true });
+  }
+  return out;
+}
+// Each forum with a template gets ONE locked, pinned "How to post here" post: its guide and template.
+export const forumGuides = () => LAYOUT.flatMap((g) => g.channels).filter((spec) => spec.type === 'forum' && spec.template);
