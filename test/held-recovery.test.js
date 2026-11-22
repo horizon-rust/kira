@@ -159,6 +159,8 @@ test('a held poll is retried every minute, before its deadline, and sends no rem
   assert.equal(dms.length, dmsBefore, 'no reminder for a held poll');
   assert.ok(core.state.polls[p.id].held);
   assert.equal(warned(), warnings);
+  assert.equal(await poll.cancel(p, 'test'), false, 'a held poll is not cancelled');
+  assert.ok(core.state.polls[p.id]);
   repair();
   await poll.tick(p.endsAt - 2 * H + 60_001);
   assert.equal(core.state.polls[p.id], undefined, 'recorded before its deadline');
