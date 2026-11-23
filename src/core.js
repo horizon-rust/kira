@@ -1,6 +1,6 @@
 // What every feature module shares: the client, the state, channel lookup, the mod log.
 import { Client, GatewayIntentBits, Partials, EmbedBuilder, PermissionFlagsBits as P } from 'discord.js';
-import { channelBinding } from './config.js';
+import { channelBinding, UNMANAGED_CHANNEL_IDS } from './config.js';
 import { load, save } from './store.js';
 
 export const state = load();
@@ -31,6 +31,14 @@ export const quietDeletes = new Set();
 
 // Setup's channels (state.channels), else the ones Kira made herself because setup hadn't yet (state.ownChannels).
 export const channel = (key) => client.channels.cache.get(channelBinding(state.channels, key) ?? channelBinding(state.ownChannels, key));
+// Queued work may outlive a public channel. Use the current cache entry even for a thread's parent.
+export function canReviewChannel(id, parentId) {
+  const retired = [id, parentId].find((key) => UNMANAGED_CHANNEL_IDS.has(key));
+  if (!retired) return true;
+  const ch = client.channels.cache.get(retired);
+  return !!ch?.permissionsFor(ch.guild.roles.everyone)?.has(P.ViewChannel);
+}
+
 export const isStaff = (member) => !!member?.permissions?.has(P.ManageMessages);
 export const clip = (s, n = 1000) => ((s ?? '').length > n ? s.slice(0, n - 1) + '…' : s) || '*(no text)*';
 export const ago = (date) => {

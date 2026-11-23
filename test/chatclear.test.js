@@ -113,3 +113,18 @@ test('quarantine setup protects a public retired channel and leaves its Team-onl
     assert.equal(writes.length, 1);
   }
 });
+
+test('/pull preserves both endpoints of a retired voice channel', async () => {
+  const { handlers } = await import('../src/features/rooms.js');
+  const active = { id: 'elsewhere', name: 'room' }, retired = { id: '1559251825683730614' };
+  const moved = [];
+  const pull = (from, to) => handlers.pull({
+    member: { voice: { channel: to } }, options: { getUser: () => ({ id: 'guest' }) }, user: { tag: 'mod' },
+    guild: { members: { fetch: async () => ({ voice: { channel: from, setChannel: async (ch) => moved.push(ch.id) } }) } },
+    reply: async (p) => p.content,
+  });
+  assert.match(await pull(retired, active), /retired voice/);
+  assert.match(await pull(active, retired), /retired voice/);
+  await pull({ id: 'source' }, active);
+  assert.deepEqual(moved, [active.id]);
+});

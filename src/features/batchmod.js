@@ -24,7 +24,7 @@ import {
   StringSelectMenuBuilder, ChannelType,
 } from 'discord.js';
 import { BATCH, GUILD_ID, LAYOUT, OWNER_ID } from '../config.js';
-import { client, state, save, channel, isStaff, clip, human, parseDuration, quietDeletes } from '../core.js';
+import { client, state, save, channel, canReviewChannel, isStaff, clip, human, parseDuration, quietDeletes } from '../core.js';
 import * as kit from '../batch-kit.js';
 import * as imageKit from '../image-kit.js';
 import * as mk from '../modcase-kit.js';
@@ -59,6 +59,7 @@ const EXCLUDED = new Set([
 const eligibleCache = new Map(); // channelId → { ok, at }
 export function eligible(ch, now = Date.now()) {
   if (!ch || (ch.guildId && ch.guildId !== GUILD_ID)) return false;
+  if (!canReviewChannel(ch.id, ch.parentId)) return false;
   const hit = eligibleCache.get(ch.id);
   if (hit && now - hit.at < 10 * 60_000) return hit.ok;
   let ok = true;
@@ -82,7 +83,7 @@ function snap(msg) {
   const text = String(msg.content ?? '').replace(/<@!?(\d+)>/g, (_, id) => `@${msg.mentions?.users?.get?.(id)?.username ?? 'someone'}`)
     + (msg.stickers?.size ? ` [sticker: ${[...msg.stickers.values()].map((s) => s.name).join(', ')}]` : '');
   return {
-    id: msg.id, channelId: msg.channelId, userId: msg.author.id,
+    id: msg.id, channelId: msg.channelId, parentId: msg.channel?.parentId, userId: msg.author.id,
     name: msg.member?.displayName ?? msg.author.globalName ?? msg.author.username ?? 'someone',
     tag: msg.author.tag ?? msg.author.username ?? null,
     at: msg.createdTimestamp ?? Date.now(), text,
@@ -154,8 +155,12 @@ export async function closeWindow(channelId) {
   try {
     const w = book.take(channelId);
     if (!w) return null;
+    const { parentId } = w.fresh[0];
+    const canRead = () => canReviewChannel(channelId, parentId);
+    if (!canRead()) return null;
     if (!w.fresh.some((s) => !s.exempt)) { store.lastRead[channelId] = w.fresh.at(-1).id; return null; } // staff only: nothing to judge
     await topUp(channelId, w);
+    if (!canRead()) return null;
     const ch = client.channels.cache.get(channelId);
     const users = new Map();
     for (const s of [...w.context, ...w.fresh]) {
@@ -168,11 +173,14 @@ export async function closeWindow(channelId) {
     const r = await kiraAi.moderateWindow({ channel: name, topic: ch?.topic ?? ch?.parent?.topic ?? '', context: w.context, fresh: w.fresh, users }, { exempt: (id) => !!users.get(id)?.exempt });
     store.lastRead[channelId] = w.fresh.at(-1).id;
     save();
-    if (!r) return null;
+    if (!r || !canRead()) return null;
     const meta = { channelId, window: { fresh: w.fresh.length, context: w.context.length }, model: r.model };
     const routes = r.incidents.map((inc) => kit.route(inc, BATCH, { fallback: store.fallback }));
     console.log(`batch${BATCH.mode === 'dry' ? ' (dry run)' : ''}: #${name} ${w.fresh.length} new + ${w.context.length} earlier → ${r.incidents.length ? r.incidents.map((inc, i) => `${routes[i]} ${inc.category} ${inc.confidence}`).join(', ') : 'nothing'}${r.dropped?.length ? ` (dropped: ${r.dropped.join(', ')})` : ''}, $${r.cost.toFixed(5)}`);
-    for (const [i, inc] of r.incidents.entries()) await handle(inc, routes[i], meta).catch((e) => console.error('batch incident', e));
+    for (const [i, inc] of r.incidents.entries()) {
+      if (!canRead()) break;
+      await handle(inc, routes[i], meta).catch((e) => console.error('batch incident', e));
+    }
     return { ...r, routes };
   } finally {
     closing.delete(channelId);
@@ -217,7 +225,7 @@ async function fetchImage(f) {
 async function readImages({ snap: s, files }) {
   const name = client.channels.cache.get(s.channelId)?.name ?? 'unknown';
   for (const f of files) {
-    if (!kiraAi.imageActive()) return;
+    if (!kiraAi.imageActive() || !canReviewChannel(s.channelId, s.parentId)) return;
     let img;
     try {
       img = await fetchImage(f);
@@ -225,8 +233,10 @@ async function readImages({ snap: s, files }) {
       console.error(`image lane: ${s.id} not fetched (${clip(e.message, 80)})`);
       continue;
     }
+    if (!canReviewChannel(s.channelId, s.parentId)) return;
     const r = await kiraAi.classifyImage({ ...img, name: f.name, text: s.text, channel: name });
     img = null;
+    if (!canReviewChannel(s.channelId, s.parentId)) return;
     if (!r) continue;
     const v = r.verdict;
     const kind = imageKit.route(v, BATCH);
@@ -335,6 +345,7 @@ async function deleteMessages(list) {
   let n = 0;
   for (const s of list) {
     const ch = client.channels.cache.get(s.channelId) ?? await client.channels.fetch(s.channelId).catch(() => null);
+    if (!ch || !canReviewChannel(ch.id, ch.parentId)) continue;
     quietDeletes.add(s.id); // the case holds them: no "message deleted" line
     if (await ch?.messages?.delete(s.id).then(() => true, () => false)) n++;
     else quietDeletes.delete(s.id);
@@ -556,7 +567,7 @@ export function setup() {
       await (i.deferred || i.replied ? i.followUp(ephemeral(`Something went wrong: ${clip(e.message, 200)}`)) : i.reply(ephemeral(`Something went wrong: ${clip(e.message, 200)}`))).catch(() => {});
     });
   });
-  client.on('messageUpdate', (before, after) => { if (after.guildId === GUILD_ID && after.content != null) edit(after.id, after.content); });
+  client.on('messageUpdate', (before, after) => { if (after.guildId === GUILD_ID && after.content != null && after.channel && canReviewChannel(after.channelId, after.channel.parentId)) edit(after.id, after.content); });
   client.on('channelUpdate', () => eligibleCache.clear()); // a category's permissions change its channels too
   setInterval(() => { for (const id of book.due()) closeWindow(id).catch((e) => console.error('batch window', e)); }, 30_000).unref?.();
   setInterval(() => hourly().catch((e) => console.error('batch hourly', e)), 3_600_000).unref?.();

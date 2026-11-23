@@ -5,7 +5,7 @@ import {
   MessageFlags, GuildVerificationLevel, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
 } from 'discord.js';
 import { GUILD_ID, OWNER_ID, MOD, LAYOUT, AI, RULES, isRetiredChannel, channelBinding } from '../config.js';
-import { client, state, save, channel, isStaff, clip, ago, modlog, parseDuration, human, quietDeletes } from '../core.js';
+import { client, state, save, channel, canReviewChannel, isStaff, clip, ago, modlog, parseDuration, human, quietDeletes } from '../core.js';
 import { linkify } from '../texts.js';
 import * as kiraAi from './ai.js';
 import * as batch from './batchmod.js';
@@ -450,7 +450,7 @@ function queueAi(msg) {
     q.timer.unref?.();
     pending.set(msg.channelId, q);
   }
-  q.items.push({ msg, scope });
+  q.items.push({ msg, scope, parentId: msg.channel?.parentId });
   if (q.items.length >= AI.modBatchMax) flushAi(msg.channelId).catch(console.error);
 }
 function dropAi(id) {
@@ -462,7 +462,7 @@ async function flushAi(channelId) {
   if (!q) return;
   pending.delete(channelId);
   clearTimeout(q.timer);
-  if (!q.items.length) return;
+  if (!q.items.length || !canReviewChannel(channelId, q.items[0].parentId)) return;
   const r = await kiraAi.moderateBatch(q.items.map(({ msg }) => ({
     author: msg.member?.displayName ?? msg.author?.username ?? 'someone', channel: msg.channel?.name ?? 'unknown', text: msg.content,
   })));
@@ -472,8 +472,8 @@ async function flushAi(channelId) {
 
 const ruleName = (n) => (n ? `${n}. ${RULES[n - 1]?.[0] ?? '?'}` : 'none named');
 
-async function aiAct({ msg, scope }, v, call) {
-  if (v.verdict === 'ok') return;
+async function aiAct({ msg, scope, parentId }, v, call) {
+  if (v.verdict === 'ok' || !canReviewChannel(msg.channelId, parentId)) return;
   const who = `<@${msg.author.id}> (${msg.author.tag ?? msg.author.username}) in <#${msg.channelId}>`;
   const fields = [
     { name: 'Original', value: clip(msg.content, 1000) },
