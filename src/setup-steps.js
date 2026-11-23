@@ -1,9 +1,18 @@
 // What `npm run setup` (src/setup.js) and `/kira-setup` (src/features/setupcmd.js) both build from config.js: a
 // channel's settings, the Onboarding body, Kira's own text posts. Pure: no Discord connection, nothing runs on import.
 import { ChannelType, ForumLayoutType, SortOrderType, ChannelFlags, EmbedBuilder } from 'discord.js';
-import { COLOR, RULES, RULES_FOOTER, LAYOUT, PINS, HOWTO, GUILD_ID, HORIZON_GUILD_ID, DEFAULT_CHANNELS, RETIRED_DEFAULT_IDS, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_ID } from './config.js';
+import { COLOR, RULES, RULES_FOOTER, LAYOUT, PINS, HOWTO, GUILD_ID, HORIZON_GUILD_ID, DEFAULT_CHANNELS, RETIRED_DEFAULT_IDS, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_ID, STAFF_LOG_CHANNEL_ID } from './config.js';
 import { linkify, faqMessages, channelTopic, startPost, linkRows } from './texts.js';
 import { keepQuarantine, forumTags, requiresTag } from './layout-diff.js';
+
+// Discord's "Community Updates" channel: a staff-only text channel that exists in this guild, in order #staff-log (setup's
+// id, else Horizon's), then #mod-log, which LAYOUT makes everywhere. Discord refuses to turn Community on without one.
+export function updatesChannelId(guild, state) {
+  const there = (id) => (id && guild.channels.cache.has(id) ? id : null);
+  const id = there(state.channels?.stafflog) ?? there(STAFF_LOG_CHANNEL_ID) ?? there(state.channels?.modlog);
+  if (!id) throw new Error('no staff-only channel to send Discord\'s Community updates to (#staff-log or #mod-log); setup stopped before turning Community on');
+  return id;
+}
 
 export const TYPES = { text: ChannelType.GuildText, voice: ChannelType.GuildVoice, forum: ChannelType.GuildForum, announcement: ChannelType.GuildAnnouncement };
 

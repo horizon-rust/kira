@@ -99,7 +99,7 @@ test('label owners: a `translations` label pings and assigns the translations co
 });
 
 test('#sponsors: last in Start here, and the start post points to it in one line', () => {
-  const start = cfg.LAYOUT.find((g) => g.key === 'start').channels.filter((c) => !c.keep).map((c) => c.key);
+  const start = cfg.LAYOUT.find((g) => g.key === 'start').channels.filter((c) => !c.keep || c.key === 'sponsors').map((c) => c.key); // sponsors is kept (on hold) but still last
   assert.equal(start.at(-1), 'sponsors');
   assert.ok(!cfg.LAYOUT.find((g) => g.key === 'general').channels.some((c) => c.key === 'sponsors'));
   const line = cfg.WELCOME.description.split('\n').filter((l) => /Support Horizon/.test(l));

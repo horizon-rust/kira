@@ -82,6 +82,9 @@ function checkRoleIds(ctx, keys, what) {
   const bad = keys.map((k) => [k, ctx.state.roles?.[k] && otherClaim(claims, k, ctx.state.roles[k])]).filter(([, o]) => o);
   if (bad.length) throw new Refused(`${bad.map(([k, o]) => `binding for role ${k} points at ${o}`).join('; ')}: ${what} not planned`);
 }
+// A channel Kira's state binds to a layout key, by setup (`channels`) or found by name (`ownChannels`).
+const isBound = (state, id) => [state.channels, state.ownChannels].some((m) => Object.values(m ?? {}).includes(id));
+
 async function planLayout(ctx) {
   checkRoleIds(ctx, Object.keys(ctx.state.roles ?? {}), 'the layout (its permission overwrites name these roles)');
   const live = await liveChannels(ctx);
@@ -101,7 +104,7 @@ async function planLayout(ctx) {
     const ch = live.find((c) => c.id === want.id);
     if (!ch) continue; // gone already
     if (ch.name !== want.name || ch.type !== want.type) { notesOf.push(`#${ch.name} (${want.id}) is not deleted: it is not "${want.name}" any more`); continue; }
-    if (Object.values(ctx.state.channels ?? {}).includes(want.id)) { notesOf.push(`${want.name} (${want.id}) is not deleted: Kira's state binds it to a layout key`); continue; }
+    if (isBound(ctx.state, want.id)) { notesOf.push(`${want.name} (${want.id}) is not deleted: Kira's state binds it to a layout key`); continue; }
     ops.push({ line: `delete the voice channel #${ch.name} (${ch.id}), as the owner asked`, kind: 'delete', do: 'deleteChannel', id: ch.id, body: { name: want.name, type: want.type } });
   }
   for (const o of ops) {
@@ -625,7 +628,7 @@ async function run(o, ctx, made, part) {
       // Read again right before the write: only the channel the plan named (same name and type) is deleted.
       const ch = await part('read the channel again', () => rest.get(Routes.channel(o.id)));
       if (!ch || ch.name !== o.body.name || ch.type !== o.body.type || ch.guild_id && ch.guild_id !== guildId) throw new Refused('the channel is not the one the plan named any more; get a fresh plan');
-      if (Object.values(state.channels ?? {}).includes(o.id)) throw new Refused("Kira's state binds this channel to a layout key; get a fresh plan");
+      if (isBound(state, o.id)) throw new Refused("Kira's state binds this channel to a layout key; get a fresh plan");
       return write('deleted', () => rest.delete(Routes.channel(o.id), { reason: 'kira-setup: deleted at the owner\'s request' }));
     }
     case 'patchChannel': return write('changed', () => rest.patch(Routes.channel(o.id), { body: o.body, reason: 'kira-setup' }));

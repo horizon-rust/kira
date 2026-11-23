@@ -11,7 +11,7 @@ process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-batch-')), 'state
 process.env.KIRA_AI = 'mentions';
 process.env.ANTHROPIC_API_KEY = 'test-key-not-used';
 process.env.KIRA_BATCH = 'on';
-const { Collection, ChannelType } = await import('discord.js');
+const { Collection, ChannelType, PermissionFlagsBits, PermissionsBitField } = await import('discord.js');
 const { BATCH, GUILD_ID, RULES } = await import('../src/config.js');
 const core = await import('../src/core.js');
 const ai = await import('../src/ai.js');
@@ -219,9 +219,11 @@ const posted = [];
 const edits = [];
 const deleted = [];
 const everyone = { id: GUILD_ID };
-const channelOf = (id, name, { visible = true, type = ChannelType.GuildText } = {}) => ({
-  id, name, type, guildId: GUILD_ID, guild: { roles: { everyone } }, parentId: null, isThread: () => false,
-  permissionsFor: () => ({ has: () => visible }),
+// `overwrites`: [{ id, deny }] on the channel itself; `read: false`: @everyone may not read its history (a voice chat).
+const channelOf = (id, name, { visible = true, read = true, type = ChannelType.GuildText, overwrites = [], parent = null, partial = false } = {}) => ({
+  id, name, type, partial, guildId: GUILD_ID, guild: { roles: { everyone } }, parentId: parent?.id ?? null, parent, isThread: () => false,
+  permissionsFor: () => ({ has: (bits) => visible && (read || !(BigInt(bits) & PermissionFlagsBits.ReadMessageHistory)) }),
+  permissionOverwrites: { cache: new Map(overwrites.map((o) => [o.id, { id: o.id, deny: new PermissionsBitField(o.deny) }])) },
   messages: { fetch: async () => new Collection(), delete: async (mid) => { deleted.push(mid); } },
 });
 core.client.channels.cache.set('c1', channelOf('c1', 'general'));
@@ -512,4 +514,27 @@ test('mod-log: deleted and edited messages from #council, #horizon-team, private
   }
   assert.equal(await seen(core.client.channels.cache.get('c1')), 2, 'a public channel: one line for the delete, one for the edit');
   assert.equal(await seen(threadOf('t6', core.client.channels.cache.get('c1'))), 2, 'a thread of a public channel');
+});
+
+test('private-channel check fails closed: role denials, unreadable history, partial or unresolved channels, an unbound child of the staff category', () => {
+  const pub = core.client.channels.cache.get('c1');
+  const DENY_VIEW = String(PermissionFlagsBits.ViewChannel), DENY_READ = String(PermissionFlagsBits.ReadMessageHistory);
+  assert.equal(bm.privateChannel(pub), false, 'a public channel');
+  assert.equal(bm.privateChannel(channelOf('q', 'q', { overwrites: [{ id: core.state.roles.quarantined ?? '1566489487654002763', deny: DENY_VIEW }] })), false, 'the Quarantined role is denied everywhere');
+  assert.equal(bm.privateChannel(channelOf('r', 'r', { overwrites: [{ id: 'SOMEROLE', deny: DENY_VIEW }] })), true, 'a role denied View Channel');
+  assert.equal(bm.privateChannel(channelOf('m', 'm', { overwrites: [{ id: 'SOMEMEMBER', deny: DENY_READ }] })), true, 'a member denied Read Message History');
+  assert.equal(bm.privateChannel(channelOf('v', 'voice', { type: ChannelType.GuildVoice, read: false })), true, 'a voice chat @everyone cannot read back');
+  assert.equal(bm.privateChannel(channelOf('p', 'partial', { partial: true })), true, 'partial');
+  assert.equal(bm.privateChannel({ ...channelOf('n', 'no-perms'), permissionsFor: () => null }), true, 'no permission result');
+  assert.equal(bm.privateChannel({ ...channelOf('n2', 'no-everyone'), guild: { roles: {} } }), true, '@everyone not resolved');
+  assert.equal(bm.privateChannel({ ...channelOf('n3', 'no-overwrites'), permissionOverwrites: undefined }), true, 'overwrites unavailable');
+  assert.equal(bm.privateChannel({ ...channelOf('o', 'orphan'), parentId: 'gone', parent: null }), true, 'its category cannot be found');
+  const cat = channelOf('catx', 'Some category', { type: ChannelType.GuildCategory, overwrites: [{ id: 'SOMEROLE', deny: DENY_VIEW }] });
+  assert.equal(bm.privateChannel(channelOf('k', 'child', { parent: cat })), true, 'the category denies a role');
+  // setup stores the staff category as `cat:staff`; an unbound child of it is private by that binding alone
+  core.state.channels['cat:staff'] = 'staffcat';
+  const staffCat = channelOf('staffcat', 'Staff', { type: ChannelType.GuildCategory });
+  assert.equal(bm.privateChannel(channelOf('s', 'new-staff-room', { parent: staffCat })), true, 'unbound child of cat:staff');
+  delete core.state.channels['cat:staff'];
+  assert.equal(bm.privateChannel(channelOf('s2', 'public-child', { parent: staffCat })), false, 'the same child once the category is not the staff one');
 });

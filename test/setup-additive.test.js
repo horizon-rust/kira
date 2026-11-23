@@ -32,7 +32,7 @@ const NEW_CHANNELS = [];
 // Made after 2026-11-01 (#modding, the mod-case channels, the two translation channels).
 const SKIPPED = ['appeal', 'joinleave', 'kirahandoffs', 'modactions', 'modding', 'modflags', 'translations', 'translationteams'];
 // Recorded, never moved or edited: outside their group's category (no-text) or managed by hand.
-const KEPT = ['honeypot', 'modding', 'translationteams'];
+const KEPT = ['honeypot', 'sponsors', 'modding', 'translationteams']; // sponsors: on hold (owner), never edited by the layout
 const structure = (lines) => lines.filter((l) => /^(rename|retype|move|bitrate)/.test(l) || / category /.test(l));
 
 test('layout preserves a category ACL when a reserved channel is synced to it', () => {
@@ -104,9 +104,9 @@ test('setup.js refuses a bad command line before it touches anything', () => {
   }
 });
 
-test('LAYOUT changes the 2026-11-22 v3 fixture by renaming the existing general chat', () => {
+test('LAYOUT changes the 2026-11-22 v3 fixture by renaming the general chat and moving #kira-handoffs (2026-11-23) to Development', () => {
   const state = { channels: {}, roles: {} };
-  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), ['rename #💬・general → "💬・general-chat"']);
+  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), ['rename #💬・general → "💬・general-chat"', 'move #kira-handoffs to Development']);
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /overwrites|topic of #(🚫・no-text|🌐・translation-teams)/.test(l)));
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /category/.test(l)), 'no category to make, rename or reorder');
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => / order /.test(l)), 'categories and channels in the live order');
@@ -416,4 +416,26 @@ test('automod: existing rules are left alone unless update is asked; missing one
 
 test('every channel type LAYOUT uses is known', () => {
   for (const c of specs) assert.ok(c.type in TYPE_OF, c.key);
+});
+
+test('#💚・sponsors is on hold (owner): bound, with a different topic and overwrites, no layout write ever touches it', () => {
+  const SPONSORS = '1564991842863419537';
+  const drifted = structuredClone(live).map((c) => (c.id === SPONSORS ? { ...c, topic: 'older text', permission_overwrites: [{ id: GUILD_ID, type: 0, allow: '0', deny: '0' }] } : c));
+  const state = { channels: { sponsors: SPONSORS }, roles: {} };
+  const wanted = () => [{ id: GUILD_ID, type: 0, allow: '0', deny: '1024' }];
+  const ops = layoutOps({ layout: LAYOUT, live: drifted, state, wantedOverwrites: wanted, trusted: true });
+  assert.ok(!ops.some((o) => o.id === SPONSORS || /sponsors/.test(o.line)), ops.filter((o) => /sponsors/.test(o.line)).map((o) => o.line).join('\n'));
+  assert.equal(LAYOUT.flatMap((g) => g.channels).find((c) => c.key === 'sponsors').keep, true);
+});
+
+test('Community updates channel: #staff-log on Horizon, else the #mod-log LAYOUT makes; none is an error, never null', async () => {
+  const { updatesChannelId } = await import('../src/setup-steps.js');
+  const guild = (...ids) => ({ channels: { cache: new Map(ids.map((id) => [id, {}])) } });
+  const STAFF_LOG = '1569665379112853547';
+  assert.equal(updatesChannelId(guild(STAFF_LOG, 'ML'), { channels: { modlog: 'ML' } }), STAFF_LOG, "Horizon's guild");
+  assert.equal(updatesChannelId(guild('SL', STAFF_LOG), { channels: { stafflog: 'SL' } }), 'SL', "setup's own #staff-log wins");
+  assert.equal(updatesChannelId(guild('ML'), { channels: { modlog: 'ML' } }), 'ML', 'a fresh guild: the #mod-log its layout made');
+  assert.equal(updatesChannelId(guild('ML'), { channels: { stafflog: 'GONE', modlog: 'ML' } }), 'ML', 'a stale binding is not used');
+  assert.throws(() => updatesChannelId(guild(), { channels: { modlog: 'ML' } }), /no staff-only channel/);
+  assert.ok(spec('modlog').staff, '#mod-log is staff-only');
 });

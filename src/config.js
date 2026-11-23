@@ -147,6 +147,7 @@ export const MOD_TIERS = {
 // `keep` on a category (no channels): recorded when it exists, never made, edited, moved or deleted.
 // Not in LAYOUT, so never made or touched: the channels archived on 2026-11-22 (introductions, horizon-info,
 // join-server, in Archive), the seven group channels and #community-polls (made by hand), #staff-log, #council-votes.
+// Archived on 2026-11-23 too (private, in Archive): #new-members, #discord-updates, #roadmap-suggestions, #agent-log.
 
 const LINK_OR_FILE = 'a file or a link';
 
@@ -199,7 +200,8 @@ export const LAYOUT = [
       // In 👋 start here (Team, 2026-10-28). Ludovic, 2026-10-28: one channel for every way to support him: the Sculk affiliate link, his GitHub Sponsors (also the
       // org-wide Sponsor button) and, later, a crypto address. Since 2026-11-23 Open Collective is the only funding channel (Ludovic):
       // GitHub Sponsors and crypto are gone; the Sculk affiliate link stays.
-      { key: 'sponsors', name: '💚・sponsors', aka: ['support-horizon'], type: 'text', readonly: true, topic: 'Every way to support Horizon: its Open Collective (opencollective.com/horizonrust, every income and expense public) and Sculk server hosting (affiliate link).' },
+      // On hold (owner, 2026-11-23): `keep`, so the layout never edits it (topic, permissions) until the owner decides.
+      { key: 'sponsors', name: '💚・sponsors', aka: ['support-horizon'], keep: true, type: 'text', readonly: true, topic: 'Every way to support Horizon: its Open Collective (opencollective.com/horizonrust, every income and expense public) and Sculk server hosting (affiliate link).' },
     ],
   },
   {
@@ -270,6 +272,8 @@ export const LAYOUT = [
       { key: 'updates', id: '1563944017610408096', name: '📰・dev-updates', aka: ['📰│updates', '📰・updates', 'updates'], type: 'text', readonly: true, topic: 'What changed in Horizon: merged work grouped by roadmap item, releases, the weekly summary, and the board at a glance. The full kanban and roadmap: playhorizon.dev/hub. Talk about it in #general-chat.' },
       // members: only these roles (and Kira, Ludovic) see it, write and open threads (src/permissions.js).
       { key: 'horizonteam', name: '🌌・horizon-team', type: 'text', members: ['team'], topic: 'Horizon Team only: the maintainers and the core contributors.' },
+      // Horizon Team only (and Kira, the owner), moved here from Staff on 2026-11-23: the mods and Chief of Mods no longer read it.
+      { key: 'kirahandoffs', id: '1566489498056134771', name: 'kira-handoffs', type: 'text', members: ['team'], topic: "Kira's AI: the questions she passes to the team, her answers and their cost." },
     ],
   },
   {
@@ -308,14 +312,11 @@ export const LAYOUT = [
       { key: 'modlog', name: 'mod-log', type: 'text', staff: true, topic: 'Kira logs here: joins (and the invite they used), leaves, deleted and edited messages, warnings, timeouts, bans, raids, AutoMod.' },
       { key: 'reports', name: 'reports', type: 'text', staff: true, topic: 'Reports from members: /report-member and "Report to mods" on a message.' },
       { key: 'modmail', name: 'mod-mail', type: 'text', staff: true, topic: "Members DM Kira; each conversation is a thread here. Write in the thread to answer (start with // for a note they don't see, //close to close)." },
-      { key: 'roadmapsuggestions', name: 'roadmap-suggestions', type: 'text', staff: true, topic: 'The suggestion queue: #suggestions posts. A good one becomes a roadmap item (a pull request to roadmap.toml), never an issue. Kira posts here once ROADMAP_SUGGESTIONS_CHANNEL_ID is this channel\'s ID.' },
-      { key: 'agentlog', name: 'agent-log', type: 'text', staff: true, topic: "Every call contributors' AI agents make through Kira's MCP server: who (the token's owner), which tool, the outcome. Tokens: /agent tokens member:." },
       // Only 🔒 Quarantined members (and the staff) see it, in the staff category; read and press the button only: Kira's pinned "Open appeal" form (src/features/modcases.js).
       { key: 'appeal', id: '1566489489743028314', name: 'appeal', type: 'text', quarantine: true, topic: 'Quarantined? Press "Open appeal" below: a short form the mods read and decide on.' },
       // mod-log split (pointofpressure, 2026-11-01): the numbered cases, joins and leaves, and Kira's AI lines each get their own.
       { key: 'modactions', id: '1566489494721396801', name: 'mod-actions', type: 'text', staff: true, topic: 'The numbered cases: every timeout, quarantine, ban, unban and kick, by a mod or by Kira, and the appeals\' outcomes. The one channel to watch.' },
       { key: 'joinleave', id: '1566489496818815089', name: 'join-leave', type: 'text', staff: true, topic: 'Joins (account age, the invite they used) and leaves, grouped every minute.' },
-      { key: 'kirahandoffs', id: '1566489498056134771', name: 'kira-handoffs', type: 'text', staff: true, topic: "Kira's AI: the questions she passes to the team, her answers and their cost." },
       // Batch moderation's flags and image checks with their buttons, and the weekly accuracy line (rdbt, 2026-11-09: #mod-chat is for the mods talking). Kira makes it at start when missing (src/features/modcases.js).
       { key: 'modflags', id: '1569153649572184208', name: 'mod-flags', type: 'text', staff: true, topic: "Kira's batch moderation: the flags (and image checks) with Confirm / Dismiss / Change action, CSAM alerts, and Monday's accuracy line. Mods decide here; talk in #mod-chat." },
     ],

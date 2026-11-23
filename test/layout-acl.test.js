@@ -64,7 +64,7 @@ test('both layout planners preserve the recovered language and posting ACLs and 
     exact[key] = [bot, role(everyone, '0', '1024'), ...[JMOD, SMOD, TEAM, CHIEF, language].map((id) => role(id, '1024')), lead, quarantine];
   }
   exact.dutch.push(member(CHANNEL_MODS.dutch[0], '2251816993562624'));
-  const readonly = ['welcome', 'rules', 'faq', 'announcements', 'releases', 'sponsors', 'halloffame', 'updates', 'serverchat'];
+  const readonly = ['welcome', 'rules', 'faq', 'announcements', 'releases', 'halloffame', 'updates', 'serverchat'];
   for (const key of readonly) {
     exact[key] = [role(everyone, '0', '377957124096'), role(TEAM, '2048'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), quarantine];
     if (key !== 'serverchat') exact[key].push(bot, member(POSTER, '2048'), member(LIMITED, '0', '2048'));
@@ -169,4 +169,16 @@ test('step layout: the locked voice channel 🎙️ ludovic is in the plan as a 
   state.channels.something = VOICE;
   assert.ok(!(await plan('layout', ctx)).ops.some((o) => o.kind === 'delete'));
   delete state.channels.something;
+});
+
+test('#kira-handoffs (Development, 2026-11-23): the Horizon Team, Kira and the owner only; no mod tier sees it', () => {
+  const spec = LAYOUT.flatMap((g) => g.channels).find((s) => s.key === 'kirahandoffs');
+  assert.deepEqual(spec.members, ['team']);
+  assert.ok(!spec.staff);
+  const ow = overwrites({ everyone: HORIZON_GUILD_ID, kira: KIRA, owner: OWNER, roles: { team: TEAM } }, spec, false);
+  const ids = ow.map((o) => o.id);
+  assert.ok(ids.includes(TEAM) && ids.includes(KIRA));
+  for (const tier of [JMOD, SMOD, CHIEF]) assert.ok(!ow.some((o) => o.id === tier && BigInt([].concat(o.allow ?? 0).reduce((a, b) => a | BigInt(b), 0n)) & 1024n), `a tier (${tier}) can view it`);
+  const everyone = ow.find((o) => o.id === HORIZON_GUILD_ID);
+  assert.ok(everyone && [].concat(everyone.deny ?? 0).reduce((a, b) => a | BigInt(b), 0n) & 1024n, '@everyone cannot view it');
 });

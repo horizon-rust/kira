@@ -1048,3 +1048,42 @@ test('a seat Kira\'s state records as given is used too: a state moved to a host
   assert.equal(rest.writes.length, 0);
   assert.deepEqual(log.all(), []);
 });
+
+test('a layout plan that deletes a channel is confirmed by the owner alone, through the real handlers', async () => {
+  const { OWNER_ID } = await import('../src/config.js');
+  const VOICE = '1559251825683730614';
+  const run = async (user) => {
+    const g = guild();
+    g.callers[user] = [MANAGER]; // 🔧 Server Manager may run the layout step
+    const rest = mockRest(g);
+    Object.assign(core.state, freshState());
+    cmd.setDeps({ rest: () => rest, meId: () => ME, now: () => 1000, decisions: () => memoryLog() });
+    const i = interaction({ user, roles: [MANAGER], step: 'layout' });
+    await cmd.start(i);
+    return { i, rest };
+  };
+  // a Server Manager who is not the owner: the plan is shown with the delete, but no Confirm button
+  let { i, rest } = await run(CALLER);
+  assert.match(i.said.at(-1)[1].content, /only the owner can confirm/);
+  assert.deepEqual(i.said.at(-1)[1].components, []);
+  // a confirmation forged for them (same plan, their own nonce) is refused before any write
+  const nonce = cmd.pending.put({ user: CALLER, step: 'layout', selection: {}, hash: (await plan('layout', ctxOf(rest, core.state))).hash, now: 1000 });
+  const c = interaction({ user: CALLER, roles: [MANAGER], customId: `kira-setup:ok:${nonce}` });
+  await cmd.confirm(c);
+  assert.match(c.said.at(-1)[1].content, /^Nothing applied: This plan deletes a channel: only the owner/);
+  assert.equal(rest.writes.length, 0);
+  // the owner confirms: the channel is deleted
+  ({ i, rest } = await run(OWNER_ID));
+  const ok = interaction({ user: OWNER_ID, roles: [MANAGER], customId: button(i) });
+  await cmd.confirm(ok);
+  assert.ok(rest.writes.some((w) => w.method === 'DELETE' && w.route === Routes.channel(VOICE)), ok.said.at(-1)[1].content);
+  // bound in Kira's state by setup or by name: not planned
+  for (const key of ['channels', 'ownChannels']) {
+    const g = guild(), r = mockRest(g);
+    Object.assign(core.state, freshState());
+    core.state[key] = { ...(core.state[key] ?? {}), someKey: VOICE };
+    const p = await plan('layout', ctxOf(r, core.state));
+    assert.ok(!p.ops.some((o) => o.do === 'deleteChannel'), `${key}: bound`);
+    delete core.state[key].someKey;
+  }
+});

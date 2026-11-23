@@ -23,7 +23,7 @@ import {
   SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
   StringSelectMenuBuilder, ChannelType,
 } from 'discord.js';
-import { BATCH, GUILD_ID, LAYOUT, OWNER_ID, GOVERNANCE, TEAM_VOTE } from '../config.js';
+import { BATCH, GUILD_ID, LAYOUT, OWNER_ID, GOVERNANCE, TEAM_VOTE, TEAMS, ARCHIVE_CATEGORY_ID } from '../config.js';
 import { client, state, save, channel, canReviewChannel, isStaff, isSeniorStaff, modRoleIds, clip, human, parseDuration, quietDeletes } from '../core.js';
 import * as kit from '../batch-kit.js';
 import * as imageKit from '../image-kit.js';
@@ -51,26 +51,41 @@ export const flagsByBatch = () => BATCH.mode === 'on' && kiraAi.batchEnabled;
 
 // ── Which channels ──────────────────────────────────────────────────────────
 
-// Staff and members-only channels, by LAYOUT key, and the ones made by hand (#council), by id.
+// Staff and members-only channels, by LAYOUT key (and the staff categories, which setup stores as `cat:<key>`), and the
+// ones made by hand (#council), by id.
 const PRIVATE = new Set([
-  ...LAYOUT.filter((g) => g.staff).flatMap((g) => [g.key, ...g.channels.map((c) => c.key)]),
+  ...LAYOUT.filter((g) => g.staff).flatMap((g) => [g.key, `cat:${g.key}`, ...g.channels.map((c) => c.key)]),
   ...LAYOUT.flatMap((g) => g.channels).filter((c) => c.staff || c.members).map((c) => c.key),
 ]);
-const PRIVATE_IDS = new Set([GOVERNANCE.channels.council, TEAM_VOTE.channelId].filter(Boolean));
+const PRIVATE_IDS = new Set([GOVERNANCE.channels.council, TEAM_VOTE.channelId, ARCHIVE_CATEGORY_ID].filter(Boolean));
 const EXCLUDED = new Set([...BATCH.excluded, ...PRIVATE]);
+const SEEN = P.ViewChannel | P.ReadMessageHistory;
 
-// A channel (or a thread of one) only the staff, the Team or some members see. Kira's logs that every mod tier reads
-// (#mod-log: deleted and edited messages) and the batch lane both stay out of them. Private threads and threads whose
-// parent can't be found count as private.
+// A channel (or a thread of one) everyone can see and read. Kira's logs that every mod tier reads (#mod-log: deleted and
+// edited messages) and the batch lane both stay out of anything else. It fails closed: a channel is public only when
+// every check positively says so, so a partial channel, a missing parent, an unresolved @everyone or permission result,
+// and a channel whose (or whose category's) overwrites deny View Channel or Read Message History to any role or member
+// (but the 🔒 Quarantined role's, which every public channel denies) all count as private. Private threads too.
 export function privateChannel(ch, keys = PRIVATE) {
-  const base = ch?.isThread?.() ? ch.parent : ch;
-  if (!ch || !base || ch.type === ChannelType.PrivateThread) return true;
+  if (!ch || ch.partial) return true;
+  const base = ch.isThread?.() ? ch.parent : ch;
+  if (!base || base.partial || ch.type === ChannelType.PrivateThread) return true;
   const ids = [base.id, base.parentId].filter(Boolean);
   if (ids.some((id) => PRIVATE_IDS.has(id))) return true;
   for (const k of keys) { const id = state.channels[k] ?? state.ownChannels?.[k]; if (id && ids.includes(id)) return true; }
   const everyone = base.guild?.roles?.everyone;
   const perms = everyone && base.permissionsFor?.(everyone);
-  return !!perms && !perms.has(P.ViewChannel); // staff channels, tickets, team rooms
+  if (!perms || !perms.has(SEEN)) return true; // staff channels, tickets, team rooms, voice chats nobody may read back
+  const parent = base.parentId ? base.parent : null;
+  if (base.parentId && !parent) return true;
+  const quarantined = state.roles?.quarantined || state.ownRoles?.quarantined || TEAMS.quarantinedRole;
+  for (const c of [base, parent]) {
+    if (!c) continue;
+    const list = c.permissionOverwrites?.cache;
+    if (!list) return true;
+    for (const o of list.values()) if (o.id !== quarantined && o.deny?.any?.(SEEN, false)) return true;
+  }
+  return false;
 }
 
 const eligibleCache = new Map(); // channelId → { ok, at }

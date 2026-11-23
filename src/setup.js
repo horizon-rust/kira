@@ -10,7 +10,7 @@ import {
   Client, GatewayIntentBits, ChannelType, PermissionFlagsBits as P, Routes,
   GuildVerificationLevel, GuildExplicitContentFilter, GuildDefaultMessageNotifications,
 } from 'discord.js';
-import { TEAMS, GUILD_ID, OWNER_ID, SERVER, ROLES, RETIRED_ROLES, LAYOUT, RETIRED, REPLACED, RULES, HOWTO, GENERAL_CHAT_ID, PINNED_GENERAL_CHAT_ID, UNMANAGED_CHANNEL_IDS, STAFF_LOG_CHANNEL_ID, channelBinding } from './config.js';
+import { TEAMS, GUILD_ID, OWNER_ID, SERVER, ROLES, RETIRED_ROLES, LAYOUT, RETIRED, REPLACED, RULES, HOWTO, GENERAL_CHAT_ID, PINNED_GENERAL_CHAT_ID, UNMANAGED_CHANNEL_IDS, channelBinding } from './config.js';
 import { screeningBody, screeningUpToDate } from './screening.js';
 import { applyAutomod } from './automod.js';
 import { overwrites as permissionOverwrites } from './permissions.js';
@@ -19,7 +19,7 @@ import { unique, isCopy, ensureThread } from './adopt.js';
 import { howToPost } from './texts.js';
 import { tierIds, allTierIds, protection, channelProtectionScope } from './mod-tiers-kit.js';
 import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine } from './layout-diff.js';
-import { TYPES, channelData, hasOnboarding, onboardingBody, textPosts, forumGuides } from './setup-steps.js';
+import { TYPES, updatesChannelId, channelData, hasOnboarding, onboardingBody, textPosts, forumGuides } from './setup-steps.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -219,7 +219,7 @@ async function enableCommunity(guild) {
     defaultMessageNotifications: GuildDefaultMessageNotifications.OnlyMentions,
     systemChannel: null, // Kira greets newcomers itself
     rulesChannel: state.channels.rules,
-    publicUpdatesChannel: state.channels.stafflog ?? (guild.channels.cache.has(STAFF_LOG_CHANNEL_ID) ? STAFF_LOG_CHANNEL_ID : null), // Discord's Community Updates: staff-only
+    publicUpdatesChannel: updatesChannelId(guild, state), // Discord's Community Updates: staff-only
     afkChannel: null,
     name: SERVER.name,
     description: SERVER.description,
