@@ -145,4 +145,55 @@ test('the help heuristic: help requests, not bugs in the game', () => {
   assert.equal(help('Launcher crashes when I click Play', "it can't start"), false, 'a crash: a bug');
   assert.equal(help('FPS drops near villages', '20 fps instead of 200', ['performance']), false);
   assert.equal(kit.mayReply({ isOwner: false, isHelper: false, isStaff: false, isBot: false }), false);
+  assert.equal(kit.mayReply({ isOwner: false, isHelper: false, isStaff: false, isBot: false, hasHelpers: false }), true);
+});
+
+test('unstaffed 🤝 Support: community replies are allowed and empty role is not pinged until a helper holds the role', async () => {
+  support._test.resetHelperCache();
+  const helperMembers = new Map();
+  let fetches = 0;
+  const role = { id: 'R-support', members: helperMembers };
+  const guild = {
+    memberCount: 10,
+    members: { cache: new Map(), fetch: async () => { fetches += 1; return guild.members.cache; } },
+    roles: { cache: new Map([['R-support', role]]), fetch: async () => role },
+  };
+  const t = thread({ owner: 'u1' });
+  t.guild = guild;
+
+  const removed = [];
+  const msg = (user, m = member()) => ({ id: `m${++n}`, channel: t, channelId: t.id, author: { id: user, bot: false }, member: m, content: 'try updating drivers', delete: async () => { removed.push(user); } });
+
+  // With 0 🤝 Support members: community reply is kept and member list is fetched once (cached).
+  assert.equal(await support.onMessage(msg('u3')), false);
+  assert.equal(await support.onMessage(msg('u4')), false);
+  assert.deepEqual(removed, []);
+  assert.equal(fetches, 1, 'cached after first check');
+
+  // New post while unstaffed does not ping the empty 🤝 Support role.
+  ai._test.set({ sources: { refresh: async () => true, ready: () => true }, answer: async () => ({ models: ['claude-haiku-5-5'], cost: 0.001, status: 'pass', reply: 'passed' }) });
+  const t2 = thread({ owner: 'u1' });
+  t2.guild = guild;
+  await support.newPost(t2, starterOf(t2, "**What's wrong:** black screen\n**OS, CPU, GPU:** Windows 11"), 20_000_000);
+  assert.match(t2.said.at(-1).content, /No Support team is active yet/);
+  assert.deepEqual(t2.said.at(-1).allowedMentions.roles, []);
+
+  // Once a helper is assigned 🤝 Support, helper-only gating turns back on automatically.
+  helperMembers.set('h1', { id: 'h1' });
+  support._test.resetHelperCache();
+  assert.equal(await support.onMessage(msg('u5')), true);
+  assert.deepEqual(removed, ['u5']);
+
+  // Transient member-fetch failure fails closed (keeps helper-only gating).
+  helperMembers.clear();
+  support._test.resetHelperCache();
+  const brokenGuild = {
+    memberCount: 10,
+    members: { cache: new Map(), fetch: async () => { throw new Error('gateway timeout'); } },
+    roles: { cache: new Map([['R-support', role]]), fetch: async () => role },
+  };
+  const t3 = thread({ owner: 'u1' });
+  t3.guild = brokenGuild;
+  assert.equal(await support.onMessage({ ...msg('u6'), channel: t3, channelId: t3.id }), true);
+  assert.deepEqual(removed, ['u5', 'u6']);
 });
