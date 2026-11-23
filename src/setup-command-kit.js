@@ -1,7 +1,7 @@
 // /kira-setup's rules with no Discord connection (src/features/setupcmd.js does the talking): who may run which
 // step, the one-use confirmations, the global lock, the audit line and the plan as text.
 import { randomBytes } from 'node:crypto';
-import { GOVERNANCE, AGE } from './config.js';
+import { GOVERNANCE, AGE, HORIZON_GUILD_ID } from './config.js';
 
 export const CONFIRM_MS = 5 * 60_000;
 // Who may run each step, by role (never by name). `roles` is the council's alone: role rights follow council polls
@@ -10,6 +10,7 @@ export const WHO = {
   texts: ['servermanager', 'council'], onboarding: ['servermanager', 'council'], layout: ['servermanager', 'council'], seats: ['council'], 'role-definitions': ['council'],
   // The moderator tiers (owner, 2026-11-23): their permissions, and the retired 🛡️ Mod (legacy)'s channel overwrites. The council's.
   'mod-tier-roles': ['council'], 'mod-tiers': ['council'], 'mod-tiers-undo': ['council'], 'mod-tier-automod': ['council'],
+  'server-manager': ['council'],
 };
 export const ROLE_NAMES = { servermanager: '🔧 Server Manager', council: '🏛️ Council' };
 
@@ -23,6 +24,10 @@ export const roleIds = (state) => ({
 export function gate({ step, guildId, wantGuild, memberRoles, ids }) {
   if (!guildId) return 'Only in the server, not in DMs.';
   if (guildId !== wantGuild) return 'Not in this server.';
+  if (step === 'server-manager') {
+    if (guildId !== HORIZON_GUILD_ID) return 'This step only applies to Horizon.';
+    ids = { council: GOVERNANCE.roles.council };
+  }
   const who = WHO[step];
   if (!who) return `Unknown step ${step}.`;
   const have = new Set(memberRoles ?? []);

@@ -40,6 +40,7 @@ for (const group of LAYOUT) {
 // ── a mock guild behind a REST that records every write ─────────────────────────
 const PROOFREADER = { id: '1574141586739175787', name: '✍️ Proofreader', color: 1, hoist: false, mentionable: false, permissions: '0', position: 50 };
 const RETIRED = { id: '800000000000000099', name: '🎤 Rapper', color: 0, hoist: false, mentionable: false, permissions: '0', position: 51 };
+const MANAGER_PERMISSIONS = permBits(['ManageChannels', 'ManageRoles', 'ViewAuditLog']);
 // The moderator tiers are bound by their pinned ids (src/mod-tiers-kit.js); the other roles get made-up ones.
 const roleId = (key) => MOD_TIERS.roles[key] ?? String(700000000000000000n + BigInt(ROLES.findIndex((r) => r.key === key)));
 function guild() {
@@ -47,6 +48,7 @@ function guild() {
     { id: GUILD_ID, name: '@everyone', color: 0, hoist: false, mentionable: false, permissions: '0', position: 0 },
     { id: KIRA_ROLE, name: 'Kira', color: 0, hoist: false, mentionable: false, permissions: '8', position: 100, managed: true, tags: { bot_id: ME } },
     { id: COUNCIL, name: '🏛️ Council', color: 0, hoist: true, mentionable: false, permissions: '0', position: 90 },
+    { id: MANAGER, name: '🔧 Server Manager', permissions: String(MANAGER_PERMISSIONS), position: 89 },
     PROOFREADER, RETIRED,
     // ROLES as they are, so role-definitions has nothing to do but the one drift below
     ...ROLES.filter((r) => !r.managed).map((r) => ({ id: roleId(r.key), name: r.name, color: r.color, hoist: !!r.hoist, mentionable: !!r.mentionable, permissions: String(permBits(r.permissions ?? [])), position: 10 + ROLES.indexOf(r) })),
@@ -90,6 +92,9 @@ function mockRest(g, { failAt = -1 } = {}) {
   const write = (method) => async (route, opts = {}) => {
     if (writes.length === failAt) throw apiError();
     writes.push({ method, route, body: opts.body });
+    if (method === 'PATCH' && route === Routes.guildRole(GUILD_ID, MANAGER)) {
+      return Object.assign(g.roles.find((r) => r.id === MANAGER), opts.body);
+    }
     return { id: String(600000000000000000n + BigInt(writes.length)) };
   };
   return { get, post: write('POST'), patch: write('PATCH'), put: write('PUT'), delete: write('DELETE'), writes };
@@ -129,10 +134,13 @@ test('permission matrix: non-staff refused, Server Manager only for texts/onboar
     assert.match(g(step, [COUNCIL], null), /not in DMs/);
   }
   for (const step of ['texts', 'onboarding', 'layout']) assert.equal(g(step, [MANAGER]), null, step);
-  for (const step of ['seats', 'role-definitions']) assert.match(g(step, [MANAGER]), /Only 🏛️ Council may run/, step);
+  for (const step of ['seats', 'role-definitions', 'server-manager']) assert.match(g(step, [MANAGER]), /Only 🏛️ Council may run/, step);
   assert.match(g('roles', [COUNCIL]), /Unknown step/);
   // ids from setup's state win over config, as elsewhere in Kira
   assert.equal(kit.roleIds({ roles: { council: '42' } }).council, '42');
+  const stale = { step: 'server-manager', guildId: GUILD_ID, wantGuild: GUILD_ID, ids: { council: MANAGER } };
+  assert.match(kit.gate({ ...stale, memberRoles: [MANAGER] }), /Only 🏛️ Council may run/);
+  assert.equal(kit.gate({ ...stale, memberRoles: [COUNCIL] }), null);
 });
 
 test('a confirmation is one use, the caller\'s own, and expires after 5 minutes', () => {
@@ -183,6 +191,29 @@ test('each step writes only its own things; no step deletes a role or touches on
   assert.deepEqual(routes({ writes: seen.seats }), [`PUT ${Routes.guildMemberRole(GUILD_ID, DUCKY, COUNCIL)}`]);
   assert.deepEqual(routes({ writes: seen['role-definitions'] }), [`PATCH ${Routes.guildRole(GUILD_ID, roleId('tester'))}`]);
   assert.deepEqual(seen['role-definitions'][0].body, { color: ROLES.find((r) => r.key === 'tester').color });
+  assert.deepEqual(seen['server-manager'], [{
+    method: 'PATCH', route: Routes.guildRole(GUILD_ID, MANAGER),
+    body: { permissions: String(MANAGER_PERMISSIONS | PermissionsBitField.Flags.ManageGuild) },
+  }]);
+});
+
+test('server-manager: refuses permission drift and a missing pinned role, then leaves a successful grant alone', async () => {
+  const g = guild();
+  const rest = mockRest(g);
+  const ctx = ctxOf(rest, freshState());
+  const manager = g.roles.find((r) => r.id === MANAGER);
+  const pending = await plan('server-manager', ctx);
+  manager.permissions = String(MANAGER_PERMISSIONS | PermissionsBitField.Flags.ViewChannel);
+  assert.match((await apply(pending, ctx)).failed.error, /permissions changed/);
+  assert.deepEqual(rest.writes, []);
+  await assert.rejects(plan('server-manager', { ...ctx, guildId: '123456789012345678' }), /only applies to Horizon/);
+  const next = await plan('server-manager', ctx);
+  assert.equal((await apply(next, ctx)).failed, null);
+  assert.equal(manager.permissions, String(MANAGER_PERMISSIONS | PermissionsBitField.Flags.ViewChannel | PermissionsBitField.Flags.ManageGuild));
+  assert.deepEqual((await plan('server-manager', ctx)).ops, []);
+  manager.id = OTHER;
+  await assert.rejects(plan('server-manager', ctx), /role is missing/);
+  assert.equal(rest.writes.length, 1);
 });
 
 // ── layout: only what is bound by id ───────────────────────────────────────────

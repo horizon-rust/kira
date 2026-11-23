@@ -17,7 +17,7 @@ import * as modTiers from './mod-tiers-kit.js';
 import { channelData, hasOnboarding, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, textPosts, forumGuides, TYPES } from './setup-steps.js';
 import { channelTopic, howToPost } from './texts.js';
 
-export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'mod-tier-roles', 'mod-tiers', 'mod-tiers-undo', 'mod-tier-automod'];
+export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'mod-tier-roles', 'mod-tiers', 'mod-tiers-undo', 'mod-tier-automod', 'server-manager'];
 export class Refused extends Error {}
 
 const specs = LAYOUT.flatMap((g) => g.channels.map((spec) => ({ spec, group: g })));
@@ -505,9 +505,30 @@ async function planModTierAutomod(ctx) {
   return Object.assign(ops, { notes });
 }
 
+async function planServerManager(ctx) {
+  if (ctx.guildId !== HORIZON_GUILD_ID) throw new Refused('this step only applies to Horizon');
+  const id = AGE.extraRoles.servermanager;
+  const live = await read(ctx, Routes.guildRoles(ctx.guildId), "the server's roles");
+  const role = live.find((item) => item.id === id);
+  if (!role) throw new Refused('the existing 🔧 Server Manager role is missing');
+  if (otherClaim(roleClaims(ctx.state), 'servermanager', id) || role.managed) {
+    throw new Refused('the Server Manager role is managed by Discord or bound to another role');
+  }
+  const previous = BigInt(role.permissions);
+  if (previous & P.ManageGuild) return [];
+  const me = await read(ctx, Routes.guildMember(ctx.guildId, ctx.meId), "Kira's own roles");
+  const botRoles = live.filter((item) => me.roles.includes(item.id));
+  const top = Math.max(0, ...botRoles.map((item) => item.position));
+  if (role.position >= top) throw new Refused("the Server Manager role is not below Kira's highest role");
+  const body = { permissions: String(previous | P.ManageGuild) };
+  const op = { do: 'serverManagerPermission', id, body, previous: String(previous) };
+  return [{ line: '🔧 Server Manager: add Manage Server after the council vote', kind: 'edit', ...op, fp: op }];
+}
+
 const PLANNERS = {
   layout: planLayout, seats: planSeats, 'role-definitions': (ctx) => planRoles(ctx), onboarding: planOnboarding, texts: planTexts,
   'mod-tier-roles': (ctx) => planRoles(ctx, (spec) => !!spec.bind), 'mod-tiers': planModTiers, 'mod-tiers-undo': planModTiersUndo, 'mod-tier-automod': planModTierAutomod,
+  'server-manager': planServerManager,
 };
 
 export async function plan(step, ctx) {
@@ -583,6 +604,19 @@ async function run(o, ctx, made, part) {
       return remember('roles', o.key, r.id);
     }
     case 'patchRole': return write('changed', () => rest.patch(Routes.guildRole(guildId, o.id), { body: o.body, reason: 'kira-setup' }));
+    case 'serverManagerPermission': {
+      const [fresh] = await planServerManager(ctx);
+      if (!fresh || JSON.stringify(fresh.fp) !== JSON.stringify(o.fp)) {
+        throw new Refused('the Server Manager permissions changed; get a fresh plan');
+      }
+      const role = await write('permission update acknowledged', () => rest.patch(Routes.guildRole(guildId, fresh.id), {
+        body: fresh.body, reason: 'kira-setup server-manager',
+      }));
+      if (role.id !== fresh.id || role.permissions !== fresh.body.permissions) {
+        throw new Refused('Discord returned unexpected Server Manager permissions; check the role in Discord');
+      }
+      return;
+    }
     case 'automodExemptions': {
       const fresh = await planModTierAutomod(ctx);
       if (!fresh.some((op) => JSON.stringify(op.fp) === JSON.stringify(o.fp))) throw new Refused('the AutoMod exemption plan changed; get a fresh plan');
