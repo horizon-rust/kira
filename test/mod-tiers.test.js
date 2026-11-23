@@ -17,7 +17,8 @@ const kit = await import('../src/mod-tiers-kit.js');
 const store = await import('../src/store.js');
 const { plan, apply, STEPS } = await import('../src/setup-plan.js');
 const { WHO } = await import('../src/setup-command-kit.js');
-const { decideRefusal } = await import('../src/modcase-kit.js');
+const { decideRefusal, MC_OPS } = await import('../src/modcase-kit.js');
+const { _test: modcases } = await import('../src/features/modcases.js');
 
 const LEGACY = MOD_TIERS.legacy;
 const { juniormod: JMOD, seniormod: SMOD, chiefmod: CHIEF } = MOD_TIERS.roles;
@@ -87,6 +88,32 @@ test('appeals: a Mod decides the appeals of timeouts only', () => {
   for (const a of ['timeout', 'quarantine', 'ban']) assert.equal(decideRefusal(c(a), 'me', { isMod: true }), null, a);
 });
 
+test('appeal decisions require the Discord permission for their effect and are bound to the stored thread', () => {
+  const mod = (roles, permissions, user = 'decider') => ({
+    guildId: G, channelId: 'thread', user: { id: user },
+    member: { id: user, guild: { id: G }, permissions: new PermissionsBitField(P.ManageMessages), roles: { cache: new Map(roles.map((r) => [r, {}])) } },
+    memberPermissions: new PermissionsBitField(permissions),
+  });
+  const a = { threadId: 'thread', status: 'open' };
+  const c = (action) => ({ n: 1, action, by: 'someone-else' });
+  const refusal = modcases.decisionRefusal;
+  for (const decision of ['lift', 'shorten']) {
+    assert.match(refusal(mod([SMOD], P.ManageMessages), a, c('ban'), decision), /Ban Members/);
+    assert.equal(refusal(mod([SMOD], P.BanMembers), a, c('ban'), decision), null);
+    assert.match(refusal(mod([JMOD], P.ManageMessages), a, c('timeout'), decision), /Timeout Members/);
+    assert.equal(refusal(mod([JMOD], P.ModerateMembers), a, c('timeout'), decision), null);
+    assert.match(refusal(mod([SMOD], P.ManageMessages), a, c('quarantine'), decision), /Timeout Members/);
+    assert.equal(refusal(mod([], 0n, MC_OPS[0]), a, c('mcban'), decision), null);
+  }
+  assert.match(refusal(mod([SMOD], P.ManageMessages), a, c('quarantine'), 'ban'), /Ban Members/);
+  assert.match(refusal(mod([JMOD], P.BanMembers), a, c('quarantine'), 'ban'), /timeout appeals only/);
+  assert.equal(refusal(mod([SMOD], 0n), a, c('ban'), 'uphold'), null);
+  const senior = mod([SMOD], P.BanMembers);
+  assert.match(refusal(senior, {}, c('ban'), 'lift'), /appeal's own thread/);
+  assert.match(refusal({ ...senior, channelId: 'other' }, a, c('ban'), 'lift'), /appeal's own thread/);
+  assert.match(refusal({ ...senior, guildId: 'other' }, a, c('ban'), 'lift'), /appeal's own thread/);
+});
+
 // ── /kira-setup step:mod-tiers ─────────────────────────────────────────────────
 const VIEW_SEND = bits(P.ViewChannel, P.SendMessages);
 const live = () => [
@@ -112,8 +139,9 @@ const live = () => [
   { id: '909', name: 'general', type: 0, position: 11, permission_overwrites: [ow(G, '0', bits(P.EmbedLinks))] },
   // public read-only without the old role: a Senior Mod and the Chief get posting, the Mod nothing
   { id: '910', name: 'announcements', type: 5, position: 12, permission_overwrites: [ow(G, '0', bits(P.SendMessages))] },
-  // read-only, but a stage: a note
+  // Read-only stage and a voice channel with a legacy overwrite. Neither gets tier writes.
   { id: '911', name: 'stage', type: 13, position: 13, permission_overwrites: [ow(G, '0', bits(P.SendMessages))] },
+  { id: '917', name: 'voice', type: 2, position: 13, permission_overwrites: [ow(LEGACY, bits(P.ViewChannel, P.Connect))] },
   // a category whose channel the Team is granted (private): the category and that channel are left alone
   { id: '912', name: 'Mixed', type: 4, position: 14, permission_overwrites: [ow(LEGACY, bits(P.ViewChannel))] },
   { id: '913', name: 'team-room', type: 0, parent_id: '912', position: 15, permission_overwrites: [ow(G, '0', bits(P.ViewChannel)), ow(TEAM, bits(P.ViewChannel)), ow(LEGACY, bits(P.ViewChannel))] },
@@ -189,11 +217,11 @@ test('mod-tiers: the old role\'s overwrites go to the tiers, one overwrite per w
   for (const t of ['juniormod', 'seniormod', 'chiefmod']) assert.deepEqual(by[`916:${t}`], { type: 0, allow: bits(P.ViewChannel), deny: '0' }, `a language chat the Team also sees: ${t}`);
   // review 2: nothing on the excluded channels, a Team-granted room, the category it is in, the beyond-tier grant,
   // a stage, #appeal, or over a tier's own overwrite
-  for (const ch of [GOVERNANCE.channels.council, GOVERNANCE.channels.polls, ELECTIONS.channels.team, ARCHIVE_CATEGORY_ID, ...UNMANAGED_CHANNEL_IDS, '905', '906', '907', '909', '911', '912', '913', '914']) assert.ok(!p.ops.some((o) => o.channel === ch), ch);
+  for (const ch of [GOVERNANCE.channels.council, GOVERNANCE.channels.polls, ELECTIONS.channels.team, ARCHIVE_CATEGORY_ID, ...UNMANAGED_CHANNEL_IDS, '905', '906', '907', '909', '911', '912', '913', '914', '917']) assert.ok(!p.ops.some((o) => o.channel === ch), ch);
   assert.ok(!p.ops.some((o) => o.channel === '908' && o.tier === 'seniormod'));
   assert.ok(p.ops.some((o) => o.channel === '908' && o.tier === 'juniormod'), 'the other tiers on that channel still get theirs');
   for (const re of [/council .*left alone/, /horizon-team.*left alone/, /in-archive.*left alone/, /team-only.*only the Team or the council see it/,
-    /category Mixed.*team-room.*in it is protected/, /hooks.*ManageWebhooks/, /pinned-by-hand.*seniormod already has an overwrite/, /stage.*not a text channel/, /appeal.*a person decides/]) assert.ok(p.notes.some((n) => re.test(n)), String(re));
+    /category Mixed.*team-room.*in it is protected/, /hooks.*ManageWebhooks/, /pinned-by-hand.*seniormod already has an overwrite/, /stage.*voice or stage channel/, /appeal.*a person decides/]) assert.ok(p.notes.some((n) => re.test(n)), String(re));
   // every write: one tier's own overwrite, never the old role, @everyone or anyone else, and never View for a new room
   assert.ok(p.ops.every((o) => o.do === 'tierOverwrite' && [JMOD, SMOD, CHIEF].includes(o.role)));
   assert.ok(p.ops.filter((o) => !o.expect.legacy).every((o) => o.body.allow === SENIOR_SEND.allow && o.tier !== 'juniormod'));
@@ -247,10 +275,15 @@ test('review 3: the record is saved as pending before each PUT and as written af
   assert.match(out.failed.error, /disk full/);
   assert.equal(rest.writes.length, 1, 'nothing written without the record');
   assert.deepEqual(Object.keys(state.modTiers.records), [key], 'and the unsaved record is not left in memory either');
-  // Discord refused for sure (403): nothing written, the record goes
+  // A final 403 can follow a retried request. Leave the intent even when the live overwrite is absent.
   rest.fail = { error: http(403) };
   assert.match((await apply(second, ctxOf(rest, state))).failed.error, /403/);
-  assert.equal(state.modTiers.records[kit.recordKey(p.ops[1].channel, p.ops[1].role)], undefined);
+  const k2 = kit.recordKey(p.ops[1].channel, p.ops[1].role);
+  assert.equal(state.modTiers.records[k2].status, 'pending');
+  const retry = await plan('mod-tiers', ctxOf(rest, state));
+  assert.ok(!retry.ops.some((o) => kit.recordKey(o.channel, o.role) === k2));
+  assert.match((await apply(second, ctxOf(rest, state))).failed.error, /fresh plan/);
+  assert.equal(rest.writes.length, 1);
   // a timeout after Discord wrote it: the record stays pending; the undo removes nothing for it
   const third = { ...p, ops: [p.ops[2]] }, k3 = kit.recordKey(p.ops[2].channel, p.ops[2].role);
   rest.fail = { error: timeout(), after: true };
@@ -261,6 +294,13 @@ test('review 3: the record is saved as pending before each PUT and as written af
   assert.deepEqual(u.ops.map((o) => kit.recordKey(o.channel, o.role)), [key], 'only the one recorded as written');
   assert.ok(u.notes.some((n) => n.includes(`channel ${p.ops[2].channel}, role ${p.ops[2].role}: the write was interrupted`)));
   assert.ok((await plan('mod-tiers', ctxOf(rest, state))).notes.some((n) => n.includes(`role ${p.ops[2].role}: the write was interrupted`)), 'shown in the forward plan too');
+  rest.fail = { error: timeout(), after: true };
+  assert.match((await apply(u, ctxOf(rest, state))).failed.error, /timed out/);
+  assert.equal(state.modTiers.records[key].status, 'removing');
+  const afterUndo = await plan('mod-tiers', ctxOf(rest, state));
+  assert.ok(!afterUndo.ops.some((o) => kit.recordKey(o.channel, o.role) === key));
+  assert.ok(afterUndo.ops.some((o) => o.channel === '910'), 'other pairs remain actionable');
+  assert.equal((await plan('mod-tiers-undo', ctxOf(rest, state))).ops.length, 0);
 });
 
 test('review 3: the undo removes only what Kira recorded as written and still finds exactly so; never somebody else\'s identical overwrite', async () => {

@@ -136,5 +136,5 @@ test("review 2: step layout never plans #horizon-team's overwrites (the council'
   const { ops, notes } = await plan('layout', ctx);
   assert.ok(!aclPatches(ops).some((o) => o.id === state.channels.horizonteam), 'no overwrite patch for #horizon-team');
   assert.ok(aclPatches(ops).some((o) => o.id === state.channels.contributors), 'the other channels are still planned');
-  assert.ok(notes.some((n) => /horizon-team: left as they are \(the council's vote\)/.test(n)));
+  assert.ok(notes.some((n) => /horizon-team: left as it is \(council, Team, archive or a retired channel\)/.test(n)));
 });

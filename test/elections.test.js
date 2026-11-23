@@ -41,7 +41,7 @@ for (const c of [T1, T2, T3, T4]) member(c, [R.team]);
 for (const c of [CAND, CAND2, CAND3, NEWBIE]) member(c, [], `name-${c.slice(-2)}`);
 member(SL, [R['lead-server']]);
 for (const c of [G1, G2, G3, G4]) member(c, [ELECTIONS.groups.ui.role]);
-core.client.guilds.cache.set(GUILD_ID, { members: { cache: members, fetch: async (x) => (x === undefined ? members : members.get(x) ?? Promise.reject(new Error('Unknown Member'))) } });
+core.client.guilds.cache.set(GUILD_ID, { members: { cache: members, fetch: async (x) => (x === undefined ? members : members.get(x.user ?? x) ?? Promise.reject(new Error('Unknown Member'))) } });
 
 const sent = [];
 const msgs = new Map();
@@ -152,7 +152,7 @@ test('the veto: council only, a council poll in #council, overturned → Kira ta
   assert.match(await elect(M2, { post: 'mod', member: CAND }), /can't be started again for this person and post before/);
 });
 
-test('review 5: the veto of a 🛡️ Mod election closed before the tiers (no role key) changes no role; one closed after takes back its own', async () => {
+test('veto reverses exactly a recorded Discord role write and leaves old or failed outcomes alone', async () => {
   const { MOD_TIERS } = await import('../src/config.js');
   const OLD = id(30);
   member(OLD, [R.juniormod, MOD_TIERS.legacy]);
@@ -161,9 +161,23 @@ test('review 5: the veto of a 🛡️ Mod election closed before the tiers (no r
   assert.ok(members.get(OLD).set.has(R.juniormod) && members.get(OLD).set.has(MOD_TIERS.legacy), 'no role taken');
   assert.match(lastSent(MODS).content, /Kira could not take 🛡️ Mod \(legacy\) \(decided for the retired 🛡️ Mod before the moderator tiers/);
   core.state.elections.closed.ENEW = { id: 'ENEW', kind: 'election', decision: 'D-new', closedAt: NOW, channelId: MODS, body: 'mods', post: 'mod', group: null, roleKey: 'juniormod', action: 'add', member: OLD };
+  poll.log.append({ type: 'applied', of: 'D-new', member: OLD, role: 'juniormod', action: 'add', ok: false, error: 'Discord refused the grant' }, NOW);
   await el.onPollClosed({ id: 'P-new', ref: { veto: 'ENEW' } }, { id: 'D-v2', result: { passed: true } }, NOW);
-  assert.equal(members.get(OLD).set.has(R.juniormod), false, 'the tier it gave is taken back');
+  assert.ok(members.get(OLD).set.has(R.juniormod), 'an independent assignment survives the failed grant');
+  assert.match(lastSent(MODS).content, /no recorded Discord role change/);
+
+  // A stale binding now points to a different role. The veto only takes back the ID recorded by the successful write.
+  const lead = 'lead-ui', previousRole = id(31), newRole = id(32);
+  const holder = member(id(33), [previousRole, newRole]);
+  core.state.roles[lead] = newRole;
+  core.state.elections.closed.ELEAD = { id: 'ELEAD', kind: 'election', decision: 'D-lead', closedAt: NOW, channelId: UI, body: 'group', post: 'lead', group: 'ui', roleKey: lead, action: 'add', member: holder.id };
+  poll.log.append({ type: 'applied', of: 'D-lead', member: holder.id, role: lead, action: 'add', ok: true, error: null, roleId: previousRole }, NOW);
+  await el.onPollClosed({ id: 'P-lead', ref: { veto: 'ELEAD' } }, { id: 'D-v3', result: { passed: true } }, NOW);
+  delete core.state.roles[lead];
+  assert.deepEqual([...holder.set], [newRole]);
   assert.ok(members.get(OLD).set.has(MOD_TIERS.legacy), 'never anything else');
+  members.delete(OLD);
+  members.delete(holder.id);
 });
 
 test('a candidate can decline: the election ends, nothing is logged against them', async () => {

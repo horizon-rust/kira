@@ -14,7 +14,7 @@
 //   a group's helper role by its lead); role changes and bans made by hand go to #staff-log; once a month a group
 //   with no lead (or with someone at the lead floor) gets a reminder, and #council a private list of suggestions.
 import { SlashCommandBuilder, MessageFlags, AuditLogEvent } from 'discord.js';
-import { GUILD_ID, GOVERNANCE, ELECTIONS, WORK } from '../config.js';
+import { GUILD_ID, GOVERNANCE, ELECTIONS, WORK, MOD_TIERS } from '../config.js';
 import { client, state, save } from '../core.js';
 import * as kit from '../elections-kit.js';
 import * as gk from '../governance-kit.js';
@@ -426,28 +426,38 @@ async function startRunoff(e, r, now) {
 }
 
 // Gives or takes the post. → result lines (what Kira did, and the clicks left for a named person).
-async function apply(e, member, d, action, now) {
+async function apply(e, member, d, action, now, reversal = null) {
   const lines = [];
   // The role key the election was started for. One for the 🛡️ Mod post started before the tiers has none: it named the
   // retired role ('mod'), and Kira changes no role for it.
   const key = e.roleKey ?? (e.post === 'mod' ? 'mod' : kit.roleKeyOf(e.post, e.group));
   const give = action === 'add';
   if (key) {
-    const m = await guild()?.members.fetch(member).catch(() => null);
-    let error = m ? null : 'not in the server';
-    if (!error && give && age.required(key) && !age.isDeclared(member)) error = 'no 18+ declaration yet';
-    if (!error && !roleId(key)) error = key === 'mod' ? RETIRED_NOTE : 'no role is bound to this post';
-    if (!error) {
+    const prior = reversal && poll.log.all().find((r) =>
+      r.type === 'applied' && r.of === reversal.decision && r.member === member && r.role === key &&
+      r.action === reversal.action && r.ok === true && r.roleId && r.roleId !== MOD_TIERS.legacy);
+    const role = reversal ? prior?.roleId : roleId(key);
+    const m = role && await guild()?.members.fetch({ user: member, force: true }).catch(() => null);
+    let error = null;
+    if (!role) error = key === 'mod' ? RETIRED_NOTE : reversal ? 'no recorded Discord role change to reverse' : 'no role is bound to this post';
+    else if (!m) error = 'not in the server';
+    else if (give && age.required(key) && !age.isDeclared(member)) error = 'no 18+ declaration yet';
+    let changed = false;
+    if (!error && m.roles.cache.has(role) !== give) {
       try {
-        mine(member, roleId(key));
-        if (give) await m.roles.add(roleId(key), `Election ${d.id}`); else await m.roles.remove(roleId(key), `Election ${d.id}`);
+        mine(member, role);
+        if (give) await m.roles.add(role, `Election ${d.id}`);
+        else await m.roles.remove(role, `Election ${d.id}`);
+        changed = true;
       } catch (err) { error = String(err.message).slice(0, 200); }
     }
-    const logged = tryAppend(poll.log, { type: 'applied', of: d.id, member, role: key, action, ok: !error, error }, now);
+    const logged = tryAppend(poll.log, { type: 'applied', of: d.id, member, role: key, action, ok: !error, error, ...(changed ? { roleId: role } : {}) }, now);
     if (logged.error) { console.error('decisions log: after', d.id, logged.error); lines.push(`⚠️ Not in the decisions log: ${logged.error}.`); }
-    lines.push(error ? `⚠️ Kira could not ${give ? 'give' : 'take'} ${gk_roleName(key)} (${error}): a council member does it by hand, citing ${d.id}.` : `Kira ${give ? 'gave' : 'took'} ${gk_roleName(key)} ${give ? 'to' : 'from'} <@${member}> (${d.id}).`);
+    if (error) lines.push(`⚠️ Kira could not ${give ? 'give' : 'take'} ${gk_roleName(key)} (${error}): a council member checks it by hand, citing ${d.id}.`);
+    else if (changed) lines.push(`Kira ${give ? 'gave' : 'took'} ${gk_roleName(key)} ${give ? 'to' : 'from'} <@${member}> (${d.id}).`);
+    else lines.push(`<@${member}> ${give ? 'already has' : 'already lacks'} ${gk_roleName(key)}. No role change needed (${d.id}).`);
   }
-  if (e.post === 'team') lines.push(await githubTeam(member, give, d));
+  if (e.post === 'team') lines.push(await githubTeam(member, give, d, !!reversal));
   if (e.post === 'op') lines.push(`To do, <@${ELECTIONS.clicks.server}>: ${give ? 'op' : 'deop'} <@${member}> on the official server (their Minecraft name: ask in the thread), citing ${d.id}.`);
   return lines;
 }
@@ -456,10 +466,10 @@ const gk_roleName = (key) => (key.startsWith('lead-') ? `🧭 ${ELECTIONS.groups
 // GitHub team membership with KIRA_GITHUB_ORG_TOKEN; without it (or when it fails) a click for a named person.
 let orgGh = null;
 export const setOrgGitHub = (gh) => { orgGh = gh; };
-async function githubTeam(member, give, d) {
+async function githubTeam(member, give, d, manual) {
   const login = ev().loginOf(member);
   const click = `To do, <@${ELECTIONS.clicks.github}>: ${give ? 'add' : 'remove'} ${login ? `\`${login}\`` : `<@${member}> (no verified GitHub yet)`} ${give ? 'to' : 'from'} \`${ELECTIONS.github.team}\` on GitHub, citing ${d.id}.`;
-  if (!login || (!ELECTIONS.github.token && !orgGh)) return click;
+  if (manual || !login || (!ELECTIONS.github.token && !orgGh)) return click;
   orgGh ??= makeGitHub({ token: ELECTIONS.github.token });
   const path = `/orgs/${ELECTIONS.github.org}/teams/${ELECTIONS.github.team}/memberships/${login}`;
   try {
@@ -503,7 +513,7 @@ export async function onPollClosed(p, d, now = Date.now()) {
     return;
   }
   let lines = [];
-  if (c.kind === 'election') lines = await apply({ post: c.post, group: c.group, roleKey: c.roleKey }, c.member, d, c.action === 'add' ? 'remove' : 'add', now);
+  if (c.kind === 'election') lines = await apply({ post: c.post, group: c.group, roleKey: c.roleKey }, c.member, d, c.action === 'add' ? 'remove' : 'add', now, c);
   else lines = ['Whoever carried the decision out reverses it.'];
   await ch?.send({ content: `⛔ Council decision **${d.id}** (${p.id}) overturned ${c.decision}.\n${lines.join('\n')}`.slice(0, 2000), allowedMentions: { parse: [] } }).catch(() => {});
 }

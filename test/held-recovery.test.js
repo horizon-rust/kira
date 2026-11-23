@@ -42,7 +42,7 @@ for (const c of [T1, T2, T3, T4]) member(c, [R.team]);
 for (const c of [CAND, CAND2, CAND3, NEWBIE]) member(c, [], `name-${c.slice(-2)}`);
 member(SL, [R['lead-server']]);
 for (const c of [G1, G2, G3, G4]) member(c, [ELECTIONS.groups.ui.role]);
-core.client.guilds.cache.set(GUILD_ID, { members: { cache: members, fetch: async (x) => (x === undefined ? members : members.get(x) ?? Promise.reject(new Error('Unknown Member'))) } });
+core.client.guilds.cache.set(GUILD_ID, { members: { cache: members, fetch: async (x) => (x === undefined ? members : members.get(x.user ?? x) ?? Promise.reject(new Error('Unknown Member'))) } });
 
 const sent = [];
 const msgs = new Map();

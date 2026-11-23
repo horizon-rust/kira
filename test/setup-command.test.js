@@ -243,6 +243,23 @@ test('layout never edits, moves or re-permissions a channel or category it only 
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state: { channels: {} } }).some((l) => /not adopted/.test(l)));
 });
 
+test('layout apply refuses a category ACL write if a council channel moved there after planning', async () => {
+  const rest = mockRest(guild());
+  const ctx = ctxOf(rest, freshState());
+  const p = await plan('layout', ctx);
+  const category = p.ops.find((o) => o.body?.permission_overwrites && live.some((c) => c.id === o.id && c.type === 4));
+  assert.ok(category);
+  const get = rest.get;
+  rest.get = async (route) => route === Routes.guildChannels(GUILD_ID)
+    ? [...live.filter((c) => c.id !== GOVERNANCE.channels.council), {
+      id: GOVERNANCE.channels.council, type: 0, name: 'council', parent_id: category.id,
+    }]
+    : get(route);
+  const result = await apply({ ...p, ops: [category] }, ctx);
+  assert.match(result.failed.error, /now affects a reserved channel or category/);
+  assert.deepEqual(rest.writes, []);
+});
+
 // ── role-definitions: only what is bound by id, and only roles Kira may define ─────
 test('role-definitions: drift reads live → ROLES; a retired role and a hand-made one are left alone', async () => {
   const p = await plan('role-definitions', ctxOf(mockRest(guild()), freshState()));

@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { safeError } from './safe-error.js';
 import { Routes, ChannelType, PermissionFlagsBits as P } from 'discord.js';
-import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, UNMANAGED_CHANNEL_IDS, ARCHIVE_CATEGORY_ID } from './config.js';
+import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS } from './config.js';
 import * as gk from './governance-kit.js';
 import * as ageKit from './age-kit.js';
 import * as contributorKit from './contributor-kit.js';
@@ -91,7 +91,7 @@ async function planLayout(ctx) {
     ? (group.staff ? permissionOverwrites(ids, { staff: true }, undefined) : [])
     : permissionOverwrites(ids, spec, group.staff, { existing }));
   const bitrate = maxBitrate(guild.premium_tier);
-  const all = layoutOps({ layout: LAYOUT, live, state: ctx.state, wantedOverwrites, bitrate, quarantine: quarantineId(ctx.state), trusted: true, voteRooms: modTiers.voteRooms(ctx.state) });
+  const all = layoutOps({ layout: LAYOUT, live, state: ctx.state, wantedOverwrites, bitrate, quarantine: quarantineId(ctx.state), trusted: true });
   const ops = all.filter((o) => o.kind !== 'note');
   const resolved = resolveChannels(ctx, live).channels;
   for (const o of ops) {
@@ -464,10 +464,8 @@ function transitionScope(ctx, live) {
   const staff = new Set([resolved['cat:' + staffGroup?.key], ...(staffGroup?.channels ?? []).map((c) => resolved[c.key])].filter(Boolean).map(String));
   // Never: #council and #horizon-team (whether Senior Mods and the Chief get these is the council's vote), #council-votes,
   // the retired channels and the Archive category with everything in it: by setup's state and by the pinned ids, both.
-  const excluded = new Set([
-    ...UNMANAGED_CHANNEL_IDS, ARCHIVE_CATEGORY_ID, ...modTiers.voteRooms(ctx.state), resolved.horizonteam,
-    ctx.state.channels?.polls, GOVERNANCE.channels.polls,
-  ].filter(Boolean).map(String));
+  const { excluded } = modTiers.reservedScope(ctx.state, live);
+  if (resolved.horizonteam) excluded.add(String(resolved.horizonteam));
   const special = new Set([ctx.state.channels?.appeal, specOf('appeal')?.spec.id, resolved.appeal].filter(Boolean).map(String));
   const teamish = [...new Set([ctx.state.roles?.team, GOVERNANCE.roles.team, ctx.state.roles?.council, GOVERNANCE.roles.council].filter(Boolean).map(String))];
   return { staff, excluded, special, teamish };
@@ -479,9 +477,8 @@ async function tierScope(ctx) {
   return { channels: live, guildId: ctx.guildId, everyoneView: !!everyone && (BigInt(everyone.permissions ?? 0) & P.ViewChannel) !== 0n, ...transitionScope(ctx, live) };
 }
 async function planModTiers(ctx) {
-  const { ops, notes } = modTiers.planTransition({ ...await tierScope(ctx), tiers: modTiers.tierIds(ctx.state.roles, ctx.guildId) });
+  const { ops, notes } = modTiers.planTransition({ ...await tierScope(ctx), records: ctx.state.modTiers?.records, tiers: modTiers.tierIds(ctx.state.roles, ctx.guildId) });
   for (const o of ops) o.fp = { do: o.do, channel: o.channel, role: o.role, body: o.body, expect: o.expect };
-  notes.push(...modTiers.unsure(ctx.state.modTiers?.records ?? {}));
   return Object.assign(ops, { notes });
 }
 async function planModTiersUndo(ctx) {
@@ -538,7 +535,18 @@ async function run(o, ctx, made, part) {
   const remember = (where, key, id) => (key ? save(`${where === 'messages' ? 'message' : where.replace(/s$/, '')} ${id} saved in Kira's state as ${key}`, () => { state[where][key] = id; }) : null);
   const write = (label, fn) => part(label, fn);
   switch (o.do) {
-    case 'patch': case 'patchChannel': return write('changed', () => rest.patch(Routes.channel(o.id), { body: o.body, reason: 'kira-setup' }));
+    case 'patch': {
+      if ('permission_overwrites' in o.body || 'parent_id' in o.body) {
+        const live = await liveChannels(ctx);
+        const scope = modTiers.reservedScope(state, live);
+        const ch = live.find((c) => c.id === o.id);
+        if (!ch || modTiers.protection(ch, scope) || scope.excluded.has(String(o.body.parent_id))) {
+          throw new Refused('this layout write now affects a reserved channel or category; get a fresh plan');
+        }
+      }
+      return write('changed', () => rest.patch(Routes.channel(o.id), { body: o.body, reason: 'kira-setup' }));
+    }
+    case 'patchChannel': return write('changed', () => rest.patch(Routes.channel(o.id), { body: o.body, reason: 'kira-setup' }));
     case 'positions': return write('moved', () => rest.patch(Routes.guildChannels(guildId), { body: o.body, reason: 'kira-setup' }));
     case 'createCategory': {
       const c = await write((r) => (r ? `created category ${r.id}` : 'created'), () => rest.post(Routes.guildChannels(guildId), { body: o.body, reason: 'kira-setup' }));
@@ -602,24 +610,26 @@ async function run(o, ctx, made, part) {
       if (!again.some((x) => JSON.stringify(x.fp) === JSON.stringify(o.fp))) throw new Error("not in a fresh plan any more (the channel, its category or Kira's record changed): not changed; run the step again for a new plan");
       const key = modTiers.recordKey(o.channel, o.role);
       const records = ((state.modTiers ??= {}).records ??= {});
-      const prev = records[key];
-      const back = () => { if (prev) records[key] = prev; else delete records[key]; };
-      // The intent first: saved, or nothing is sent (and the record is as it was, in memory too).
-      const intent = (label, change) => part(label, () => { change(); try { return ctx.save(); } catch (e) { back(); throw e; } });
-      // Discord refused for sure (a 4xx): nothing changed, the record goes back. Anything else (a timeout, a 5xx, a crash)
-      // leaves it pending or removing, which neither step acts on again: a person checks it.
-      const refused = (e) => {
-        if (e?.status >= 400 && e.status < 500) { back(); try { ctx.save(); } catch { /* on disk it stays pending or removing: still safe */ } }
-        throw e;
-      };
+      if (modTiers.unresolved(records[key])) throw new Refused('an interrupted overwrite needs reconciliation first');
+      // The REST client may retry, so a final error cannot establish that nothing was written. Keep the intent
+      // until a successful response and save. Undo also leaves its last saved state intact if a save fails.
+      const record = (label, next) => part(label, () => {
+        const previous = records[key];
+        if (next) records[key] = next; else delete records[key];
+        try { return ctx.save(); } catch (e) {
+          if (previous) records[key] = previous; else delete records[key];
+          throw e;
+        }
+      });
       if (o.do === 'tierOverwrite') {
-        await intent("recorded in Kira's state as pending", () => { records[key] = { allow: o.body.allow, deny: o.body.deny, status: 'pending', at: new Date().toISOString() }; });
-        await write('written', () => rest.put(Routes.channelPermission(o.channel, o.role), { body: o.body, reason: 'kira-setup mod-tiers' })).catch(refused);
-        return save('recorded as written (for mod-tiers-undo)', () => { records[key].status = 'written'; });
+        const next = { allow: o.body.allow, deny: o.body.deny, status: 'pending', at: new Date().toISOString() };
+        await record("recorded in Kira's state as pending", next);
+        await write('written', () => rest.put(Routes.channelPermission(o.channel, o.role), { body: o.body, reason: 'kira-setup mod-tiers' }));
+        return record('recorded as written (for mod-tiers-undo)', { ...next, status: 'written' });
       }
-      await intent("recorded in Kira's state as being removed", () => { records[key] = { ...records[key], status: 'removing' }; });
-      await write('removed', () => rest.delete(Routes.channelPermission(o.channel, o.role), { reason: 'kira-setup mod-tiers-undo' })).catch(refused);
-      return save("removed from Kira's state", () => { delete records[key]; });
+      await record("recorded in Kira's state as being removed", { ...records[key], status: 'removing' });
+      await write('removed', () => rest.delete(Routes.channelPermission(o.channel, o.role), { reason: 'kira-setup mod-tiers-undo' }));
+      return record("removed from Kira's state", null);
     }
     case 'seat': {
       const d = await logSeat(ctx, o, part);

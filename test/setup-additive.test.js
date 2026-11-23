@@ -15,6 +15,7 @@ const { LAYOUT, ROLES, GUILD_ID, OWNER_ID, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_
 const { parseArgs, findChannel, findCategory, layoutDiff, layoutOps, trustedChannels, rolesDiff, rolesOps, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags, requiresTag } = await import('../src/layout-diff.js');
 const { HOWTO } = await import('../src/config.js');
 const { channelData } = await import('../src/setup-steps.js');
+const { protection, reservedScope } = await import('../src/mod-tiers-kit.js');
 const { linkify, handles, plain, channelTopic } = await import('../src/texts.js');
 const { applyAutomod, automodRules } = await import('../src/automod.js');
 const { overwrites } = await import('../src/permissions.js');
@@ -33,6 +34,27 @@ const SKIPPED = ['appeal', 'joinleave', 'kirahandoffs', 'modactions', 'modding',
 // Recorded, never moved or edited: outside their group's category (no-text, ludovic-videos) or managed by hand.
 const KEPT = ['honeypot', 'ludovicvideos', 'modding', 'translationteams', 'newmembers'];
 const structure = (lines) => lines.filter((l) => /^(rename|retype|move|bitrate)/.test(l) || / category /.test(l));
+
+test('layout preserves a category ACL when a reserved channel is synced to it', () => {
+  const acl = [{ id: GUILD_ID, type: 0, allow: '0', deny: String(PermissionFlagsBits.ViewChannel) }];
+  const cat = { id: '901', type: 4, name: 'Staff', permission_overwrites: acl };
+  const other = { id: '903', type: 4, name: 'Community', permission_overwrites: acl };
+  const bound = { channels: { 'cat:staff': cat.id, 'cat:community': other.id, council: '902' } };
+  const child = { id: '902', type: 0, name: 'council', parent_id: cat.id, permission_overwrites: acl };
+  const channels = [cat, child, other];
+  const layout = [{ key: 'staff', category: 'Staff', channels: [] }, { key: 'community', category: 'Community', channels: [] }];
+  const args = { layout, live: channels, state: bound, wantedOverwrites: () => [] };
+  for (const trusted of [true, false]) {
+    const ops = layoutOps({ ...args, trusted });
+    const writes = ops.filter((o) => o.body?.permission_overwrites);
+    assert.deepEqual(writes.map((o) => o.id), [other.id]);
+    assert.ok(ops.some((o) => o.kind === 'note' && o.line.includes('#council')));
+  }
+  const native = [cat, { ...child, parent_id: undefined, parentId: cat.id }, other];
+  const scope = reservedScope(bound, native);
+  assert.match(protection(cat, scope), /#council/);
+  assert.equal(protection(other, scope), null);
+});
 
 test('arguments: nothing is additive; --apply-layout prints the diff; it only acts with --yes too', () => {
   assert.equal(parseArgs([]).mode, 'additive');

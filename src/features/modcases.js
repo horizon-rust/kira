@@ -338,20 +338,32 @@ async function postAppeal(a, c) {
 
 // Who decides an appeal: a mod; a junior-only one, a timeout's only (src/modcase-kit.js decideRefusal).
 const decider = (i) => ({ isMod: isStaff(i.member), junior: isStaff(i.member) && !isSeniorStaff(i.member) });
-const mayBan = (i) => !!i.member?.permissions?.has(P.BanMembers) && isSeniorStaff(i.member);
 // A decision only on Kira's server, from the appeal's own thread (its buttons, and the modal they open).
-const offThread = (i, a) => i.guildId !== GUILD_ID || (a.threadId && i.channelId !== a.threadId);
+const offThread = (i, a) => i.guildId !== GUILD_ID || !a.threadId || i.channelId !== a.threadId;
+
+function decisionRefusal(i, a, c, decision) {
+  if (!a || !c) return 'That appeal is gone.';
+  if (offThread(i, a)) return "Decide it in the appeal's own thread.";
+  if (a.status === 'decided') return 'This appeal was decided already.';
+  const no = kit.decideRefusal(c, i.user.id, decider(i));
+  if (no) return no;
+  if (!kit.decisionsFor(c).includes(decision)) return "That decision doesn't apply to this case.";
+  const changesPenalty = decision === 'lift' || decision === 'shorten';
+  if ((decision === 'ban' || (changesPenalty && c.action === 'ban')) && !i.memberPermissions?.has(P.BanMembers)) {
+    return 'Changing a ban requires Ban Members.';
+  }
+  if (changesPenalty && ['timeout', 'quarantine'].includes(c.action) && !i.memberPermissions?.has(P.ModerateMembers)) {
+    return 'Changing a timeout or quarantine requires Timeout Members.';
+  }
+  return null;
+}
 
 async function onDecisionButton(i) {
   const [, , decision, id] = i.customId.split(':');
   const a = mc.appeals[id];
   const c = a && mc.cases[a.case];
-  if (!a || !c) return i.reply(ephemeral('That appeal is gone.'));
-  if (offThread(i, a)) return i.reply(ephemeral("Decide it in the appeal's own thread."));
-  if (a.status === 'decided') return i.reply(ephemeral('This appeal was decided already.'));
-  const no = kit.decideRefusal(c, i.user.id, decider(i));
+  const no = decisionRefusal(i, a, c, decision);
   if (no) return i.reply(ephemeral(no));
-  if (decision === 'ban' && !mayBan(i)) return i.reply(ephemeral('A ban needs a Senior Mod, the Chief of Mods or the Horizon Team: ask one of them to press it.'));
   const modal = new ModalBuilder().setCustomId(`appeal:dm:${decision}:${id}`).setTitle(`${LABELS[decision][0]}: case #${c.n}`);
   if (decision === 'shorten') modal.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('length').setLabel('New total length (e.g. 2h, 3d)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(20)));
   modal.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('note').setLabel('One-line reason (they read it)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(kit.APPEAL.max.note)));
@@ -362,11 +374,8 @@ async function onDecisionModal(i) {
   const [, , decision, id] = i.customId.split(':');
   const a = mc.appeals[id];
   const c = a && mc.cases[a.case];
-  if (!a || !c) return i.reply(ephemeral('That appeal is gone.'));
-  if (offThread(i, a)) return i.reply(ephemeral("Decide it in the appeal's own thread."));
-  const no = kit.decideRefusal(c, i.user.id, decider(i));
+  const no = decisionRefusal(i, a, c, decision);
   if (no) return i.reply(ephemeral(no));
-  if (decision === 'ban' && !mayBan(i)) return i.reply(ephemeral('A ban needs a Senior Mod, the Chief of Mods or the Horizon Team: ask one of them to press it.'));
   const get = (k) => { try { return i.fields.getTextInputValue(k); } catch { return ''; } };
   const ms = decision === 'shorten' ? parseDuration(get('length')) : null;
   await i.deferReply({ flags: MessageFlags.Ephemeral });
@@ -718,6 +727,6 @@ export function setup() {
   setInterval(() => remind().catch((e) => console.error('appeal reminders', e.message)), 15 * kit.MIN).unref?.();
 }
 
-export const _test = { mc, exp, onAudit, applyDecision, routes, ensure, hide, restoreRoles };
+export const _test = { mc, exp, onAudit, applyDecision, decisionRefusal, routes, ensure, hide, restoreRoles };
 // Exported for the counters in staff.js (appeal threads in #mod-mail are not mod-mail conversations).
 export const isAppealThread = (thread) => /^⚖️/u.test(thread?.name ?? '');

@@ -82,7 +82,9 @@ export function keyOf({ kind, question, outcome }) {
 
 // The failed poll that blocks `key` now, or null. A `reopen` entry signed by enough members after it lifts the block.
 export function repeatBlocked(log, key, now) {
-  const failed = log.filter((d) => d.type === 'poll' && d.key === key && !d.result?.passed && now - d.closedAt < POLL.repeatDays * 24 * HOUR).at(-1);
+  // A Mod role vote opened before the tiers still governs when the same decision can be asked again.
+  const equivalent = key.replace(/^([a-z-]+:\d+):juniormod:(add|remove)$/, '$1:mod:$2');
+  const failed = log.filter((d) => d.type === 'poll' && (d.key === key || d.key === equivalent) && !d.result?.passed && now - d.closedAt < POLL.repeatDays * 24 * HOUR).at(-1);
   if (!failed) return null;
   const signers = new Set(log.filter((d) => d.type === 'reopen' && d.of === failed.id).map((d) => d.by));
   return signers.size >= POLL.reopenSigners ? null : failed;

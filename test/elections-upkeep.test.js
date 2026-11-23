@@ -42,7 +42,7 @@ member(G1, [ELECTIONS.groups.ui.role]);
 member(BOT);
 const audit = []; // { targetId, executorId, changes }
 core.client.guilds.cache.set(GUILD_ID, {
-  members: { cache: members, fetch: async (x) => (x === undefined ? members : members.get(x) ?? Promise.reject(new Error('Unknown Member'))) },
+  members: { cache: members, fetch: async (x) => (x === undefined ? members : members.get(x.user ?? x) ?? Promise.reject(new Error('Unknown Member'))) },
   fetchAuditLogs: async () => ({ entries: new Collection(audit.map((e, n) => [String(n), e])) }),
 });
 const sent = [];
