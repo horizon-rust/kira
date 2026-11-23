@@ -194,7 +194,7 @@ const timeout = () => Object.assign(new Error('timed out'), { name: 'AbortError'
 const http = (status) => Object.assign(new Error(`HTTP ${status}`), { status });
 
 test('the steps are the council\'s alone', () => {
-  for (const s of ['mod-tier-roles', 'mod-tiers', 'mod-tiers-undo']) { assert.ok(STEPS.includes(s)); assert.deepEqual(WHO[s], ['council'], s); }
+  for (const s of ['mod-tier-roles', 'mod-tiers', 'mod-tiers-undo', 'mod-tier-automod']) { assert.ok(STEPS.includes(s)); assert.deepEqual(WHO[s], ['council'], s); }
 });
 
 test('mod-tiers: the old role\'s overwrites go to the tiers, one overwrite per write; Mod no posting where members can\'t; Senior and Chief post in public read-only channels; protected rooms are notes', async () => {
@@ -380,6 +380,50 @@ test('parent writes and undo preserve an interrupted pair on a synced child', as
   assert.deepEqual(rest.writes, []);
   synced.permission_overwrites.push(ow(COUNCIL, bits(P.ReadMessageHistory)));
   assert.ok((await plan('mod-tiers-undo', ctx)).ops.some((o) => o.channel === category.id), 'an unsynced child is unaffected');
+});
+
+test('AutoMod migration patches only existing legacy exemptions and retains every other rule field', async () => {
+  const rule = { id: '601', name: 'a disabled filter', enabled: false, exempt_roles: [LEGACY, TEAM, SMOD], exempt_channels: ['901'], actions: [{ type: 1 }] };
+  const unchanged = { id: '602', name: 'unrelated rule', enabled: true, exempt_roles: [TEAM] };
+  const full = { id: '603', name: 'full rule', exempt_roles: [LEGACY, ...Array.from({ length: 19 }, (_, i) => String(i + 200))] };
+  const rules = [rule, unchanged, full];
+  const roles = [JMOD, SMOD, CHIEF].map((id) => ({ id }));
+  const rest = {
+    writes: [],
+    get: async (route) => {
+      if (route === Routes.guildRoles(G)) return roles;
+      assert.equal(route, Routes.guildAutoModerationRules(G));
+      return structuredClone(rules);
+    },
+    patch: async (route, { body }) => {
+      assert.equal(route, Routes.guildAutoModerationRule(G, rule.id));
+      rest.writes.push(body);
+      Object.assign(rule, body);
+      return structuredClone(rule);
+    },
+  };
+  const ctx = ctxOf(rest, freshState());
+  const p = await plan('mod-tier-automod', ctx);
+  assert.deepEqual(p.ops.map((o) => o.id), [rule.id]);
+  assert.match(p.notes.join(' '), /full rule.*20-role limit/);
+  const expected = { exempt_roles: [JMOD, SMOD, CHIEF, TEAM].sort() };
+  assert.deepEqual(p.ops[0].body, expected);
+
+  rule.exempt_roles.push('604');
+  assert.match((await apply(p, ctx)).failed.error, /exemption plan changed/);
+  assert.deepEqual(rest.writes, []);
+  rule.exempt_roles.pop();
+  assert.equal((await apply(p, ctx)).failed, null);
+  assert.deepEqual(rest.writes, [expected]);
+  assert.equal(rule.enabled, false);
+  assert.deepEqual(rule.exempt_channels, ['901']);
+  assert.deepEqual(rule.actions, [{ type: 1 }]);
+  assert.deepEqual(unchanged.exempt_roles, [TEAM]);
+  assert.equal((await plan('mod-tier-automod', ctx)).ops.length, 0);
+
+  roles.pop();
+  await assert.rejects(plan('mod-tier-automod', ctx), /pinned moderator rank is missing/);
+  await assert.rejects(plan('mod-tier-automod', { ...ctx, guildId: '42' }), /only for Horizon/);
 });
 
 test('mod-tier-roles: only the tiers, only their permissions; Team, Founder and the rest are not in the plan', async () => {

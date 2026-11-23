@@ -70,6 +70,7 @@ function mockRest(g, { failAt = -1 } = {}) {
     if (path === Routes.guildChannels(GUILD_ID)) return live;
     if (path === Routes.guild(GUILD_ID)) return { id: GUILD_ID, premium_tier: 0 };
     if (path === Routes.guildRoles(GUILD_ID)) return g.roles;
+    if (path === Routes.guildAutoModerationRules(GUILD_ID)) return [];
     if (path === Routes.guildMembers(GUILD_ID)) return g.members;
     const member = path.match(/^\/guilds\/\d+\/members\/(\d+)$/);
     if (member) {
