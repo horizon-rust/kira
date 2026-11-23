@@ -25,7 +25,6 @@ const READ = {
   faq: cfg.FAQ.flat().join('\n'), official: Object.values(cfg.OFFICIAL_SERVER).join('\n'), horizon: `${cfg.HORIZON.description}\n${cfg.HORIZON.get}`, pins: Object.values(cfg.PINS).join('\n'),
   topics: specs.map((c) => c.topic ?? '').join('\n'), forums: forumTexts.join('\n'), help: help.description, guide,
   roles: texts.rolesMessage(core.state).embeds[0].data.description,
-  newmember: texts.welcomeMessage(['1'], 10, core.state).embeds[0].data.description,
 };
 
 test('no text names a channel that is gone (#work-board, #dev-log) or one that does not exist', () => {

@@ -21,9 +21,9 @@
 import { createHash } from 'node:crypto';
 import {
   SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
-  StringSelectMenuBuilder, ChannelType,
+  StringSelectMenuBuilder, ChannelType, OverwriteType,
 } from 'discord.js';
-import { BATCH, GUILD_ID, LAYOUT, OWNER_ID } from '../config.js';
+import { BATCH, GUILD_ID, LAYOUT, OWNER_ID, GOVERNANCE, TEAM_VOTE, TEAMS, ARCHIVE_CATEGORY_ID } from '../config.js';
 import { client, state, save, channel, canReviewChannel, isStaff, isSeniorStaff, modRoleIds, clip, human, parseDuration, quietDeletes } from '../core.js';
 import * as kit from '../batch-kit.js';
 import * as imageKit from '../image-kit.js';
@@ -51,27 +51,57 @@ export const flagsByBatch = () => BATCH.mode === 'on' && kiraAi.batchEnabled;
 
 // ── Which channels ──────────────────────────────────────────────────────────
 
-const EXCLUDED = new Set([
-  ...BATCH.excluded,
-  ...LAYOUT.filter((g) => g.staff).flatMap((g) => [g.key, ...g.channels.map((c) => c.key)]),
+// Staff and members-only channels, by LAYOUT key (and the staff categories, which setup stores as `cat:<key>`), and the
+// ones made by hand (#council), by id.
+const PRIVATE = new Set([
+  ...LAYOUT.filter((g) => g.staff).flatMap((g) => [g.key, `cat:${g.key}`, ...g.channels.map((c) => c.key)]),
   ...LAYOUT.flatMap((g) => g.channels).filter((c) => c.staff || c.members).map((c) => c.key),
 ]);
+const PRIVATE_IDS = new Set([GOVERNANCE.channels.council, TEAM_VOTE.channelId, ARCHIVE_CATEGORY_ID].filter(Boolean));
+const EXCLUDED = new Set([...BATCH.excluded, ...PRIVATE]);
+const SEEN = P.ViewChannel | P.ReadMessageHistory;
+
+// A channel (or a thread of one) everyone can see and read. Kira's logs that every mod tier reads (#mod-log: deleted and
+// edited messages) and the batch lane both stay out of anything else. It fails closed: a channel is public only when
+// every check positively says so, so a partial channel, a missing parent, an unresolved @everyone or permission result,
+// and a channel whose (or whose category's) overwrites deny View Channel or Read Message History to any role or member
+// (but the 🔒 Quarantined role's, which every public channel denies) all count as private. Private threads too.
+export function privateChannel(ch, keys = PRIVATE) {
+  if (!ch || ch.partial) return true;
+  const base = ch.isThread?.() ? ch.parent : ch;
+  if (!base || base.partial || ch.type === ChannelType.PrivateThread) return true;
+  const ids = [base.id, base.parentId].filter(Boolean);
+  if (ids.some((id) => PRIVATE_IDS.has(id))) return true;
+  for (const k of keys) { const id = state.channels[k] ?? state.ownChannels?.[k]; if (id && ids.includes(id)) return true; }
+  const everyone = base.guild?.roles?.everyone;
+  const perms = everyone && base.permissionsFor?.(everyone);
+  if (!perms || !perms.has(SEEN)) return true; // staff channels, tickets, team rooms, voice chats nobody may read back
+  if (base.nsfw === true) return true; // age-restricted
+  const parent = base.parentId ? base.parent : null;
+  if (base.parentId && !parent) return true;
+  const quarantined = state.roles?.quarantined || state.ownRoles?.quarantined || TEAMS.quarantinedRole;
+  for (const c of [base, parent]) {
+    if (!c) continue;
+    const list = c.permissionOverwrites?.cache;
+    if (!list) return true;
+    // A channel built from a payload without `permission_overwrites` looks the same as one with none; Kira writes the
+    // Quarantined deny on every public channel, so a channel with no overwrites at all is not verified public.
+    if (c === base && !list.size) return true;
+    for (const o of list.values()) {
+      if (o.type === OverwriteType.Role && o.id === quarantined) continue; // the Quarantined role is denied everywhere
+      if (o.deny?.any?.(SEEN, false)) return true;
+    }
+  }
+  return false;
+}
+
 const eligibleCache = new Map(); // channelId → { ok, at }
 export function eligible(ch, now = Date.now()) {
   if (!ch || (ch.guildId && ch.guildId !== GUILD_ID)) return false;
   if (!canReviewChannel(ch.id, ch.parentId)) return false;
   const hit = eligibleCache.get(ch.id);
   if (hit && now - hit.at < 10 * 60_000) return hit.ok;
-  let ok = true;
-  const base = ch.isThread?.() ? ch.parent : ch;
-  if (ch.type === ChannelType.PrivateThread || !base) ok = false;
-  else {
-    const ids = [base.id, base.parentId].filter(Boolean);
-    for (const k of EXCLUDED) { const id = state.channels[k] ?? state.ownChannels?.[k]; if (id && ids.includes(id)) ok = false; }
-    const everyone = base.guild?.roles?.everyone;
-    const perms = everyone && base.permissionsFor?.(everyone);
-    if (ok && perms && !perms.has(P.ViewChannel)) ok = false; // staff channels, tickets, team rooms
-  }
+  const ok = !privateChannel(ch, EXCLUDED);
   eligibleCache.set(ch.id, { ok, at: now });
   return ok;
 }

@@ -92,7 +92,7 @@ const roleSets = [];
 const everyone = { id: GUILD_ID };
 core.client.channels.cache.set('c1', {
   id: 'c1', name: 'general', type: ChannelType.GuildText, guildId: GUILD_ID, guild: { roles: { everyone } }, parentId: null, isThread: () => false,
-  permissionsFor: () => ({ has: () => true }),
+  permissionsFor: () => ({ has: () => true }), permissionOverwrites: { cache: new Map([['1566489487654002763', { id: '1566489487654002763', type: 0, deny: { any: () => false } }]]) }, partial: false,
   messages: { fetch: async () => new Collection(), delete: async (mid) => { deleted.push(mid); } },
 });
 core.client.channels.cache.set('mf', {

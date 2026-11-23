@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-v3-')), 'state.json');
 const cfg = await import('../src/config.js');
-const { startPost, playEmbed, helpText, serverGuideText, faqMessages, welcomeMessage } = await import('../src/texts.js');
+const { startPost, playEmbed, helpText, serverGuideText, faqMessages } = await import('../src/texts.js');
 const { missing } = await import('../src/features/forums.js');
 const community = await import('../src/features/community.js');
 const kit = await import('../src/triage-kit.js');
@@ -67,7 +67,7 @@ test('support: the lag template is its own, filled in it passes the post check; 
 test('no text names #introductions, #horizon-info or #join-server', () => {
   const texts = [
     json({ WELCOME: cfg.WELCOME, FAQ: cfg.FAQ, FAQ_MORE: cfg.FAQ_MORE, RULES: cfg.RULES, OFFICIAL_SERVER: cfg.OFFICIAL_SERVER, ONE_OFFS: cfg.ONE_OFFS, PINS: cfg.PINS, LAYOUT: cfg.LAYOUT.map(({ aka, ...g }) => ({ ...g, channels: g.channels.map(({ aka: _, ...c }) => c) })) }),
-    helpText(state), serverGuideText(), json(faqMessages(state)), json(welcomeMessage([{ id: '1' }], 100, state)),
+    helpText(state), serverGuideText(), json(faqMessages(state)),
   ];
   for (const t of texts) assert.doesNotMatch(t, GONE);
   for (const key of ['introductions', 'horizoninfo', 'officialserver']) assert.ok(!cfg.DEFAULT_CHANNELS.includes(key), key);
@@ -99,7 +99,7 @@ test('label owners: a `translations` label pings and assigns the translations co
 });
 
 test('#sponsors: last in Start here, and the start post points to it in one line', () => {
-  const start = cfg.LAYOUT.find((g) => g.key === 'start').channels.filter((c) => !c.keep).map((c) => c.key);
+  const start = cfg.LAYOUT.find((g) => g.key === 'start').channels.filter((c) => !c.keep || c.key === 'sponsors').map((c) => c.key); // sponsors is kept (on hold) but still last
   assert.equal(start.at(-1), 'sponsors');
   assert.ok(!cfg.LAYOUT.find((g) => g.key === 'general').channels.some((c) => c.key === 'sponsors'));
   const line = cfg.WELCOME.description.split('\n').filter((l) => /Support Horizon/.test(l));

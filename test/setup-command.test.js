@@ -84,6 +84,8 @@ function mockRest(g, { failAt = -1 } = {}) {
     if (path === Routes.guildOnboarding(GUILD_ID)) return g.onboarding;
     if (path === Routes.guildActiveThreads(GUILD_ID)) return { threads: [] };
     if (/\/threads\/archived\/public$/.test(path)) return { threads: [] };
+    const chan = path.match(/^\/channels\/(\d+)$/);
+    if (chan && live.some((c) => c.id === chan[1])) return live.find((c) => c.id === chan[1]);
     if (g.messages[path]) return g.messages[path];
     if (g.threads[path]) return g.threads[path];
     if (/\/messages$/.test(path)) return [];
@@ -191,6 +193,7 @@ test('each step writes only its own things; no step deletes a role or touches on
   assert.ok(seen.texts.length > 0 && seen.texts.every((w) => w.route.startsWith('/channels/')), 'texts: messages, pins, threads, forum posts only');
   assert.deepEqual(routes({ writes: seen.onboarding }), [`PUT ${Routes.guildOnboarding(GUILD_ID)}`]);
   assert.ok(seen.layout.length > 0 && seen.layout.every((w) => w.route.startsWith('/channels/') || w.route === Routes.guildChannels(GUILD_ID)), 'layout: channels only');
+  assert.deepEqual(seen.layout.filter((w) => w.method === 'DELETE').map((w) => w.route), [Routes.channel('1559251825683730614')], 'layout: the one channel the owner asked to delete');
   assert.deepEqual(routes({ writes: seen.seats }), [`PUT ${Routes.guildMemberRole(GUILD_ID, DUCKY, COUNCIL)}`]);
   assert.deepEqual(routes({ writes: seen['role-definitions'] }), [`PATCH ${Routes.guildRole(GUILD_ID, roleId('tester'))}`]);
   assert.deepEqual(seen['role-definitions'][0].body, { color: ROLES.find((r) => r.key === 'tester').color });
@@ -282,7 +285,8 @@ test('layout never edits, moves or re-permissions a channel or category it only 
     if (o.do === 'createChannel') assert.equal(o.parent, null, `makes ${o.line} inside a category found by name`);
   }
   await apply(p, ctxOf(rest, freshState({ channels: {} })));
-  const named = live.filter((c) => !pinned.has(c.id)).map((c) => c.id);
+  const asked = new Set((await import('../src/config.js')).DELETE_CHANNELS.map((c) => c.id)); // named by the owner: a delete, not an adoption
+  const named = live.filter((c) => !pinned.has(c.id) && !asked.has(c.id)).map((c) => c.id);
   assert.ok(!rest.writes.some((w) => named.some((id) => w.route === Routes.channel(id))), 'no write to a channel found by name');
   // the command-line setup's diff is as before: it adopts by name
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state: { channels: {} } }).some((l) => /not adopted/.test(l)));
@@ -1043,4 +1047,89 @@ test('a seat Kira\'s state records as given is used too: a state moved to a host
   assert.equal(out.failed.error, "Error: seat horizon#17573 is recorded as given in Kira's state already (D1); nothing granted");
   assert.equal(rest.writes.length, 0);
   assert.deepEqual(log.all(), []);
+});
+
+test('a layout plan that deletes a channel is confirmed by the owner alone, through the real handlers', async () => {
+  const { OWNER_ID } = await import('../src/config.js');
+  const VOICE = '1559251825683730614';
+  const run = async (user) => {
+    const g = guild();
+    g.callers[user] = [MANAGER]; // 🔧 Server Manager may run the layout step
+    const rest = mockRest(g);
+    Object.assign(core.state, freshState());
+    cmd.setDeps({ rest: () => rest, meId: () => ME, now: () => 1000, decisions: () => memoryLog() });
+    const i = interaction({ user, roles: [MANAGER], step: 'layout' });
+    await cmd.start(i);
+    return { i, rest };
+  };
+  // a Server Manager who is not the owner: the plan is shown with the delete, but no Confirm button
+  let { i, rest } = await run(CALLER);
+  assert.match(i.said.at(-1)[1].content, /only the owner can confirm/);
+  assert.deepEqual(i.said.at(-1)[1].components, []);
+  // a confirmation forged for them (same plan, their own nonce) is refused before any write
+  const nonce = cmd.pending.put({ user: CALLER, step: 'layout', selection: {}, hash: (await plan('layout', ctxOf(rest, core.state))).hash, now: 1000 });
+  const c = interaction({ user: CALLER, roles: [MANAGER], customId: `kira-setup:ok:${nonce}` });
+  await cmd.confirm(c);
+  assert.match(c.said.at(-1)[1].content, /^Nothing applied: This plan deletes a channel: only the owner/);
+  assert.equal(rest.writes.length, 0);
+  // the owner confirms: the channel is deleted
+  ({ i, rest } = await run(OWNER_ID));
+  const ok = interaction({ user: OWNER_ID, roles: [MANAGER], customId: button(i) });
+  await cmd.confirm(ok);
+  assert.ok(rest.writes.some((w) => w.method === 'DELETE' && w.route === Routes.channel(VOICE)), ok.said.at(-1)[1].content);
+  // bound in Kira's state by setup or by name: not planned
+  for (const key of ['channels', 'ownChannels']) {
+    const g = guild(), r = mockRest(g);
+    Object.assign(core.state, freshState());
+    core.state[key] = { ...(core.state[key] ?? {}), someKey: VOICE };
+    const p = await plan('layout', ctxOf(r, core.state));
+    assert.ok(!p.ops.some((o) => o.do === 'deleteChannel'), `${key}: bound`);
+    delete core.state[key].someKey;
+  }
+});
+
+test('a refreshed plan that gains a channel delete shows a non-owner no Confirm button', async () => {
+  const VOICE = '1559251825683730614';
+  const at = live.findIndex((c) => c.id === VOICE);
+  const [voice] = live.splice(at, 1); // the channel is gone when the plan is first shown
+  try {
+    const g = guild();
+    g.callers[CALLER] = [MANAGER];
+    const rest = mockRest(g);
+    Object.assign(core.state, freshState());
+    cmd.setDeps({ rest: () => rest, meId: () => ME, now: () => 1000, decisions: () => memoryLog() });
+    // the server changes: the channel is back, so the plan now deletes it
+    live.splice(at, 0, voice);
+    const nonce = cmd.pending.put({ user: CALLER, step: 'layout', selection: {}, hash: 'stale-plan-hash', now: 1000 });
+    const c = interaction({ user: CALLER, roles: [MANAGER], customId: `kira-setup:ok:${nonce}` });
+    await cmd.confirm(c);
+    const out = c.said.at(-1)[1];
+    assert.match(out.content, /Nothing applied: the server or Kira's code changed/);
+    assert.match(out.content, /only the owner can confirm/);
+    assert.deepEqual(out.components, [], 'no Confirm button for a non-owner');
+    assert.equal(rest.writes.length, 0);
+  } finally {
+    if (!live.some((c) => c.id === VOICE)) live.splice(at, 0, voice);
+  }
+});
+
+test('#💚・sponsors synced to Start here between plan and apply: the apply refuses to write the category', async () => {
+  const START = '1559242374948061214', SPONSORS = '1564991842863419537';
+  const category = live.find((c) => c.id === START), sponsors = live.find((c) => c.id === SPONSORS);
+  const saved = [category.permission_overwrites, sponsors.permission_overwrites];
+  try {
+    category.permission_overwrites = [{ id: GUILD_ID, type: 0, allow: '1024', deny: '0' }];
+    sponsors.permission_overwrites = [];
+    const rest = mockRest(guild());
+    Object.assign(core.state, freshState());
+    core.state.channels['cat:start'] = START;
+    // the plan as it was made (the category's overwrites to be replaced); the channel is synced to the category only now
+    const patch = { line: 'category Start here: permission overwrites differ', kind: 'edit', do: 'patch', id: START, body: { permission_overwrites: [] } };
+    sponsors.permission_overwrites = structuredClone(category.permission_overwrites);
+    const out = await apply({ ops: [patch] }, ctxOf(rest, core.state));
+    assert.match(out.failed?.error ?? '', /kept and synced/);
+    assert.ok(!rest.writes.some((w) => w.route === Routes.channel(START)), 'Start here is not patched');
+  } finally {
+    [category.permission_overwrites, sponsors.permission_overwrites] = saved;
+  }
 });

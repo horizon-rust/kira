@@ -21,14 +21,12 @@ export const SERVER = {
 };
 
 export const LINKS = {
-  github: 'https://github.com/ludovic111',
   horizon: 'https://github.com/horizon-rust/horizon',
   horizonSite: 'https://playhorizon.dev',
   hub: 'https://playhorizon.dev/hub', // the roadmap, the kanban, the journal and how to help
   horizonLauncher: 'https://github.com/horizon-rust/horizon/releases?q=launcher&expanded=true',
   horizonIssues: 'https://github.com/horizon-rust/horizon/issues',
   horizonPulls: 'https://github.com/horizon-rust/horizon/pulls',
-  youtube: 'https://youtube.com/@lu4ovic',
 };
 
 export const COLOR = 0xf2a33a; // sunrise orange, for Horizon
@@ -64,9 +62,6 @@ export const ROLES = [
   { key: 'quarantined', name: '🔒 Quarantined', color: 0x4f545c, about: 'given by the mods instead of a ban: only #appeal is visible until the appeal is decided.' },
   { key: 'releases', name: '📦 Releases', color: 0x5aa9ff, self: true, label: 'Every release', about: 'pinged for every new Horizon version in #releases. A button in #start-here.' },
   { key: 'horizon', name: '📣 Big news', color: COLOR, self: true, label: 'Big news', about: 'pinged for big Horizon news in #announcements. A button in #start-here.' },
-  // Not key 'videos': that is the old role of the all-projects server (🔔 Videos), in RETIRED_ROLES, which setup
-  // deletes by key when nobody holds it. Pinged by every post of src/videos.js.
-  { key: 'newvideos', name: '🎬 Videos', color: 0xff4d4d, self: true, label: 'New videos', about: "pinged for Ludovic's new videos in #ludovic-videos." }, // no button or Onboarding answer since 2026-11-22; old buttons still work (self)
   // Not a role to pick: a merged PR in Horizon, verified with /verify-github (src/features/contributors.js). It opens #contributors.
   { key: 'contributor', was: 'ai', name: '🛠️ Contributor', color: 0x9b7bff, self: false, label: 'Contributor', about: 'for a merged pull request in Horizon, not a button: `/link-github`, then `/verify-github`. It lets you write in #contributors.' },
   { key: 'modder', name: '🧩 Modder', color: 0x4cc38a, self: true, label: 'Modder', about: 'you make or use Horizon mods. A button in #start-here.' },
@@ -152,9 +147,12 @@ export const MOD_TIERS = {
 // `keep` on a category (no channels): recorded when it exists, never made, edited, moved or deleted.
 // Not in LAYOUT, so never made or touched: the channels archived on 2026-11-22 (introductions, horizon-info,
 // join-server, in Archive), the seven group channels and #community-polls (made by hand), #staff-log, #council-votes.
+// Archived on 2026-11-23 too (private, in Archive): #new-members, #discord-updates, #roadmap-suggestions, #agent-log.
 
 const LINK_OR_FILE = 'a file or a link';
 
+// #staff-log (made by hand): Discord's "Community Updates" channel, since #discord-updates was archived (2026-11-23).
+export const STAFF_LOG_CHANNEL_ID = '1569665379112853547';
 export const GENERAL_CHAT_ID = '1559227979559731353';
 export const PINNED_GENERAL_CHAT_ID = GUILD_ID === HORIZON_GUILD_ID ? GENERAL_CHAT_ID : undefined;
 export const FORMER_HORIZON_CHAT_ID = '1559242412121919620';
@@ -162,6 +160,12 @@ export const FORMER_HORIZON_CHAT_ID = '1559242412121919620';
 export const UNMANAGED_CHANNEL_IDS = new Set([FORMER_HORIZON_CHAT_ID, '1559251825683730614']);
 // The Archive category (2026-11-22): its channels are read-only history. The mod-tiers setup migration skips it.
 export const ARCHIVE_CATEGORY_ID = '1573935978421293157';
+
+// Channels the owner asked to delete. `/kira-setup step:layout` lists each one in its plan and deletes it only on the
+// owner's Confirm, and only while the live channel still has this name and type (voice = 2). Horizon's server only.
+export const DELETE_CHANNELS = [
+  { id: '1559251825683730614', name: '🎙️ ludovic', type: 2 }, // locked to the Administrator and the owner; Nikita, 2026-11-23
+];
 
 export const isRetiredChannel = (ch) => UNMANAGED_CHANNEL_IDS.has(ch?.id) || UNMANAGED_CHANNEL_IDS.has(ch?.parentId);
 
@@ -192,12 +196,12 @@ export const LAYOUT = [
       // them. Everyone sees it and can post in it (no flags: that is the trap). Whoever posts there is soft-banned (banned
       // with the last day of their messages deleted, then unbanned at once), src/features/moderation.js, MOD.honeypot.
       { key: 'honeypot', id: '1566413848678895626', name: '🚫・no-text', aka: ['do-not-post', '⚠️│do-not-post', '🚫│no-text'], keep: true, type: 'text', pin: 'honeypot', topic: '⚠️ DO NOT POST HERE. Anyone who posts in this channel is removed from the server instantly (banned, their last day of messages deleted, then unbanned). It exists to catch scam bots. You can rejoin, but please do not post.' },
-      { key: 'ludovicvideos', id: '1563700249724461168', name: 'ludovic-videos', keep: true, type: 'announcement', readonly: true, topic: 'Ludovic\'s new YouTube videos, posted by Kira as they come out.' },
       // Back in Start here, last (2026-11-22 evening).
       // In 👋 start here (Team, 2026-10-28). Ludovic, 2026-10-28: one channel for every way to support him: the Sculk affiliate link, his GitHub Sponsors (also the
       // org-wide Sponsor button) and, later, a crypto address. Since 2026-11-23 Open Collective is the only funding channel (Ludovic):
       // GitHub Sponsors and crypto are gone; the Sculk affiliate link stays.
-      { key: 'sponsors', name: '💚・sponsors', aka: ['support-horizon'], type: 'text', readonly: true, topic: 'Every way to support Horizon: its Open Collective (opencollective.com/horizonrust, every income and expense public) and Sculk server hosting (affiliate link).' },
+      // On hold (owner, 2026-11-23): `keep`, so the layout never edits it (topic, permissions) until the owner decides.
+      { key: 'sponsors', name: '💚・sponsors', aka: ['support-horizon'], keep: true, type: 'text', readonly: true, topic: 'Every way to support Horizon: its Open Collective (opencollective.com/horizonrust, every income and expense public) and Sculk server hosting (affiliate link).' },
     ],
   },
   {
@@ -268,6 +272,8 @@ export const LAYOUT = [
       { key: 'updates', id: '1563944017610408096', name: '📰・dev-updates', aka: ['📰│updates', '📰・updates', 'updates'], type: 'text', readonly: true, topic: 'What changed in Horizon: merged work grouped by roadmap item, releases, the weekly summary, and the board at a glance. The full kanban and roadmap: playhorizon.dev/hub. Talk about it in #general-chat.' },
       // members: only these roles (and Kira, Ludovic) see it, write and open threads (src/permissions.js).
       { key: 'horizonteam', name: '🌌・horizon-team', type: 'text', members: ['team'], topic: 'Horizon Team only: the maintainers and the core contributors.' },
+      // Horizon Team only (and Kira, the owner), moved here from Staff on 2026-11-23: the mods and Chief of Mods no longer read it.
+      { key: 'kirahandoffs', id: '1566489498056134771', name: 'kira-handoffs', type: 'text', members: ['team'], topic: "Kira's AI: the questions she passes to the team, her answers and their cost." },
     ],
   },
   {
@@ -306,18 +312,13 @@ export const LAYOUT = [
       { key: 'modlog', name: 'mod-log', type: 'text', staff: true, topic: 'Kira logs here: joins (and the invite they used), leaves, deleted and edited messages, warnings, timeouts, bans, raids, AutoMod.' },
       { key: 'reports', name: 'reports', type: 'text', staff: true, topic: 'Reports from members: /report-member and "Report to mods" on a message.' },
       { key: 'modmail', name: 'mod-mail', type: 'text', staff: true, topic: "Members DM Kira; each conversation is a thread here. Write in the thread to answer (start with // for a note they don't see, //close to close)." },
-      { key: 'discordupdates', name: 'discord-updates', type: 'text', staff: true, topic: 'Messages from Discord to community servers.' },
-      { key: 'roadmapsuggestions', name: 'roadmap-suggestions', type: 'text', staff: true, topic: 'The suggestion queue: #suggestions posts. A good one becomes a roadmap item (a pull request to roadmap.toml), never an issue. Kira posts here once ROADMAP_SUGGESTIONS_CHANNEL_ID is this channel\'s ID.' },
-      { key: 'agentlog', name: 'agent-log', type: 'text', staff: true, topic: "Every call contributors' AI agents make through Kira's MCP server: who (the token's owner), which tool, the outcome. Tokens: /agent tokens member:." },
       // Only 🔒 Quarantined members (and the staff) see it, in the staff category; read and press the button only: Kira's pinned "Open appeal" form (src/features/modcases.js).
       { key: 'appeal', id: '1566489489743028314', name: 'appeal', type: 'text', quarantine: true, topic: 'Quarantined? Press "Open appeal" below: a short form the mods read and decide on.' },
       // mod-log split (pointofpressure, 2026-11-01): the numbered cases, joins and leaves, and Kira's AI lines each get their own.
       { key: 'modactions', id: '1566489494721396801', name: 'mod-actions', type: 'text', staff: true, topic: 'The numbered cases: every timeout, quarantine, ban, unban and kick, by a mod or by Kira, and the appeals\' outcomes. The one channel to watch.' },
       { key: 'joinleave', id: '1566489496818815089', name: 'join-leave', type: 'text', staff: true, topic: 'Joins (account age, the invite they used) and leaves, grouped every minute.' },
-      { key: 'kirahandoffs', id: '1566489498056134771', name: 'kira-handoffs', type: 'text', staff: true, topic: "Kira's AI: the questions she passes to the team, her answers and their cost." },
       // Batch moderation's flags and image checks with their buttons, and the weekly accuracy line (rdbt, 2026-11-09: #mod-chat is for the mods talking). Kira makes it at start when missing (src/features/modcases.js).
       { key: 'modflags', id: '1569153649572184208', name: 'mod-flags', type: 'text', staff: true, topic: "Kira's batch moderation: the flags (and image checks) with Confirm / Dismiss / Change action, CSAM alerts, and Monday's accuracy line. Mods decide here; talk in #mod-chat." },
-      { key: 'newmembers', id: '1559617302155108412', name: 'new-members', keep: true, type: 'text', readonly: true, topic: 'Everyone who joins, welcomed here.' },
     ],
   },
 ];
@@ -374,14 +375,6 @@ export const PINS = {
 export const RELEASE_REPOS = ['horizon'];
 export const RELEASE_EVERY_MS = 3 * 60 * 1000; // one GitHub API request each time
 export const RELEASE_SLOW_MS = 30 * 60 * 1000; // while GitHub's webhook delivers (src/webhook.js): its release events say it at once
-
-// Ludovic's YouTube videos → #ludovic-videos (src/videos.js): the channel's public Atom feed, polled every 10 minutes.
-// His channel is @lu4ovic (LINKS.youtube).
-export const VIDEOS = {
-  channelId: 'UCNpwCgIK6O6oct9ra9ohZ7w',
-  feedUrl: 'https://www.youtube.com/feeds/videos.xml',
-  everyMs: 10 * 60 * 1000,
-};
 
 // Staff-written announcements. The command only targets these existing Horizon channels.
 export const ANNOUNCE = {

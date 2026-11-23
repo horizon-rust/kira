@@ -31,8 +31,8 @@ const group = (key) => LAYOUT.find((g) => g.key === key);
 const NEW_CHANNELS = [];
 // Made after 2026-11-01 (#modding, the mod-case channels, the two translation channels).
 const SKIPPED = ['appeal', 'joinleave', 'kirahandoffs', 'modactions', 'modding', 'modflags', 'translations', 'translationteams'];
-// Recorded, never moved or edited: outside their group's category (no-text, ludovic-videos) or managed by hand.
-const KEPT = ['honeypot', 'ludovicvideos', 'modding', 'translationteams', 'newmembers'];
+// Recorded, never moved or edited: outside their group's category (no-text) or managed by hand.
+const KEPT = ['honeypot', 'sponsors', 'modding', 'translationteams']; // sponsors: on hold (owner), never edited by the layout
 const structure = (lines) => lines.filter((l) => /^(rename|retype|move|bitrate)/.test(l) || / category /.test(l));
 
 test('layout preserves a category ACL when a reserved channel is synced to it', () => {
@@ -104,10 +104,10 @@ test('setup.js refuses a bad command line before it touches anything', () => {
   }
 });
 
-test('LAYOUT changes the 2026-11-22 v3 fixture by renaming the existing general chat', () => {
+test('LAYOUT changes the 2026-11-22 v3 fixture by renaming the general chat and moving #kira-handoffs (2026-11-23) to Development', () => {
   const state = { channels: {}, roles: {} };
-  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), ['rename #💬・general → "💬・general-chat"']);
-  assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /overwrites|topic of #(🚫・no-text|new-members|ludovic-videos|🌐・translation-teams)/.test(l)));
+  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), ['rename #💬・general → "💬・general-chat"', 'move #kira-handoffs to Development']);
+  assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /overwrites|topic of #(🚫・no-text|🌐・translation-teams)/.test(l)));
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /category/.test(l)), 'no category to make, rename or reorder');
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => / order /.test(l)), 'categories and channels in the live order');
   // …found by name alone, with an empty state: only the channels added since would be created
@@ -128,11 +128,9 @@ test('the names and types the live server has today', () => {
   assert.equal(name('translationteams'), '🌐・translation-teams');
   assert.equal(spec('translationteams').type, 'forum');
   assert.equal(name('sponsors'), '💚・sponsors');
-  assert.equal(name('ludovicvideos'), 'ludovic-videos');
   assert.equal(name('honeypot'), '🚫・no-text');
   assert.equal(name('serverchat'), '🎮・server-chat');
   assert.equal(spec('welcome').type, 'announcement');
-  assert.equal(spec('ludovicvideos').type, 'announcement');
   assert.deepEqual(LAYOUT.map((g) => g.category), ['Start here', 'Horizon', 'Community', 'Development', 'Languages', 'Voice', 'Staff']);
   // gone from the public layout (2026-11-22): setup neither makes nor unhides them, and posts nothing there
   for (const key of ['introductions', 'horizoninfo', 'officialserver', 'gaming', 'horizonchat', 'ludovic']) assert.ok(!spec(key), key);
@@ -199,7 +197,9 @@ test('keep: a channel outside its group\'s category is recorded, never moved, re
   const wanted = () => [{ id: GUILD_ID, type: 0, allow: '0', deny: '1024' }];
   const recorded = { channels: { translationteams: '1574140487655231568' }, roles: {} }; // setup's state: kept channels are found by id
   const lines = layoutDiff({ layout: LAYOUT, live: moved.map((c) => ({ ...c, permission_overwrites: [] })), state: recorded, wantedOverwrites: wanted });
-  assert.ok(!lines.some((l) => /teams/.test(l)), lines.filter((l) => /teams/.test(l)).join('\n'));
+  // (the kept channel was moved under Community and is synced to it: the category is left alone, a note says so)
+  const about = (l) => /teams/.test(l) && !/^category Community: permission overwrites left alone \(#teams-elsewhere is kept and synced/.test(l);
+  assert.ok(!lines.some(about), lines.filter(about).join('\n'));
   assert.ok(lines.some((l) => /^permission overwrites of #📜・rules/.test(l)), 'other channels still get them');
   // a kept channel that is missing is still made
   assert.ok(layoutDiff({ layout: LAYOUT, live: live.filter((c) => c.id !== '1574140487655231568'), state }).includes('create #🌐・translation-teams in Languages'));
@@ -270,47 +270,11 @@ test('keep categories (a kept, empty category such as Official server or Topics)
   const wanted = (s, g, kind) => (kind === 'category' ? [{ id: GUILD_ID, type: 0, allow: '0', deny: '1024' }] : []);
   const lines = layoutDiff({ layout, live: odd, state, wantedOverwrites: wanted });
   assert.ok(!lines.some((l) => /Topics|topics-old|Official server|category order/.test(l)), lines.join('\n'));
-  assert.ok(lines.some((l) => /^category Start here: permission overwrites differ/.test(l)), 'other categories still compared');
+  assert.ok(lines.some((l) => /^category Community: permission overwrites differ/.test(l)), 'other categories still compared');
   // setup.js: a keep group only records its category, and order() leaves its position alone
   const src = readFileSync(new URL('../src/setup.js', import.meta.url), 'utf8');
   assert.match(src, /if \(group\.keep\) \{ if \(cat\) \{ state\.channels\[ckey\] = cat\.id; save\(\); \} continue; \}/);
   assert.match(src, /if \(!group\.keep\) positions\.push/);
-});
-
-// setup's two ensureChannels passes (Community off, then on), mocked: the same decisions on an in-memory guild.
-function mockedSetup(guild, { apply }) {
-  const state = { channels: {} }, madeHere = new Set();
-  let next = 1;
-  const pass = (community) => {
-    for (const spec of specs.filter((s) => s.type !== 'forum' || community)) {
-      const type = !community && spec.type === 'announcement' ? TYPE_OF.text : TYPE_OF[spec.type];
-      let ch = findChannel(spec, guild, state, { type });
-      if (ch && leaveAlone(spec, ch, { apply, madeHere })) { state.channels[spec.key] = ch.id; continue; }
-      if (ch) ch.type = type; // setType + edit
-      else { ch = { id: `new${next++}`, name: spec.name, type }; guild.push(ch); madeHere.add(ch.id); }
-      state.channels[spec.key] = ch.id;
-    }
-  };
-  pass(false);
-  pass(true);
-  return state;
-}
-
-test('keep: a kept announcement channel this run creates ends up an announcement channel once Community is on', () => {
-  assert.equal(spec('ludovicvideos').keep, true);
-  for (const apply of [true, false]) {
-    const guild = structuredClone(live).filter((c) => c.id !== '1563700249724461168'); // #ludovic-videos missing
-    const state = mockedSetup(guild, { apply });
-    const made = guild.find((c) => c.id === state.channels.ludovicvideos);
-    assert.ok(made.id.startsWith('new'), 'made by this run');
-    assert.equal(made.type, TYPE_OF.announcement, `apply: ${apply}`);
-  }
-  // one that existed before the run is left as it is, even with --apply-layout --yes
-  const guild = structuredClone(live);
-  guild.find((c) => c.id === '1563700249724461168').type = TYPE_OF.text;
-  const state = mockedSetup(guild, { apply: true });
-  assert.equal(state.channels.ludovicvideos, '1563700249724461168');
-  assert.equal(guild.find((c) => c.id === '1563700249724461168').type, TYPE_OF.text);
 });
 
 test('findChannel: state, then LAYOUT id, then the only match by name; copies stop setup; temporary rooms are skipped', () => {
@@ -454,4 +418,64 @@ test('automod: existing rules are left alone unless update is asked; missing one
 
 test('every channel type LAYOUT uses is known', () => {
   for (const c of specs) assert.ok(c.type in TYPE_OF, c.key);
+});
+
+test('#💚・sponsors is on hold (owner): bound, with a different topic and overwrites, no layout write ever touches it', () => {
+  const SPONSORS = '1564991842863419537';
+  const drifted = structuredClone(live).map((c) => (c.id === SPONSORS ? { ...c, topic: 'older text', permission_overwrites: [{ id: GUILD_ID, type: 0, allow: '0', deny: '0' }] } : c));
+  const state = { channels: { sponsors: SPONSORS }, roles: {} };
+  const wanted = () => [{ id: GUILD_ID, type: 0, allow: '0', deny: '1024' }];
+  const ops = layoutOps({ layout: LAYOUT, live: drifted, state, wantedOverwrites: wanted, trusted: true });
+  assert.ok(!ops.some((o) => o.id === SPONSORS || /sponsors/.test(o.line)), ops.filter((o) => /sponsors/.test(o.line)).map((o) => o.line).join('\n'));
+  assert.equal(LAYOUT.flatMap((g) => g.channels).find((c) => c.key === 'sponsors').keep, true);
+});
+
+test('Community updates channel: a text channel only staff roles can see: #staff-log on Horizon, else the #mod-log LAYOUT makes; none is an error, never null', async () => {
+  const { updatesChannelId } = await import('../src/setup-steps.js');
+  const { room, overwrite, V } = await import('./room-fake.js');
+  const { MOD_TIERS } = await import('../src/config.js');
+  const guild = (rooms) => ({ id: GUILD_ID, roles: { everyone: { id: GUILD_ID } }, channels: { cache: new Map(Object.entries(rooms)) } });
+  const staff = (o = {}) => room({ acl: 'old-staff', ...o });
+  const STAFF_LOG = '1569665379112853547';
+  assert.equal(updatesChannelId(guild({ [STAFF_LOG]: staff(), ML: staff() }), { channels: { modlog: 'ML' } }), STAFF_LOG, "Horizon's guild");
+  assert.equal(updatesChannelId(guild({ SL: staff(), [STAFF_LOG]: staff() }), { channels: { stafflog: 'SL' } }), 'SL', "setup's own #staff-log wins");
+  assert.equal(updatesChannelId(guild({ ML: staff() }), { channels: { modlog: 'ML' } }), 'ML', 'a fresh guild: the #mod-log its layout made');
+  assert.equal(updatesChannelId(guild({ ML: staff() }), { channels: { stafflog: 'GONE', modlog: 'ML' } }), 'ML', 'a stale binding is not used');
+  assert.equal(updatesChannelId(guild({ PUB: room({ acl: 'public' }), ML: staff() }), { channels: { stafflog: 'PUB', modlog: 'ML' } }), 'ML', 'a public text channel is skipped');
+  assert.equal(updatesChannelId(guild({ VC: staff({ type: 2 }), ML: staff() }), { channels: { stafflog: 'VC', modlog: 'ML' } }), 'ML', 'a voice channel is skipped');
+  const optIn = room({ overwrites: [overwrite(GUILD_ID, { deny: V }), overwrite(MOD_TIERS.roles.juniormod, { allow: V }), overwrite('1559242163957534747', { allow: V })] }); // hidden from @everyone, but an ordinary opt-in role sees it
+  assert.equal(updatesChannelId(guild({ OPT: optIn, ML: staff() }), { channels: { stafflog: 'OPT', modlog: 'ML' } }), 'ML', 'a channel an opt-in role may view is skipped');
+  for (const acl of ['member-grant', 'shared-role']) {
+    assert.equal(updatesChannelId(guild({ BAD: room({ acl }), ML: staff() }), { channels: { stafflog: 'BAD', modlog: 'ML' } }), 'ML', `${acl}: skipped`);
+  }
+  assert.equal(updatesChannelId(guild({ OK: room({ acl: 'kira-and-owner' }) }), { channels: { stafflog: 'OK' } }), 'OK', 'Kira, the owner and her managed bot role are fine');
+  assert.throws(() => updatesChannelId(guild({ OPT: optIn }), { channels: { modlog: 'OPT' } }), /no staff-only channel/);
+  assert.throws(() => updatesChannelId(guild({}), { channels: { modlog: 'ML' } }), /no staff-only channel/);
+  assert.ok(spec('modlog').staff, '#mod-log is staff-only');
+});
+test('#💚・sponsors on hold also keeps its category: Start here is not re-permissioned while sponsors is synced to it', () => {
+  const SPONSORS = '1564991842863419537', START = '1559242374948061214';
+  const synced = [{ id: GUILD_ID, type: 0, allow: '0', deny: '2048' }];
+  const wanted = (spec, group, kind) => (kind === 'category' ? [] : [{ id: GUILD_ID, type: 0, allow: '0', deny: '2048' }]);
+  const make = (sponsorsOverwrites) => structuredClone(live).map((c) => (c.id === START ? { ...c, permission_overwrites: synced } : c.id === SPONSORS ? { ...c, permission_overwrites: sponsorsOverwrites } : c));
+  const state = { channels: { 'cat:start': START, sponsors: SPONSORS }, roles: {} };
+  const plan = (liveChannels) => layoutOps({ layout: LAYOUT, live: liveChannels, state, wantedOverwrites: wanted, trusted: true });
+  const touched = (ops) => ops.filter((o) => o.id === START || o.id === SPONSORS);
+  assert.deepEqual(touched(plan(make(synced))), [], 'synced: neither is edited');
+  assert.ok(plan(make(synced)).some((o) => o.kind === 'note' && /Start here: permission overwrites left alone \(#💚・sponsors is kept and synced/.test(o.line)));
+  assert.ok(touched(plan(make([]))).some((o) => o.id === START), 'not synced: the category is still planned as before');
+});
+
+test('syncedKeepChild reads discord.js channels too (the command-line apply), and a kept channel moved under any other category still holds it', async () => {
+  const { syncedKeepChild } = await import('../src/layout-diff.js');
+  const { PermissionsBitField } = await import('discord.js');
+  const ow = (allow) => ({ id: GUILD_ID, type: 0, allow: new PermissionsBitField(allow), deny: new PermissionsBitField(0n) });
+  const chan = (id, parentId, name, list) => ({ id, name, parentId, type: 0, permissionOverwrites: { cache: new Map(list.map((o) => [o.id, o])) } });
+  const cat = (id, name) => chan(id, null, name, [ow(1024n)]);
+  const sponsors = (parent, list) => chan('1564991842863419537', parent, '💚・sponsors', list);
+  const state = { channels: { sponsors: '1564991842863419537' } };
+  assert.equal(syncedKeepChild(LAYOUT, cat('CAT', 'Start here'), [cat('CAT', 'Start here'), sponsors('CAT', [ow(1024n)])], state)?.name, '💚・sponsors', 'synced');
+  assert.equal(syncedKeepChild(LAYOUT, cat('CAT', 'Start here'), [sponsors('CAT', [ow(2048n)])], state), null, 'its own overwrites');
+  const community = cat('COM', 'Community'); // moved under Community, not the category its LAYOUT group names
+  assert.equal(syncedKeepChild(LAYOUT, community, [community, sponsors('COM', [ow(1024n)])], state)?.name, '💚・sponsors');
 });

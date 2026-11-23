@@ -33,6 +33,12 @@ export function gate({ step, roleId, guildId, wantGuild, memberRoles, ids }) {
   return null;
 }
 
+// A plan that deletes a channel is the owner's to confirm, whatever step it is in: null when allowed, else why not.
+export const DELETES_CHANNELS = (ops) => (ops ?? []).some((o) => o.do === 'deleteChannel');
+export function ownerOnly({ ops, userId, ownerId }) {
+  return DELETES_CHANNELS(ops) && userId !== ownerId ? 'This plan deletes a channel: only the owner can confirm it.' : null;
+}
+
 // Confirmations waiting: nonce → { user, step, selection, hash, until }. A restart drops them.
 export function pendings() {
   const map = new Map();

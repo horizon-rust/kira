@@ -14,6 +14,7 @@ process.env.ANTHROPIC_API_KEY = 'test-key-not-used';
 process.env.GITHUB_TOKEN = 'test-token-not-used';
 const { AI } = await import('../src/config.js');
 const core = await import('../src/core.js');
+const { room: teamRoom } = await import('./room-fake.js');
 const ai = await import('../src/features/ai.js');
 const github = await import('../src/features/github.js');
 const kit = await import('../src/ai-kit.js');
@@ -23,6 +24,9 @@ core.state.channels.horizonbugs = 'bugs';
 const logs = [];
 core.state.channels.modlog = 'ml';
 core.client.channels.cache.set('ml', { send: async (m) => { logs.push(m); return m; } });
+// Kira's answer lines go to #kira-handoffs (Team only), never to #mod-log: both land in `logs` here.
+core.state.channels.kirahandoffs = 'kh';
+core.client.channels.cache.set('kh', teamRoom({ id: 'kh', send: async (m) => { logs.push(m); return m; } }));
 
 const OPEN = { number: 40, title: 'Water renders black on AMD', body: 'Water is black on an RX 7600.', html_url: 'https://github.com/horizon-rust/horizon/issues/40', state: 'open' };
 let writes = [];

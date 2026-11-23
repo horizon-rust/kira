@@ -4,7 +4,7 @@ import { SlashCommandBuilder, EmbedBuilder, ChannelType, MessageFlags, ThreadAut
 import { isRetiredChannel, GUILD_ID, LINKS, COLOR, LAYOUT, HORIZON, ROLES, STARBOARD } from '../config.js';
 import { client, state, save, channel, clip, modlog, parseDuration, human, modPing, modRoleIds } from '../core.js';
 import { levelOf } from './levels.js';
-import { WELCOME_CHANNEL, welcomeMessage, HELP_TITLE, helpText, playEmbed } from '../texts.js';
+import { HELP_TITLE, helpText, playEmbed } from '../texts.js';
 import { isOwnPost } from '../adopt.js';
 import { mailStatus, mailRow, closeMail, isAppealThread } from './modcases.js';
 
@@ -175,21 +175,6 @@ export async function onMessage(msg) {
 }
 
 export function setup() {
-  // Welcomes in #new-members, grouped: one message for up to 5 people, a single "welcome everyone" beyond that.
-  const arrivals = [];
-  let flushTimer = null;
-  async function flush() {
-    flushTimer = null;
-    const people = arrivals.splice(0);
-    if (!people.length) return;
-    await channel(WELCOME_CHANNEL)?.send(welcomeMessage(people, client.guilds.cache.get(GUILD_ID)?.memberCount, state)).catch(console.error);
-  }
-  client.on('guildMemberAdd', (m) => {
-    if (m.guild.id !== GUILD_ID || m.user.bot) return;
-    arrivals.push(m.id);
-    flushTimer ??= setTimeout(() => flush().catch(console.error), 15_000);
-  });
-
   client.on('interactionCreate', async (i) => { if (i.isButton() && i.guildId === GUILD_ID) await onButton(i).catch(console.error); });
 
   // Reactions on every new post in the forums that have them (👍/👎 on ideas, 🔥 in #showcase).

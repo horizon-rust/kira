@@ -6,12 +6,12 @@
 import { createHash } from 'node:crypto';
 import { safeError } from './safe-error.js';
 import { Routes, ChannelType, PermissionFlagsBits as P } from 'discord.js';
-import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, MOD_TIERS, SETUP_ROLE_GRANTS } from './config.js';
+import { LAYOUT, DELETE_CHANNELS, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, MOD_TIERS, SETUP_ROLE_GRANTS } from './config.js';
 import * as gk from './governance-kit.js';
 import * as ageKit from './age-kit.js';
 import * as contributorKit from './contributor-kit.js';
 import { overwrites as permissionOverwrites } from './permissions.js';
-import { findChannel, findCategory, layoutOps, rolesOps, restOverwrites, trustedChannels } from './layout-diff.js';
+import { findChannel, findCategory, syncedKeepChild, layoutOps, rolesOps, restOverwrites, trustedChannels } from './layout-diff.js';
 import { checkedEntries } from './decisions-kit.js';
 import * as modTiers from './mod-tiers-kit.js';
 import { channelData, hasOnboarding, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, textPosts, forumGuides, TYPES } from './setup-steps.js';
@@ -82,6 +82,9 @@ function checkRoleIds(ctx, keys, what) {
   const bad = keys.map((k) => [k, ctx.state.roles?.[k] && otherClaim(claims, k, ctx.state.roles[k])]).filter(([, o]) => o);
   if (bad.length) throw new Refused(`${bad.map(([k, o]) => `binding for role ${k} points at ${o}`).join('; ')}: ${what} not planned`);
 }
+// A channel Kira's state binds to a layout key, by setup (`channels`) or found by name (`ownChannels`).
+const isBound = (state, id) => [state.channels, state.ownChannels].some((m) => Object.values(m ?? {}).includes(id));
+
 async function planLayout(ctx) {
   checkRoleIds(ctx, Object.keys(ctx.state.roles ?? {}), 'the layout (its permission overwrites name these roles)');
   const live = await liveChannels(ctx);
@@ -94,7 +97,16 @@ async function planLayout(ctx) {
   const scope = await permissionScope(ctx, live);
   const all = layoutOps({ layout: LAYOUT, live, state: ctx.state, wantedOverwrites, bitrate, quarantine: quarantineId(ctx.state), trusted: true, scope });
   const ops = all.filter((o) => o.kind !== 'note');
+  const notesOf = [];
   const resolved = resolveChannels(ctx, live).channels;
+  // A channel the owner asked to delete (DELETE_CHANNELS): in the plan, so the Confirm button is what deletes it.
+  for (const want of ctx.guildId === HORIZON_GUILD_ID ? DELETE_CHANNELS : []) {
+    const ch = live.find((c) => c.id === want.id);
+    if (!ch) continue; // gone already
+    if (ch.name !== want.name || ch.type !== want.type) { notesOf.push(`#${ch.name} (${want.id}) is not deleted: it is not "${want.name}" any more`); continue; }
+    if (isBound(ctx.state, want.id)) { notesOf.push(`${want.name} (${want.id}) is not deleted: Kira's state binds it to a layout key`); continue; }
+    ops.push({ line: `delete the voice channel #${ch.name} (${ch.id}), as the owner asked`, kind: 'delete', do: 'deleteChannel', id: ch.id, body: { name: want.name, type: want.type } });
+  }
   for (const o of ops) {
     if (o.do === 'createCategory') {
       const group = LAYOUT.find((g) => g.key === o.group);
@@ -107,7 +119,7 @@ async function planLayout(ctx) {
     }
     o.fp = { do: o.do, id: o.id ?? null, parent: o.parent ?? null, body: o.body ?? null };
   }
-  ops.notes = all.filter((o) => o.kind === 'note').map((o) => o.line);
+  ops.notes = [...all.filter((o) => o.kind === 'note').map((o) => o.line), ...notesOf];
   return ops;
 }
 const maxBitrate = (tier) => [96000, 128000, 256000, 384000][tier ?? 0] ?? 96000;
@@ -606,11 +618,23 @@ async function run(o, ctx, made, part) {
         const scope = await permissionScope(ctx, live);
         const ch = live.find((c) => c.id === o.id);
         const parent = o.body.parent_id && live.find((c) => c.id === o.body.parent_id);
+        // A category whose overwrites a kept channel (#sponsors, on hold) is synced to: never written, whatever the plan said.
+        if (ch?.type === ChannelType.GuildCategory && 'permission_overwrites' in o.body) {
+          const held = syncedKeepChild(LAYOUT, ch, live, state);
+          if (held) throw new Refused(`#${held.name} is kept and synced to ${ch.name}: its overwrites are not written; get a fresh plan`);
+        }
         if (!ch || modTiers.protection(ch, scope) || (o.body.parent_id && (!parent || modTiers.protection(parent, { ...scope, channels: [] })))) {
           throw new Refused('this layout write now affects a reserved channel or category; get a fresh plan');
         }
       }
       return write('changed', () => rest.patch(Routes.channel(o.id), { body: o.body, reason: 'kira-setup' }));
+    }
+    case 'deleteChannel': {
+      // Read again right before the write: only the channel the plan named (same name and type) is deleted.
+      const ch = await part('read the channel again', () => rest.get(Routes.channel(o.id)));
+      if (!ch || ch.name !== o.body.name || ch.type !== o.body.type || ch.guild_id && ch.guild_id !== guildId) throw new Refused('the channel is not the one the plan named any more; get a fresh plan');
+      if (isBound(state, o.id)) throw new Refused("Kira's state binds this channel to a layout key; get a fresh plan");
+      return write('deleted', () => rest.delete(Routes.channel(o.id), { reason: 'kira-setup: deleted at the owner\'s request' }));
     }
     case 'patchChannel': return write('changed', () => rest.patch(Routes.channel(o.id), { body: o.body, reason: 'kira-setup' }));
     case 'positions': return write('moved', () => rest.patch(Routes.guildChannels(guildId), { body: o.body, reason: 'kira-setup' }));

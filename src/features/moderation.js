@@ -606,12 +606,12 @@ export function setup() {
   });
   client.on('messageDelete', async (msg) => {
     if (quietDeletes.delete(msg.id)) return; // a chat clear
-    if (isRetiredChannel(msg.channel) || msg.guildId !== GUILD_ID || msg.author?.bot || msg.partial || [state.channels.modlog, state.channels.reports].includes(msg.channelId)) return;
+    if (isRetiredChannel(msg.channel) || msg.guildId !== GUILD_ID || msg.author?.bot || msg.partial || [state.channels.modlog, state.channels.reports].includes(msg.channelId) || batch.privateChannel(msg.channel)) return;
     const files = msg.attachments.map((a) => a.name).join(', ');
     await modlog('🗑️ Message deleted', `<@${msg.author.id}> in <#${msg.channelId}>:\n${clip(msg.content)}${files ? `\n📎 ${files}` : ''}`);
   });
   client.on('messageUpdate', async (before, after) => {
-    if (isRetiredChannel(after.channel) || after.guildId !== GUILD_ID || after.author?.bot || before.partial || before.content === after.content) return;
+    if (isRetiredChannel(after.channel) || after.guildId !== GUILD_ID || after.author?.bot || before.partial || before.content === after.content || batch.privateChannel(after.channel)) return;
     await modlog('✏️ Message edited', `<@${after.author.id}> in <#${after.channelId}> · [jump](${after.url})`, 0x5aa9ff,
       [{ name: 'Before', value: clip(before.content) }, { name: 'After', value: clip(after.content) }]);
   });

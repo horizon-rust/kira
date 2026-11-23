@@ -3,7 +3,7 @@
 // new host. PORT or KIRA_HTTP_PORT: where the MCP server listens (HOST: on which address, 0.0.0.0 by default);
 // none, no server.
 import { MessageFlags, MessageType } from 'discord.js';
-import { LAYOUT, GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE, isRetiredChannel } from './config.js';
+import { LAYOUT, GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE, isRetiredChannel } from './config.js';
 import { client, state, save, channel } from './core.js';
 import { isTeamArchive } from './permissions.js';
 import { safeError } from './safe-error.js';
@@ -11,7 +11,6 @@ import { newReleases } from './feeds.js';
 import { deliver, launcherChannel } from './releases.js';
 import { makeGitHub, persistEtags } from './github.js';
 import { githubToken } from './github-app.js';
-import * as videos from './videos.js';
 import { linkify } from './texts.js';
 import { fetchStored, refreshPost } from './adopt.js';
 import * as moderation from './features/moderation.js';
@@ -86,14 +85,6 @@ async function checkReleases() {
       console.error('releases', repo, e.message);
     }
   }
-}
-
-// Ludovic's new YouTube videos → #ludovic-videos, each once (state.videos; src/videos.js), pinging the 🎬 Videos role. Until setup has made
-// the channel nothing is fetched or recorded, so the first poll after setup is the one that records what is out.
-async function checkVideos() {
-  const target = channel('ludovicvideos');
-  if (!target) return console.log('videos: no #ludovic-videos yet (/kira-setup step:layout makes it)');
-  await videos.poll({ state, save, role: state.roles.newvideos, send: (msg) => target.send(msg) });
 }
 
 // Hand-written announcements (ONE_OFFS in config.js), each posted once (its id in state.oneOffs). `when`:
@@ -193,8 +184,6 @@ client.once('clientReady', async () => {
   const releasesNow = webhook.throttle(() => { lastReleases = Date.now(); return checkReleases(); }, 30_000, { delayMs: 3_000 });
   webhook.on((name, p) => { if (name === 'release' && RELEASE_REPOS.includes(webhook.repoOf(p))) releasesNow(); });
   setInterval(() => { if (Date.now() - lastReleases >= webhook.every(RELEASE_EVERY_MS, RELEASE_SLOW_MS) - 5_000) { lastReleases = Date.now(); checkReleases(); } }, RELEASE_EVERY_MS);
-  checkVideos().catch((e) => console.error('videos', e.message));
-  setInterval(() => checkVideos().catch((e) => console.error('videos', e.message)), VIDEOS.everyMs);
   await postOneOffs();
 });
 

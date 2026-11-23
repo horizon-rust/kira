@@ -92,6 +92,18 @@ export function findCategory(group, channels, state) {
 
 // Permission overwrites as comparable strings: "<type>:<id> allow deny" (flags as numbers), sorted, empties dropped.
 const bits = (flags) => (Array.isArray(flags) ? flags.reduce((a, f) => a | BigInt(f), 0n) : BigInt(flags?.bitfield ?? flags ?? 0));
+// A kept channel (on hold, never edited), of any group of the layout, that is synced to this category: its overwrites equal the category's.
+// Changing the category's overwrites would change what the kept channel shows, so every writer of them (the plan, the
+// slash command's apply, the command-line apply) leaves the category alone. `channels`: REST or discord.js channels.
+export function syncedKeepChild(layout, cat, channels, state) {
+  const parentOf = (c) => c.parent_id ?? c.parentId;
+  const owOf = (c) => c.permission_overwrites ?? [...(c.permissionOverwrites?.cache?.values?.() ?? [])];
+  const pool = [...channels];
+  const mine = overwriteLines(owOf(cat)).join('\n');
+  return layout.flatMap((g) => g.channels).filter((s) => s.keep).map((s) => findChannel(s, pool, state))
+    .find((c) => c && parentOf(c) === cat.id && overwriteLines(owOf(c)).join('\n') === mine) ?? null;
+}
+
 export function overwriteLines(list) {
   return (list ?? [])
     .map((o) => ({ id: o.id, type: Number(o.type), allow: bits(o.allow), deny: bits(o.deny) }))
@@ -186,7 +198,11 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
         const have = overwriteLines(cat.permission_overwrites), want = overwriteLines(wanted);
         if (have.join('\n') !== want.join('\n')) {
           const why = protection(cat, scope);
+          // A kept channel (on hold, never edited) that is synced to this category: changing the category's overwrites
+          // would change what the kept channel shows, so the category is left alone too.
+          const held = syncedKeepChild(layout, cat, pool, state);
           if (why) push(`category ${group.category}: permission overwrites left alone (${why})`, 'note', {});
+          else if (held) push(`category ${group.category}: permission overwrites left alone (#${held.name} is kept and synced to them)`, 'note', {});
           else push(`category ${group.category}: permission overwrites differ (now ${have.length}, wanted ${want.length})`, 'edit', { do: 'patch', id: cat.id, body: { permission_overwrites: restOverwrites(wanted) } });
         }
       }

@@ -105,9 +105,11 @@ async function start(i) {
     await audit(kit.auditLine({ phase: 'plan', step, selection, user: i.user.id, result: `refused: ${why}` }));
     return i.editReply({ content: `Nothing planned: ${why}` });
   }
-  const nonce = p.ops.length ? pending.put({ user: i.user.id, step, selection, hash: p.hash, now: deps.now() }) : null;
-  await audit(kit.auditLine({ phase: 'plan', step, selection, user: i.user.id, hash: p.hash, counts: p, result: p.ops.length ? 'shown' : 'nothing to do' }));
-  return i.editReply(planReply(p, nonce));
+  const notOwner = kit.ownerOnly({ ops: p.ops, userId: i.user.id, ownerId: OWNER_ID }); // shown, but with no Confirm button
+  const nonce = p.ops.length && !notOwner ? pending.put({ user: i.user.id, step, selection, hash: p.hash, now: deps.now() }) : null;
+  await audit(kit.auditLine({ phase: 'plan', step, selection, user: i.user.id, hash: p.hash, counts: p, result: p.ops.length ? (notOwner ? 'shown, no Confirm: owner only' : 'shown') : 'nothing to do' }));
+  const reply = planReply(p, nonce);
+  return i.editReply(notOwner ? { ...reply, content: `${notOwner}\n${reply.content}`.slice(0, 1990) } : reply);
 }
 
 async function confirm(i) {
@@ -128,10 +130,16 @@ async function confirm(i) {
       return i.editReply({ content: `Nothing applied: ${why}` });
     }
     if (p.hash !== hash) {
-      const nonce = p.ops.length ? pending.put({ user: i.user.id, step, selection, hash: p.hash, now: deps.now() }) : null;
+      const refreshedNotOwner = kit.ownerOnly({ ops: p.ops, userId: i.user.id, ownerId: OWNER_ID }); // the new plan may delete a channel
+      const nonce = p.ops.length && !refreshedNotOwner ? pending.put({ user: i.user.id, step, selection, hash: p.hash, now: deps.now() }) : null;
       await audit(kit.auditLine({ phase: 'apply', step, selection, user: i.user.id, hash, counts: p, result: `refused: plan changed (now ${p.hash.slice(0, 12)})` }));
       const r = planReply(p, nonce);
-      return i.editReply({ ...r, content: `Nothing applied: the server or Kira's code changed since the plan you confirmed. The plan now:\n${r.content}` });
+      return i.editReply({ ...r, content: `Nothing applied: the server or Kira's code changed since the plan you confirmed. The plan now:\n${refreshedNotOwner ? `${refreshedNotOwner}\n` : ''}${r.content}`.slice(0, 1990) });
+    }
+    const notOwner = kit.ownerOnly({ ops: p.ops, userId: i.user.id, ownerId: OWNER_ID });
+    if (notOwner) {
+      await audit(kit.auditLine({ phase: 'apply', step, selection, user: i.user.id, hash, counts: p, result: `refused: ${notOwner}` }));
+      return i.editReply({ content: `Nothing applied: ${notOwner}` });
     }
     // The caller's roles once more, fresh from Discord, right before the first write.
     const fresh = await deps.rest().get(Routes.guildMember(GUILD_ID, i.user.id)).catch(() => null);

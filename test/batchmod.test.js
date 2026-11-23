@@ -11,7 +11,7 @@ process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-batch-')), 'state
 process.env.KIRA_AI = 'mentions';
 process.env.ANTHROPIC_API_KEY = 'test-key-not-used';
 process.env.KIRA_BATCH = 'on';
-const { Collection, ChannelType } = await import('discord.js');
+const { Collection, ChannelType, OverwriteType, PermissionFlagsBits, PermissionsBitField } = await import('discord.js');
 const { BATCH, GUILD_ID, RULES } = await import('../src/config.js');
 const core = await import('../src/core.js');
 const ai = await import('../src/ai.js');
@@ -219,9 +219,12 @@ const posted = [];
 const edits = [];
 const deleted = [];
 const everyone = { id: GUILD_ID };
-const channelOf = (id, name, { visible = true, type = ChannelType.GuildText } = {}) => ({
-  id, name, type, guildId: GUILD_ID, guild: { roles: { everyone } }, parentId: null, isThread: () => false,
-  permissionsFor: () => ({ has: () => visible }),
+// `overwrites`: [{ id, deny }] on the channel itself; `read: false`: @everyone may not read its history (a voice chat).
+const QUARANTINED = '1566489487654002763'; // every public channel carries its deny; a payload without overwrites has none
+const channelOf = (id, name, { visible = true, read = true, type = ChannelType.GuildText, overwrites = [], bare = false, nsfw = false, parent = null, partial = false } = {}) => ({
+  id, name, type, partial, nsfw, guildId: GUILD_ID, guild: { roles: { everyone } }, parentId: parent?.id ?? null, parent, isThread: () => false,
+  permissionsFor: () => ({ has: (bits) => visible && (read || !(BigInt(bits) & PermissionFlagsBits.ReadMessageHistory)) }),
+  permissionOverwrites: { cache: new Map((bare ? [] : [{ id: QUARANTINED, deny: '3072' }, ...overwrites]).map((o) => [o.id, { id: o.id, type: o.type ?? OverwriteType.Role, deny: new PermissionsBitField(BigInt(o.deny)) }])) },
   messages: { fetch: async () => new Collection(), delete: async (mid) => { deleted.push(mid); } },
 });
 core.client.channels.cache.set('c1', channelOf('c1', 'general'));
@@ -481,4 +484,68 @@ test('a public thread queued before its parent becomes private is dropped at dis
     core.client.channels.cache.delete(thread);
     core.client.channels.cache.delete(retired);
   }
+});
+
+// ── #mod-log's deleted and edited messages: never from a private channel ────
+
+const council = channelOf('1569448273112993836', 'council', { visible: false });
+core.client.channels.cache.set(council.id, council);
+core.client.channels.cache.set('ml', flagsChannel('ml'));
+const privateThread = { ...channelOf('pt', 'ticket'), type: ChannelType.PrivateThread, isThread: () => true, parent: core.client.channels.cache.get('c1') };
+const threadOf = (id, parent) => ({ ...channelOf(id, 'post'), type: ChannelType.PublicThread, isThread: () => true, parent, parentId: parent.id });
+
+test('mod-log: deleted and edited messages from #council, #horizon-team, private channels and threads are never logged; public ones are', async () => {
+  const setInterval0 = globalThis.setInterval; // setup()'s minute timer must not keep the test process alive
+  globalThis.setInterval = (...a) => setInterval0(...a).unref();
+  try { mod.setup(); } finally { globalThis.setInterval = setInterval0; }
+  const logged = () => posted.filter((p) => p.in === 'ml').length;
+  const seen = async (channel, n0 = logged()) => {
+    const msg = { ...message('secret words', { channel: channel.id }), channel, channelId: channel.id, partial: false, attachments: new Collection(), url: 'https://x/1' };
+    const before = { ...msg, content: 'before', partial: false };
+    core.client.emit('messageDelete', msg);
+    core.client.emit('messageUpdate', before, { ...msg, content: 'after' });
+    await new Promise((r) => setTimeout(r, 20));
+    return logged() - n0;
+  };
+  for (const [name, ch] of [['#council by id (even if @everyone could view it)', { ...council, permissionsFor: () => ({ has: () => true }) }],
+    ['#horizon-team', core.client.channels.cache.get('team')], ['a staff-only channel', core.client.channels.cache.get('hidden')],
+    ['a private thread', privateThread], ['a thread of a private channel', threadOf('t3', core.client.channels.cache.get('hidden'))],
+    ['a thread of #council', threadOf('t4', council)], ['a thread whose parent is unknown', { ...threadOf('t5', council), parent: null }]]) {
+    assert.equal(await seen(ch), 0, name);
+  }
+  assert.equal(await seen(core.client.channels.cache.get('c1')), 2, 'a public channel: one line for the delete, one for the edit');
+  assert.equal(await seen(threadOf('t6', core.client.channels.cache.get('c1'))), 2, 'a thread of a public channel');
+});
+
+test('private-channel check fails closed: role denials, unreadable history, partial or unresolved channels, an unbound child of the staff category', () => {
+  const pub = core.client.channels.cache.get('c1');
+  const DENY_VIEW = String(PermissionFlagsBits.ViewChannel), DENY_READ = String(PermissionFlagsBits.ReadMessageHistory);
+  assert.equal(bm.privateChannel(pub), false, 'a public channel');
+  assert.equal(bm.privateChannel(channelOf('q', 'q', { overwrites: [{ id: QUARANTINED, deny: DENY_VIEW }] })), false, 'the Quarantined role is denied everywhere');
+  assert.equal(bm.privateChannel(channelOf('r', 'r', { overwrites: [{ id: 'SOMEROLE', deny: DENY_VIEW }] })), true, 'a role denied View Channel');
+  assert.equal(bm.privateChannel(channelOf('m', 'm', { overwrites: [{ id: 'SOMEMEMBER', deny: DENY_READ }] })), true, 'a member denied Read Message History');
+  assert.equal(bm.privateChannel(channelOf('v', 'voice', { type: ChannelType.GuildVoice, read: false })), true, 'a voice chat @everyone cannot read back');
+  assert.equal(bm.privateChannel(channelOf('p', 'partial', { partial: true })), true, 'partial');
+  assert.equal(bm.privateChannel({ ...channelOf('n', 'no-perms'), permissionsFor: () => null }), true, 'no permission result');
+  assert.equal(bm.privateChannel({ ...channelOf('n2', 'no-everyone'), guild: { roles: {} } }), true, '@everyone not resolved');
+  assert.equal(bm.privateChannel({ ...channelOf('n3', 'no-overwrites'), permissionOverwrites: undefined }), true, 'overwrites unavailable');
+  assert.equal(bm.privateChannel({ ...channelOf('o', 'orphan'), parentId: 'gone', parent: null }), true, 'its category cannot be found');
+  const cat = channelOf('catx', 'Some category', { type: ChannelType.GuildCategory, overwrites: [{ id: 'SOMEROLE', deny: DENY_VIEW }] });
+  assert.equal(bm.privateChannel(channelOf('k', 'child', { parent: cat })), true, 'the category denies a role');
+  // setup stores the staff category as `cat:staff`; an unbound child of it is private by that binding alone
+  core.state.channels['cat:staff'] = 'staffcat';
+  const staffCat = channelOf('staffcat', 'Staff', { type: ChannelType.GuildCategory });
+  assert.equal(bm.privateChannel(channelOf('s', 'new-staff-room', { parent: staffCat })), true, 'unbound child of cat:staff');
+  delete core.state.channels['cat:staff'];
+  assert.equal(bm.privateChannel(channelOf('s2', 'public-child', { parent: staffCat })), false, 'the same child once the category is not the staff one');
+});
+
+test('private-channel check, edge cases from real discord.js objects: no overwrites payload, age-restricted, a member id that collides with the Quarantined role', () => {
+  const DENY_VIEW = String(PermissionFlagsBits.ViewChannel);
+  assert.equal(bm.privateChannel(channelOf('b', 'bare', { bare: true })), true, 'built without permission_overwrites: not verified public');
+  assert.equal(bm.privateChannel(channelOf('nsfw', 'adult', { nsfw: true })), true, 'age-restricted');
+  assert.equal(bm.privateChannel({ ...channelOf('nt', 'post'), type: ChannelType.PublicThread, isThread: () => true, parent: channelOf('np', 'adult', { nsfw: true }) }), true, 'a thread of an age-restricted channel');
+  // a member whose id equals the Quarantined role's (a stale or colliding binding) keeps its deny: the exemption is for the role only
+  assert.equal(bm.privateChannel(channelOf('mq', 'collide', { overwrites: [{ id: QUARANTINED, type: OverwriteType.Member, deny: DENY_VIEW }] })), true);
+  assert.equal(bm.privateChannel(channelOf('rq', 'ok', { overwrites: [{ id: QUARANTINED, type: OverwriteType.Role, deny: DENY_VIEW }] })), false, 'the role itself is exempt');
 });

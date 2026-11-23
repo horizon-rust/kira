@@ -332,3 +332,15 @@ test('the timer closes votes at 24 hours and takes the veto button away after 24
   await el.tick(e.endsAt + 100 * H); // past every result's 24 hours
   assert.equal(Object.values(core.state.elections.closed).filter((c) => !c.vetoPoll).length, 0);
 });
+
+test('bans and unbans are not repeated in #staff-log: they are numbered cases in #mod-actions', async () => {
+  core.state.channels.stafflog = 'STAFFLOG';
+  core.client.channels.cache.set('STAFFLOG', makeChannel('STAFFLOG'));
+  const before = sent.length;
+  const ban = { guild: { id: GUILD_ID, fetchAuditLogs: async () => ({ entries: new Map([['1', { targetId: CAND, executorId: M1 }]]) }) }, user: { id: CAND } };
+  core.client.emit('guildBanAdd', ban);
+  core.client.emit('guildBanRemove', ban);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sent.length, before);
+  delete core.state.channels.stafflog;
+});
