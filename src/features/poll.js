@@ -14,12 +14,15 @@ import * as gk from '../governance-kit.js';
 import { openLog, route, publicView, tryAppend } from '../decisions-kit.js';
 import { safeError } from '../safe-error.js';
 import * as age from './age.js';
+import { roleIdFor, RETIRED_NOTE } from '../mod-tiers-kit.js';
 
 export const log = openLog(process.env.KIRA_DECISIONS || dataFile('decisions.json'));
 const polls = () => (state.polls ??= {});
 const council = () => gk.registry(state, GOVERNANCE);
 const isCouncil = (id) => gk.isCouncil(id, { state, gov: GOVERNANCE });
-const roleId = (key) => state.roles?.[key] || GOVERNANCE.roles[key];
+// One resolver for every role Kira changes (src/mod-tiers-kit.js roleIdFor): the tiers by their pinned ids; 'mod', the
+// retired 🛡️ Mod in a poll opened before the tiers, → null.
+const roleId = (key) => roleIdFor(key, state.roles, GUILD_ID);
 const channelOf = (where) => {
   const key = where === 'council' ? 'council' : 'polls';
   return state.channels?.[key] || GOVERNANCE.channels[key];
@@ -340,6 +343,7 @@ async function apply(d, o, now) {
   const member = await client.guilds.cache.get(GUILD_ID)?.members.fetch(o.member).catch(() => null);
   let error = member ? null : 'not in the server';
   // No declaration, no role of trust (GOVERNANCE.md 9): the member confirms with /age-declaration, then it is applied.
+  if (!error && !roleId(o.role)) error = o.role === 'mod' ? RETIRED_NOTE : 'no role is bound to it';
   if (!error && o.action === 'add' && age.required(o.role) && !age.isDeclared(o.member)) error = 'no 18+ declaration yet: they confirm with `/age-declaration`';
   if (member && !error) {
     try {

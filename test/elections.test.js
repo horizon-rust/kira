@@ -152,6 +152,20 @@ test('the veto: council only, a council poll in #council, overturned → Kira ta
   assert.match(await elect(M2, { post: 'mod', member: CAND }), /can't be started again for this person and post before/);
 });
 
+test('review 5: the veto of a 🛡️ Mod election closed before the tiers (no role key) changes no role; one closed after takes back its own', async () => {
+  const { MOD_TIERS } = await import('../src/config.js');
+  const OLD = id(30);
+  member(OLD, [R.juniormod, MOD_TIERS.legacy]);
+  core.state.elections.closed.EOLD = { id: 'EOLD', kind: 'election', decision: 'D-old', closedAt: NOW, channelId: MODS, body: 'mods', post: 'mod', group: null, action: 'add', member: OLD };
+  await el.onPollClosed({ id: 'P-old', ref: { veto: 'EOLD' } }, { id: 'D-v1', result: { passed: true } }, NOW);
+  assert.ok(members.get(OLD).set.has(R.juniormod) && members.get(OLD).set.has(MOD_TIERS.legacy), 'no role taken');
+  assert.match(lastSent(MODS).content, /Kira could not take 🛡️ Mod \(legacy\) \(decided for the retired 🛡️ Mod before the moderator tiers/);
+  core.state.elections.closed.ENEW = { id: 'ENEW', kind: 'election', decision: 'D-new', closedAt: NOW, channelId: MODS, body: 'mods', post: 'mod', group: null, roleKey: 'juniormod', action: 'add', member: OLD };
+  await el.onPollClosed({ id: 'P-new', ref: { veto: 'ENEW' } }, { id: 'D-v2', result: { passed: true } }, NOW);
+  assert.equal(members.get(OLD).set.has(R.juniormod), false, 'the tier it gave is taken back');
+  assert.ok(members.get(OLD).set.has(MOD_TIERS.legacy), 'never anything else');
+});
+
 test('a candidate can decline: the election ends, nothing is logged against them', async () => {
   await elect(M1, { post: 'mod', member: CAND2 });
   const e = openE().at(-1);

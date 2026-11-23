@@ -361,6 +361,52 @@ test('mod-tiers and the layout agree: on LAYOUT\'s channels, what the step copie
   }
 });
 
+test('review 5: one resolver for the roles Kira changes: the tiers by their pinned ids, the retired key and id never', () => {
+  assert.equal(kit.roleIdFor('juniormod', { juniormod: LEGACY }, G), JMOD, "setup's state cannot point a tier at the retired role");
+  assert.equal(kit.roleIdFor('seniormod', {}, G), SMOD);
+  assert.equal(kit.roleIdFor('mod', { mod: LEGACY }, G), null, 'a decision for the retired role gives or takes nothing');
+  assert.equal(kit.roleIdFor('team', {}, G), TEAM);
+  assert.equal(kit.roleIdFor('support', { support: LEGACY }, G), null, 'no key resolves to the retired id');
+  assert.equal(kit.roleIdFor('juniormod', { juniormod: '77' }, '42'), '77', "a copy of Kira: setup's state");
+  assert.deepEqual(kit.voteRooms({ channels: { council: 'c1', horizonteam: 't1' } }), ['c1', GOVERNANCE.channels.council, 't1', ELECTIONS.channels.team]);
+});
+
+test('review 5: decisions taken before the tiers keep their cooldowns and labels (keyed by the post, not the role)', async () => {
+  const ek = await import('../src/elections-kit.js');
+  const pk = await import('../src/poll-kit.js');
+  const now = Date.UTC(2026, 10, 24);
+  const lost = { type: 'election', post: 'mod', group: null, action: 'add', candidates: ['m'], result: { passed: false }, closedAt: now - 2 * ek.DAY };
+  const vetoed = { type: 'veto', post: 'mod', group: null, action: 'add', member: 'v', passed: true, at: now - ek.DAY };
+  assert.equal(ek.cooldownBlock([lost], { post: 'mod', member: 'm' }, now), lost, 'a 🛡️ Mod election lost before the tiers still blocks for 30 days');
+  assert.equal(ek.cooldownBlock([vetoed], { post: 'mod', member: 'v' }, now), vetoed);
+  assert.equal(ek.roleKeyOf('mod'), 'juniormod', 'a new 🛡️ Mod election gives the first rank');
+  assert.equal(pk.roleName('mod'), '🛡️ Mod (legacy)', 'an old poll about the retired role says so');
+  assert.equal(pk.KINDS.mod.label, 'Moderator, Chief of Mods, Support: confirm or remove', 'the kind keeps its label');
+  assert.ok(!pk.ROLE_KEYS.includes('mod'), 'no new poll can name the retired role');
+});
+
+test('review 5: lifting a quarantine never gives back the retired role it kept aside (both paths)', async () => {
+  const cases = await import('../src/features/modcases.js');
+  const { client, state } = await import('../src/core.js');
+  const QR = 'Q1';
+  state.roles.quarantined = QR;
+  const guildRoles = new Map([[JMOD, {}], [LEGACY, {}], ['R1', {}], [QR, {}]]);
+  const mk = (id) => {
+    const roles = new Set([QR]);
+    return { id, guild: { id: G, roles: { cache: guildRoles } }, roles: { cache: { has: (r) => roles.has(r), keys: () => roles.keys() }, set: async (list) => { roles.clear(); for (const r of list) roles.add(r); }, add: async (list) => { for (const r of [list].flat()) roles.add(r); } }, now: roles };
+  };
+  const people = { a: mk('a'), b: mk('b') };
+  client.guilds.cache.set(G, { id: G, members: { fetch: async (id) => people[id] } });
+  const mc = cases._test.mc;
+  mc.quarantined.a = { roles: [JMOD, LEGACY, 'R1'], at: 0, until: null };
+  await cases.unquarantine('a', { by: 'x', reason: 'test' });
+  assert.deepEqual([...people.a.now].sort(), [JMOD, 'R1'].sort(), '/unquarantine');
+  mc.quarantined.b = { roles: [JMOD, LEGACY, 'R1'], at: 0, until: null };
+  await cases._test.restoreRoles('b');
+  assert.deepEqual([...people.b.now].sort(), [JMOD, 'R1', QR].sort(), 'a hand-lifted quarantine (the audit log path)');
+  assert.ok(!people.b.now.has(LEGACY));
+});
+
 test('batch undo: a first-rank Mod lifts a timeout but not a quarantine', async () => {
   const batch = await import('../src/features/batchmod.js');
   const { state } = await import('../src/core.js');

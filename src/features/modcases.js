@@ -16,7 +16,7 @@ import {
   ModalBuilder, TextInputBuilder, TextInputStyle, ThreadAutoArchiveDuration, ChannelType,
 } from 'discord.js';
 import { randomBytes } from 'node:crypto';
-import { GUILD_ID, OWNER_ID, LAYOUT, LINKS } from '../config.js';
+import { GUILD_ID, OWNER_ID, LAYOUT, LINKS, MOD_TIERS } from '../config.js';
 import { client, state, save, channel, isStaff, isSeniorStaff, modPing, modRoleIds, clip, modlog, parseDuration } from '../core.js';
 import { findChannel } from '../layout-diff.js';
 import { overwrites, isTeamArchive } from '../permissions.js';
@@ -149,7 +149,7 @@ async function restoreRoles(userId) {
   delete mc.quarantined[userId];
   save();
   const m = await guild()?.members.fetch(userId).catch(() => null);
-  const give = (q?.roles ?? []).filter((id) => m?.guild.roles.cache.has(id) && !m.roles.cache.has(id));
+  const give = (q?.roles ?? []).filter((id) => id !== MOD_TIERS.legacy && m?.guild.roles.cache.has(id) && !m.roles.cache.has(id));
   if (m && give.length) await m.roles.add(give, 'quarantine lifted: roles given back');
 }
 
@@ -183,7 +183,8 @@ export async function unquarantine(userId, { by, reason, about = null }) {
   save();
   if (!m) return { ok: false, error: 'not on the server any more (the quarantine is forgotten: no role when they come back)' };
   const roles = new Set([...m.roles.cache.keys()].filter((id) => id !== qid && id !== m.guild.id));
-  for (const id of q?.roles ?? []) if (m.guild.roles.cache.has(id)) roles.add(id);
+  // Never the retired 🛡️ Mod (legacy), kept aside before the tiers: the tiers replace it.
+  for (const id of q?.roles ?? []) if (id !== MOD_TIERS.legacy && m.guild.roles.cache.has(id)) roles.add(id);
   if (!m.roles.cache.has(qid)) return { ok: true };
   expect(userId, 'unquarantine', { by, reason, about });
   await m.roles.set([...roles], `${by === kit.KIRA ? 'Kira' : `by ${by}`}: ${reason}`);
@@ -717,6 +718,6 @@ export function setup() {
   setInterval(() => remind().catch((e) => console.error('appeal reminders', e.message)), 15 * kit.MIN).unref?.();
 }
 
-export const _test = { mc, exp, onAudit, applyDecision, routes, ensure, hide };
+export const _test = { mc, exp, onAudit, applyDecision, routes, ensure, hide, restoreRoles };
 // Exported for the counters in staff.js (appeal threads in #mod-mail are not mod-mail conversations).
 export const isAppealThread = (thread) => /^⚖️/u.test(thread?.name ?? '');

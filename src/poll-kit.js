@@ -21,7 +21,7 @@ export const KINDS = {
   'member-add': { pass: 'two-thirds', where: 'public', label: 'Adding a council or Horizon Team member', roles: ['council', 'team'], action: 'add' },
   'member-remove': { pass: 'two-thirds', where: 'council', label: 'Removing a council or Horizon Team member', roles: ['council', 'team'], action: 'remove' },
   lead: { pass: 'simple', where: 'public', label: 'Group lead: appoint, remove, confirm', roles: 'lead', action: 'any' },
-  mod: { pass: 'simple', where: 'public', label: 'Moderator tiers, Chief of Mods, Support: confirm or remove', roles: ['juniormod', 'seniormod', 'chiefmod', 'support'], action: 'any' },
+  mod: { pass: 'simple', where: 'public', label: 'Moderator, Chief of Mods, Support: confirm or remove', roles: ['juniormod', 'seniormod', 'chiefmod', 'support'], action: 'any' },
   'probation-end': { pass: 'simple', where: 'public', label: 'Ending a probation early' },
   'emergency-confirm': { pass: 'simple', where: 'public', label: 'Confirming an emergency action' },
   appeal: { pass: 'simple', where: 'council', label: 'Second-level moderation appeal' },
@@ -145,6 +145,7 @@ export function remindersDue(poll, ids, now) {
 
 const ROLE_NAMES = {
   council: '🏛️ Council', team: '🌌 Horizon Team', chiefmod: '🛡️ Chief of Mods', seniormod: '🛡️ Senior Mod', juniormod: '🛡️ Mod', support: '🤝 Support',
+  mod: '🛡️ Mod (legacy)', // a decision taken before the tiers (2026-11-23): its summary keeps naming the role it was about
   'lead-modding': '🧭 Modding lead', 'lead-rendering': '🧭 Rendering lead', 'lead-performance': '🧭 Performance lead', 'lead-launcher': '🧭 Launcher lead',
   'lead-server': '🧭 Server lead', 'lead-translations': '🧭 Translations lead', 'lead-website': '🧭 Website lead', 'lead-parity': '🧭 Parity lead', 'lead-ui': '🧭 UI lead',
 };

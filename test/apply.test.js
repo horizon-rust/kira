@@ -144,8 +144,14 @@ test('revokeRole(): Ludovic takes a role back from the dashboard: removed, logge
   assert.deepEqual(taken.at(-1), ['u5', 'R-support']);
   assert.match(logs.at(-1).title, /taken back/);
   assert.equal(dms.length, 0);
+  // Review 5: a Mod application takes back exactly the role it gave (Kira's record); one accepted before the tiers
+  // (no record: it gave the retired role) is left to a person, whatever role the member holds now.
+  assert.match((await hooks.revokeRole({ applicationId: 'old', userId: 'u5', role: 'mod', by: OWNER_ID })).error, /no record of the role this application gave.*by hand/);
+  assert.equal(taken.length, 1, 'nothing taken for it');
+  Object.assign((core.state.applyGrants ??= {}), { a8: '1574263454804746270', a9: '1574263454804746270' });
   assert.deepEqual(await hooks.revokeRole({ applicationId: 'a8', userId: 'gone', role: 'mod', by: OWNER_ID }), { removed: false, error: 'not on the server' });
   assert.deepEqual(await hooks.revokeRole({ applicationId: 'a9', userId: 'locked', role: 'mod', by: OWNER_ID }), { removed: false, error: 'Missing Permissions' });
+  assert.ok(core.state.applyGrants.a9, 'the record stays until the role is taken back');
   assert.match(logs.at(-1).description, /NOT removed/);
   assert.equal((await hooks.revokeRole({ applicationId: 'a10', userId: 'u5', role: 'admin', by: OWNER_ID })).error, 'unknown role');
 });

@@ -10,15 +10,16 @@ import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { GUILD_ID, GOVERNANCE, AGE } from '../config.js';
 import { client, state, save } from '../core.js';
 import * as kit from '../age-kit.js';
+import { roleIdFor } from '../mod-tiers-kit.js';
 
 export const enabled = () => GOVERNANCE.on && AGE.on;
 const age = () => (state.age ??= { declared: {}, asked: {}, reported: [] });
-const roleIds = () => AGE.roles.map((k) => state.roles?.[k] || GOVERNANCE.roles[k] || AGE.extraRoles[k]);
+const roleIds = () => AGE.roles.map((k) => roleIdFor(k, state.roles, GUILD_ID) || AGE.extraRoles[k]).filter(Boolean);
 const ephemeral = (content, extra = {}) => ({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] }, ...extra });
 
 export const isDeclared = (id) => kit.isDeclared(age().declared, id);
 // Whether giving `roleKey` needs a declaration first (always false while the switch is off).
-// 'mod' (an application, an election's post): 🛡️ Mod, which it now gives.
+// 'mod' (an application): 🛡️ Mod, which it now gives. Only ever a reason to refuse a role, never to give one.
 export const required = (roleKey) => enabled() && AGE.roles.includes(roleKey === 'mod' ? 'juniormod' : roleKey);
 
 export const commands = enabled() ? [

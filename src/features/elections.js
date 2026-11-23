@@ -27,11 +27,14 @@ import { levelOf } from './levels.js';
 import { makeEvidence } from '../election-evidence.js';
 import { makeGitHub } from '../github.js';
 import { githubToken } from '../github-app.js';
+import { roleIdFor, RETIRED_NOTE } from '../mod-tiers-kit.js';
 
 export const enabled = () => GOVERNANCE.on && ELECTIONS.on;
 const E = () => (state.elections ??= { seq: 0, vseq: 0, open: {}, closed: {}, seats: {}, roleSince: {}, monthlyDone: null });
 const guild = () => client.guilds.cache.get(GUILD_ID);
-const roleId = (key) => state.roles?.[key] || GOVERNANCE.roles[key];
+// One resolver for every role Kira changes (src/mod-tiers-kit.js roleIdFor): the tiers by their pinned ids, never the
+// retired 🛡️ Mod (legacy).
+const roleId = (key) => roleIdFor(key, state.roles, GUILD_ID);
 const isCouncil = (id) => gk.isCouncil(id, { state, gov: GOVERNANCE });
 const ephemeral = (content, extra = {}) => ({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] }, ...extra });
 const ts = (ms) => `<t:${Math.floor(ms / 1000)}:R>`;
@@ -208,7 +211,7 @@ export async function startElection(starter, args, { now = Date.now() } = {}) {
   const voters = kit.electorate(body, bm, { exclude: [member] });
   if (voters.length < kit.RULES.minVoters) return { ok: false, why: `Fewer than ${kit.RULES.minVoters} people can vote on this: the council decides it by poll (\`/poll start\`).` };
   const e = {
-    id: nextId('election'), kind: 'election', post, group, action, body, threshold: kit.POSTS[post].threshold, candidates: [member],
+    id: nextId('election'), kind: 'election', post, group, action, body, threshold: kit.POSTS[post].threshold, candidates: [member], roleKey: kit.roleKeyOf(post, group),
     startedBy: String(starter), startedAt: now, endsAt: now + kit.RULES.hours * kit.HOUR, joinUntil: seats != null && action === 'add' ? now + kit.RULES.joinHours * kit.HOUR : 0,
     stage: 'vote', voters, ballots: {}, tieBreaker: body === 'mods' ? chiefOf(members) : null,
   };
@@ -390,7 +393,7 @@ export async function close(e, now = Date.now()) {
   const components = r.passed ? [{ type: 1, components: [button(e.id, 'veto', 'Veto (council)', 4, false)] }] : [];
   const msg = await ch?.send({ content: line.slice(0, 2000), components, allowedMentions: { parse: [] }, reply: { messageReference: e.messageId, failIfNotExists: false } }).catch((err) => { console.error('elections result', err.message); return null; });
   if (r.passed) {
-    E().closed[e.id] = { id: e.id, kind: e.kind, decision: d.id, closedAt: now, channelId: e.channelId, resultId: msg?.id ?? null, body: e.body, post: e.post ?? null, group: e.group ?? null, action: e.action ?? null, member: winner, private: !!e.private, question: e.question ?? null };
+    E().closed[e.id] = { id: e.id, kind: e.kind, decision: d.id, closedAt: now, channelId: e.channelId, resultId: msg?.id ?? null, body: e.body, post: e.post ?? null, group: e.group ?? null, roleKey: e.roleKey ?? null, action: e.action ?? null, member: winner, private: !!e.private, question: e.question ?? null };
     save();
   }
   await announce(e, r, d, winner);
@@ -425,14 +428,15 @@ async function startRunoff(e, r, now) {
 // Gives or takes the post. → result lines (what Kira did, and the clicks left for a named person).
 async function apply(e, member, d, action, now) {
   const lines = [];
-  const key = kit.roleKeyOf(e.post, e.group);
+  // The role key the election was started for. One for the 🛡️ Mod post started before the tiers has none: it named the
+  // retired role ('mod'), and Kira changes no role for it.
+  const key = e.roleKey ?? (e.post === 'mod' ? 'mod' : kit.roleKeyOf(e.post, e.group));
   const give = action === 'add';
   if (key) {
     const m = await guild()?.members.fetch(member).catch(() => null);
     let error = m ? null : 'not in the server';
     if (!error && give && age.required(key) && !age.isDeclared(member)) error = 'no 18+ declaration yet';
-    // A post with no role of its own now (🛡️ Mod: which tier is the council's to say): nothing is given.
-    if (!error && !roleId(key)) error = 'no role is bound to this post';
+    if (!error && !roleId(key)) error = key === 'mod' ? RETIRED_NOTE : 'no role is bound to this post';
     if (!error) {
       try {
         mine(member, roleId(key));
@@ -447,7 +451,7 @@ async function apply(e, member, d, action, now) {
   if (e.post === 'op') lines.push(`To do, <@${ELECTIONS.clicks.server}>: ${give ? 'op' : 'deop'} <@${member}> on the official server (their Minecraft name: ask in the thread), citing ${d.id}.`);
   return lines;
 }
-const gk_roleName = (key) => (key.startsWith('lead-') ? `🧭 ${ELECTIONS.groups[key.slice(5)]?.name ?? key.slice(5)} lead` : ({ mod: '🛡️ Mod', juniormod: '🛡️ Mod', seniormod: '🛡️ Senior Mod', chiefmod: '🛡️ Chief of Mods', team: '🌌 Horizon Team' })[key] ?? key);
+const gk_roleName = (key) => (key.startsWith('lead-') ? `🧭 ${ELECTIONS.groups[key.slice(5)]?.name ?? key.slice(5)} lead` : ({ mod: '🛡️ Mod (legacy)', juniormod: '🛡️ Mod', seniormod: '🛡️ Senior Mod', chiefmod: '🛡️ Chief of Mods', team: '🌌 Horizon Team' })[key] ?? key);
 
 // GitHub team membership with KIRA_GITHUB_ORG_TOKEN; without it (or when it fails) a click for a named person.
 let orgGh = null;
@@ -499,7 +503,7 @@ export async function onPollClosed(p, d, now = Date.now()) {
     return;
   }
   let lines = [];
-  if (c.kind === 'election') lines = await apply({ post: c.post, group: c.group }, c.member, d, c.action === 'add' ? 'remove' : 'add', now);
+  if (c.kind === 'election') lines = await apply({ post: c.post, group: c.group, roleKey: c.roleKey }, c.member, d, c.action === 'add' ? 'remove' : 'add', now);
   else lines = ['Whoever carried the decision out reverses it.'];
   await ch?.send({ content: `⛔ Council decision **${d.id}** (${p.id}) overturned ${c.decision}.\n${lines.join('\n')}`.slice(0, 2000), allowedMentions: { parse: [] } }).catch(() => {});
 }
@@ -584,7 +588,7 @@ async function openVacancy(seat, members, now) {
   const [post, group = null] = seat.split(':');
   if (openList().some((x) => x.kind === 'election' && x.post === post && (x.group ?? null) === group && x.action === 'add')) return null;
   const e = {
-    id: nextId('election'), kind: 'election', post, group, action: 'add', body: kit.bodyOf(post, group), threshold: kit.POSTS[post].threshold, candidates: [],
+    id: nextId('election'), kind: 'election', post, group, action: 'add', body: kit.bodyOf(post, group), threshold: kit.POSTS[post].threshold, candidates: [], roleKey: kit.roleKeyOf(post, group),
     startedBy: 'kira', startedAt: now, nominateUntil: now + kit.RULES.nominateHours * kit.HOUR, endsAt: 0, joinUntil: 0, stage: 'nominating', voters: [], ballots: {}, vacancy: true, tieBreaker: null,
   };
   E().open[e.id] = e;
