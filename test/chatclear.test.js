@@ -1,8 +1,12 @@
 // Unit tests for the chat clear (src/clear-kit.js): what it deletes, how, and where /clear-chat works.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ChannelType, PermissionsBitField } from 'discord.js';
 import { sortForClear, oldestId, batches, clearAllowed, clearLine, BULK_MAX_AGE_MS } from '../src/clear-kit.js';
-import { CLEAR, LAYOUT, MOD } from '../src/config.js';
+import { CLEAR, LAYOUT, MOD, HORIZON_GUILD_ID, GOVERNANCE, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_ID, UNMANAGED_CHANNEL_IDS } from '../src/config.js';
 
 const H = 3_600_000, D = 24 * H;
 const now = Date.parse('2026-10-28T12:00:00Z');
@@ -35,7 +39,6 @@ test('chat clear: older_than in hours, pages and batches', () => {
 
 test('chat clear: /clear-chat works in chat channels only', () => {
   const spec = (key) => LAYOUT.flatMap((g) => g.channels.map((c) => ({ ...c, staff: c.staff || g.staff }))).find((c) => c.key === key);
-  assert.equal(clearAllowed({ isText: true, spec: spec('horizonchat') }), true);
   assert.equal(clearAllowed({ isText: true, spec: spec('introductions') }), true);
   assert.equal(clearAllowed({ isText: true, spec: spec('general') }), true);
   assert.equal(clearAllowed({ isText: true, spec: undefined }), true); // a channel made by hand
@@ -46,8 +49,8 @@ test('chat clear: /clear-chat works in chat channels only', () => {
   assert.equal(clearAllowed({ isText: false, spec: spec('general') }), false); // threads, forums, voice
 });
 
-test('chat clear: the schedule is #horizon-chat and #general, a day, every 6 hours, and no channel has slowmode', () => {
-  assert.deepEqual(CLEAR.channels, ['horizonchat', 'general']);
+test('chat clear: the schedule is #general-chat, a day, every 6 hours, and no channel has slowmode', () => {
+  assert.deepEqual(CLEAR.channels, ['general']);
   assert.equal(CLEAR.olderThanHours, 24);
   assert.equal(CLEAR.everyMs, 6 * H);
   const text = LAYOUT.flatMap((g) => g.channels);
@@ -61,8 +64,67 @@ test('chat clear: the schedule is #horizon-chat and #general, a day, every 6 hou
   assert.deepEqual(MOD.autoSlowmode, []);
 });
 
+test('chat cleanup resolves the surviving ID and leaves both retired channels unread', async () => {
+  process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-chatclear-')), 'state.json');
+  const { client, channel, state } = await import('../src/core.js');
+  const { handlers } = await import('../src/features/chatclear.js');
+  const { handlers: moderation } = await import('../src/features/moderation.js');
+  Object.assign(state.channels, { general: FORMER_HORIZON_CHAT_ID, horizonchat: FORMER_HORIZON_CHAT_ID });
+  const reads = [];
+  const chat = (id) => ({ id, type: ChannelType.GuildText, parentId: null, messages: { fetch: async () => { reads.push(id); return new Map(); } } });
+  const current = chat(GENERAL_CHAT_ID);
+  client.channels.cache.set(current.id, current);
+  const interaction = (channel) => ({
+    channel, options: { getInteger: () => null }, user: { id: 'member' },
+    reply: async (p) => p.content, editReply: async (s) => s,
+  });
+  for (const id of UNMANAGED_CHANNEL_IDS) {
+    const former = chat(id);
+    client.channels.cache.set(id, former);
+    assert.match(await handlers['clear-chat'](interaction(former)), /outside chat cleanup/);
+    assert.match(await moderation.purge(interaction(former)), /outside chat cleanup/);
+  }
+  assert.equal(channel(CLEAR.channels[0]), current);
+  assert.match(await handlers['clear-chat'](interaction(current)), /^Done\./);
+  assert.deepEqual(reads, [GENERAL_CHAT_ID]);
+});
+
 test('chat clear: one line for #mod-log', () => {
   assert.equal(clearLine([['10', { deleted: 1234, pinned: 2, failed: 0 }], ['11', { deleted: 5, pinned: 1, failed: 3 }]], 24),
     'Older than 24 h: <#10> 1,234 deleted · <#11> 5 deleted (3 failed) · 3 pinned kept');
   assert.equal(clearLine([], 24), 'Older than 24 h: no channel');
+});
+
+test('quarantine setup protects a public retired channel and leaves its Team-only archive ACL intact', async () => {
+  const { _test: { hide } } = await import('../src/features/modcases.js');
+  const { isTeamArchive } = await import('../src/permissions.js');
+  const view = new PermissionsBitField(['ViewChannel']), none = new PermissionsBitField();
+  const role = (id, allow, deny) => [id, { id, allow, deny }];
+  for (const id of UNMANAGED_CHANNEL_IDS) {
+    const writes = [];
+    const cache = new Map([role(GOVERNANCE.roles.team, view, none)]);
+    const channel = { id, permissionOverwrites: { cache, create: (...args) => writes.push(args) } };
+    assert.equal(await hide(channel, 'quarantine'), true);
+    cache.set(...role(HORIZON_GUILD_ID, none, view));
+    assert.equal(await hide(channel, 'quarantine'), false);
+    assert.equal(isTeamArchive({ id: 'thread', parentId: id, isThread: () => true, parent: channel }), true);
+    cache.set(...role('another-role', view, none));
+    assert.equal(isTeamArchive(channel), false);
+    assert.equal(writes.length, 1);
+  }
+});
+
+test('/pull preserves both endpoints of a retired voice channel', async () => {
+  const { handlers } = await import('../src/features/rooms.js');
+  const active = { id: 'elsewhere', name: 'room' }, retired = { id: '1559251825683730614' };
+  const moved = [];
+  const pull = (from, to) => handlers.pull({
+    member: { voice: { channel: to } }, options: { getUser: () => ({ id: 'guest' }) }, user: { tag: 'mod' },
+    guild: { members: { fetch: async () => ({ voice: { channel: from, setChannel: async (ch) => moved.push(ch.id) } }) } },
+    reply: async (p) => p.content,
+  });
+  assert.match(await pull(retired, active), /retired voice/);
+  assert.match(await pull(active, retired), /retired voice/);
+  await pull({ id: 'source' }, active);
+  assert.deepEqual(moved, [active.id]);
 });

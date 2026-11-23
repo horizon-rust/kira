@@ -1,12 +1,12 @@
 // Texts shared by setup and the bot.
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
-import { COLOR, LAYOUT, ROLES, HOWTO, FAQ, FAQ_MORE, LINKS, WELCOME, RULES, RULES_FOOTER, OFFICIAL_SERVER, HORIZON } from './config.js';
+import { COLOR, LAYOUT, ROLES, HOWTO, FAQ, FAQ_MORE, LINKS, WELCOME, RULES, RULES_FOOTER, OFFICIAL_SERVER, HORIZON, channelBinding } from './config.js';
 
-// The names a channel is written with in texts: its name, the name without its decoration ("💬・horizon-chat", and the
-// older "💬│horizon-chat", is #horizon-chat) and the old names it went by (`aka`). Only text and forum channels are mentioned.
+// Texts can name a channel with or without its decoration, or by its old names (`aka`).
 export const plain = (name) => name.split(/[│・]/).pop();
 export const handles = (spec) => [...new Set([spec.name, plain(spec.name), ...(spec.aka ?? [])])];
 const byName = new Map(LAYOUT.flatMap((g) => g.channels).filter((c) => c.type !== 'voice').flatMap((c) => handles(c).map((h) => [h, c.key])));
+byName.set('horizon-chat', 'general'); // redirect old references without making setup adopt the former channel by name
 
 // The topic setup writes on a channel (its #mentions turned into links); null: none. Forums add the post guide and template.
 export function channelTopic(spec, state) {
@@ -18,7 +18,7 @@ export function channelTopic(spec, state) {
 // "#bugs" (or "#русский", "#中文": scripts without case are \p{Lo}) in a text becomes a clickable channel mention.
 export function linkify(text, state) {
   return text.replace(/#([\p{Ll}\p{Lo}\p{N}-]+)/gu, (m, name) => {
-    const id = state.channels[byName.get(name)];
+    const id = channelBinding(state.channels, byName.get(name));
     return id ? `<#${id}>` : m;
   });
 }
@@ -159,7 +159,7 @@ export const HELP_TITLE = "👋 I'm Kira, Horizon's front desk";
 const HELP = [
   '**The server in short**: #start-here (what Horizon is, the download, the official server, your roles) · #rules · #faq · #announcements\n'
     + '• need help (it won\'t start, it\'s slow, sign-in, multiplayer)? #support · a bug you can make happen again? #bugs · an idea? #suggestions\n'
-    + '• talk: #horizon-chat (Horizon), #general (anything else), your language in Languages · show what you made: #showcase\n'
+    + '• talk: #general-chat for Horizon and anything else, your language in Languages · show what you made: #showcase\n'
     + '• what changed: #dev-updates · new versions: #releases · questions: mention me anywhere · the mods: DM me',
   `**The hub**: ${LINKS.hub} has the roadmap, the kanban, the journal and how to help. I do the same things here, as commands or as \`@Kira <verb>\`:`,
   '• Need help? A post in #support: I give a first answer, 🤝 Support helps',

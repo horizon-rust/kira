@@ -4,8 +4,8 @@ import {
   SlashCommandBuilder, ContextMenuCommandBuilder, ApplicationCommandType, PermissionFlagsBits as P,
   MessageFlags, GuildVerificationLevel, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
 } from 'discord.js';
-import { GUILD_ID, OWNER_ID, MOD, LAYOUT, AI, RULES } from '../config.js';
-import { client, state, save, channel, isStaff, clip, ago, modlog, parseDuration, human, quietDeletes } from '../core.js';
+import { GUILD_ID, OWNER_ID, MOD, LAYOUT, AI, RULES, isRetiredChannel, channelBinding } from '../config.js';
+import { client, state, save, channel, canReviewChannel, isStaff, clip, ago, modlog, parseDuration, human, quietDeletes } from '../core.js';
 import { linkify } from '../texts.js';
 import * as kiraAi from './ai.js';
 import * as batch from './batchmod.js';
@@ -151,6 +151,7 @@ export const handlers = {
     return i.reply(ephemeral(`Unbanned ${id} (if they were banned).`));
   },
   async purge(i) {
+    if (isRetiredChannel(i.channel)) return i.reply(ephemeral('This channel is outside chat cleanup.'));
     const count = i.options.getInteger('count');
     const only = i.options.getUser('member');
     await i.deferReply({ flags: MessageFlags.Ephemeral });
@@ -250,11 +251,12 @@ export async function undo(i) {
   return null;
 }
 
-async function remove(msg, note, log, { strike = null } = {}) {
+async function remove(msg, note, log, { strike = null, parentId = msg.channel?.parentId } = {}) {
   await msg.delete().catch(() => {});
+  if (!canReviewChannel(msg.channelId, parentId)) return true;
   if (note) {
     const n = await msg.channel.send({ content: `<@${msg.author.id}> ${note}`, allowedMentions: { users: [msg.author.id] } }).catch(() => null);
-    if (n) setTimeout(() => n.delete().catch(() => {}), 12_000).unref?.();
+    if (n) setTimeout(() => { if (canReviewChannel(msg.channelId, parentId)) n.delete().catch(() => {}); }, 12_000).unref?.();
   }
   // Dangerous files are never restored; every other removal can be undone from #mod-log.
   const row = log && !msg.attachments.size ? undoable({ user: msg.author.id, tag: msg.author.tag, messages: [msg], strike }) : [];
@@ -379,7 +381,7 @@ async function moderate(msg) {
 }
 
 // ── The AI check, in every language ─────────────────────────────────────────
-// What the filters let through in the Languages channels, in AI.modChannels (#horizon-chat, #general), and non-English messages
+// What the filters let through in the Languages channels, in AI.modChannels (#general-chat), and non-English messages
 // anywhere is read by Haiku (src/features/ai.js moderateBatch: same client and daily budget as Kira's answers), in
 // batches per channel. "remove" (only clear cases: slurs, hate, threats, sexual content, doxxing, scams, targeted
 // harassment) deletes the message, posts the usual short note in the member's language and logs it; from the second
@@ -426,13 +428,13 @@ export function looksNonEnglish(text) {
   return other >= 2 && other > words.filter((w) => ENGLISH_WORDS.has(w)).length;
 }
 
-// Why the AI check reads this message: a LAYOUT key (a language channel, #general), 'non-english', or null. Staff,
+// Why the AI check reads this message: a LAYOUT key (a language channel, #general-chat), 'non-english', or null. Staff,
 // bots and messages without letters are never read.
 export function aiScope(msg, st = state) {
   if (!msg.member || isStaff(msg.member) || msg.author?.bot || msg.guildId !== GUILD_ID) return null;
   if (!/\p{L}/u.test(msg.content ?? '')) return null;
   const ids = [msg.channelId, msg.channel?.parentId].filter(Boolean);
-  const key = [...LANG_KEYS, ...AI.modChannels].find((k) => st.channels[k] && ids.includes(st.channels[k]));
+  const key = [...LANG_KEYS, ...AI.modChannels].find((k) => ids.includes(channelBinding(st.channels, k)));
   if (key) return key;
   return looksNonEnglish(msg.content) ? 'non-english' : null;
 }
@@ -449,7 +451,7 @@ function queueAi(msg) {
     q.timer.unref?.();
     pending.set(msg.channelId, q);
   }
-  q.items.push({ msg, scope });
+  q.items.push({ msg, scope, parentId: msg.channel?.parentId });
   if (q.items.length >= AI.modBatchMax) flushAi(msg.channelId).catch(console.error);
 }
 function dropAi(id) {
@@ -461,7 +463,7 @@ async function flushAi(channelId) {
   if (!q) return;
   pending.delete(channelId);
   clearTimeout(q.timer);
-  if (!q.items.length) return;
+  if (!q.items.length || !canReviewChannel(channelId, q.items[0].parentId)) return;
   const r = await kiraAi.moderateBatch(q.items.map(({ msg }) => ({
     author: msg.member?.displayName ?? msg.author?.username ?? 'someone', channel: msg.channel?.name ?? 'unknown', text: msg.content,
   })));
@@ -471,8 +473,8 @@ async function flushAi(channelId) {
 
 const ruleName = (n) => (n ? `${n}. ${RULES[n - 1]?.[0] ?? '?'}` : 'none named');
 
-async function aiAct({ msg, scope }, v, call) {
-  if (v.verdict === 'ok') return;
+async function aiAct({ msg, scope, parentId }, v, call) {
+  if (v.verdict === 'ok' || !canReviewChannel(msg.channelId, parentId)) return;
   const who = `<@${msg.author.id}> (${msg.author.tag ?? msg.author.username}) in <#${msg.channelId}>`;
   const fields = [
     { name: 'Original', value: clip(msg.content, 1000) },
@@ -490,7 +492,8 @@ async function aiAct({ msg, scope }, v, call) {
   }
   const lang = AI_NOTES[v.language] ? v.language : LANG_OF[scope] ?? 'en';
   batch.drop(msg.id); // removed: the batch lane won't read it again
-  await remove(msg, linkify(AI_NOTES[lang](v.rule), state));
+  await remove(msg, linkify(AI_NOTES[lang](v.rule), state), undefined, { parentId });
+  if (!canReviewChannel(msg.channelId, parentId)) return;
   // Repeat offenders: from the second removal in a day, the spam timeout ladder.
   const day = Date.now() - 864e5;
   const removals = [...(state.aiRemovals[msg.author.id] ?? []).filter((t) => t > day), Date.now()];
@@ -583,12 +586,12 @@ export function setup() {
   });
   client.on('messageDelete', async (msg) => {
     if (quietDeletes.delete(msg.id)) return; // a chat clear
-    if (msg.guildId !== GUILD_ID || msg.author?.bot || msg.partial || [state.channels.modlog, state.channels.reports].includes(msg.channelId)) return;
+    if (isRetiredChannel(msg.channel) || msg.guildId !== GUILD_ID || msg.author?.bot || msg.partial || [state.channels.modlog, state.channels.reports].includes(msg.channelId)) return;
     const files = msg.attachments.map((a) => a.name).join(', ');
     await modlog('🗑️ Message deleted', `<@${msg.author.id}> in <#${msg.channelId}>:\n${clip(msg.content)}${files ? `\n📎 ${files}` : ''}`);
   });
   client.on('messageUpdate', async (before, after) => {
-    if (after.guildId !== GUILD_ID || after.author?.bot || before.partial || before.content === after.content) return;
+    if (isRetiredChannel(after.channel) || after.guildId !== GUILD_ID || after.author?.bot || before.partial || before.content === after.content) return;
     await modlog('✏️ Message edited', `<@${after.author.id}> in <#${after.channelId}> · [jump](${after.url})`, 0x5aa9ff,
       [{ name: 'Before', value: clip(before.content) }, { name: 'After', value: clip(after.content) }]);
   });

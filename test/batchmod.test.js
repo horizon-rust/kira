@@ -444,3 +444,32 @@ test('the budget: the batch lane leaves the last part of the day\'s budget to Ki
   await bm._test.closeWindow('c1');
   assert.equal(calls.length, 0);
 });
+
+test('a public thread queued before its parent becomes private is dropped at dispatch and verdict', async () => {
+  const retired = '1559242412121919620', thread = 'cutover-thread';
+  const setPublic = (visible) => core.client.channels.cache.set(retired, channelOf(retired, 'former-chat', { visible }));
+  setPublic(true);
+  const ch = { ...channelOf(thread, 'thread'), parentId: retired, isThread: () => true, get parent() { return core.client.channels.cache.get(retired); } };
+  core.client.channels.cache.set(thread, ch);
+  const before = calls.length, flags = posted.length;
+  const saved = answer;
+  try {
+    await bm.onMessage(message('first public message', { channel: thread }));
+    setPublic(false);
+    await bm.closeWindow(thread);
+    assert.equal(calls.length, before);
+    setPublic(true);
+    await bm.onMessage(message('next public message', { channel: thread }));
+    answer = (win) => {
+      setPublic(false);
+      return [incident({ messages: [win.fresh[0]], proposed: 'delete', confidence: 0.86 })];
+    };
+    await bm.closeWindow(thread);
+    assert.equal(calls.length, before + 1);
+    assert.equal(posted.length, flags);
+  } finally {
+    answer = saved;
+    core.client.channels.cache.delete(thread);
+    core.client.channels.cache.delete(retired);
+  }
+});

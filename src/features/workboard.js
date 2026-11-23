@@ -69,7 +69,7 @@ export async function claim(user, member, n) {
   if (issue.pull_request) return `#${n} is a pull request. Claim the issue it fixes instead.`;
   if (issue.state !== 'open') return `#${n} is closed: nothing to claim.`;
   const mine = work.claims[n];
-  if (mine && mine.user !== user.id) return `#${n} is already claimed by **${mine.who}** since <t:${Math.floor(mine.since / 1000)}:R>. Ask them in #horizon-chat before working on it.`;
+  if (mine && mine.user !== user.id) return `#${n} is already claimed by **${mine.who}** since <t:${Math.floor(mine.since / 1000)}:R>. Ask them in #general-chat before working on it.`;
   if (mine) {
     board.assign(work, n, { user: user.id, who: mine.who });
     save();
@@ -78,7 +78,7 @@ export async function claim(user, member, n) {
   }
   const holders = wk.heldOnGitHub(issue, loginOf(user.id));
   if (holders.length && !isStaff(member)) return `#${n} is assigned to **${holders.join(', ')}** on GitHub: someone is on it. Pick another, or ask in the issue.`;
-  if (issue.labels.some((l) => l.name === WORK.label) && !isStaff(member)) return `#${n} already has the **${WORK.label}** label on GitHub: someone is on it. Ask in #horizon-chat.`;
+  if (issue.labels.some((l) => l.name === WORK.label) && !isStaff(member)) return `#${n} already has the **${WORK.label}** label on GitHub: someone is on it. Ask in #general-chat.`;
   const wait = wk.cooldownLeft(work.githubAt?.[n], Date.now(), WORK.claimCooldownMs);
   if (wait) return `#${n} was claimed or unclaimed a moment ago: try again in ${Math.ceil(wait / 60_000)} min.`;
   // Per member, across issues (N1): a few claims at once, and a pause between two claims or unclaims.
@@ -404,7 +404,7 @@ export const commands = enabled ? [
 export const handlers = {
   goodfirst(i) {
     const picks = snapshot ? board.goodFirst(snapshot, 10) : [];
-    if (!picks.length) return i.reply(ephemeral(`No good first tasks labelled right now. See what is being built with \`/roadmap\`, or the kanban on <${HUB.url}>, or ask in #horizon-chat.`));
+    if (!picks.length) return i.reply(ephemeral(`No good first tasks labelled right now. See what is being built with \`/roadmap\`, or the kanban on <${HUB.url}>, or ask in #general-chat.`));
     return i.reply(ephemeral(`🌱 **Good first tasks** (open, nobody on them):\n${picks.map((c) => `• [#${c.number} ${c.title.replace(/[[\]]/g, '')}](<${c.url}>)`).join('\n')}\n\n\`/claim <number>\` before you start.`));
   },
   async claim(i) {

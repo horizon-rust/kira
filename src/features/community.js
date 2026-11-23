@@ -1,7 +1,7 @@
 // Community: welcomes, role buttons, reactions on forum posts, comment threads, the hall of fame,
 // mod-mail (DM Kira to reach the mods), reminders, and the info commands.
 import { SlashCommandBuilder, EmbedBuilder, ChannelType, MessageFlags, ThreadAutoArchiveDuration } from 'discord.js';
-import { GUILD_ID, LINKS, COLOR, LAYOUT, HORIZON, ROLES, STARBOARD } from '../config.js';
+import { isRetiredChannel, GUILD_ID, LINKS, COLOR, LAYOUT, HORIZON, ROLES, STARBOARD } from '../config.js';
 import { client, state, save, channel, clip, modlog, parseDuration, human } from '../core.js';
 import { levelOf } from './levels.js';
 import { WELCOME_CHANNEL, welcomeMessage, HELP_TITLE, helpText, playEmbed } from '../texts.js';
@@ -135,6 +135,7 @@ async function fromMods(msg) {
 // ── Hall of fame ─────────────────────────────────────────────────────────────
 
 async function star(reaction) {
+  if (isRetiredChannel(reaction.message.channel)) return;
   if (reaction.partial) await reaction.fetch().catch(() => null);
   if (reaction.emoji.name !== STARBOARD.emoji) return;
   const msg = reaction.message.partial ? await reaction.message.fetch().catch(() => null) : reaction.message;

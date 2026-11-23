@@ -138,13 +138,10 @@ test('the launcher route: state first, else the pinned #dev-updates, only in Kir
   assert.equal(rel.launcherChannel({ ...args, fromState: undefined }).id, '1563944017610408096', 'no state entry: the pinned id');
   assert.equal(rel.launcherChannel({ ...args, fromState: undefined, guildId: 'OTHER' }), null, 'another guild: never');
   assert.equal(rel.launcherChannel({ ...args, fromState: undefined, cache: new Map() }), null, 'not visible: nothing');
-  // bot.js uses it for the launcher route only; channel() stays state-only
+  // bot.js uses it for the launcher route only. core-channel.test.js checks the updates binding.
   const bot = readFileSync(new URL('../src/bot.js', import.meta.url), 'utf8');
   assert.equal(bot.match(/launcherChannel\(/g).length, 1);
   assert.match(bot, /key === 'updates'\r?\n\s+\? launcherChannel/);
-  const core = readFileSync(new URL('../src/core.js', import.meta.url), 'utf8');
-  assert.match(core, /export const channel = \(key\) => client\.channels\.cache\.get\(state\.channels\[key\] \?\? state\.ownChannels\?\.\[key\]\);/);
-  assert.doesNotMatch(core, /LAYOUT|PINNED/);
 });
 
 test('a launcher post that keeps failing is given up after 5 tries, with one warning', async () => {

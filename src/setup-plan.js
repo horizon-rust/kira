@@ -6,14 +6,14 @@
 import { createHash } from 'node:crypto';
 import { safeError } from './safe-error.js';
 import { Routes, ChannelType } from 'discord.js';
-import { LAYOUT, ROLES, HOWTO, CHANNEL_MODS, TEAMS, GOVERNANCE, AGE, WORK, ORG } from './config.js';
+import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG } from './config.js';
 import * as gk from './governance-kit.js';
 import * as ageKit from './age-kit.js';
 import * as contributorKit from './contributor-kit.js';
 import { overwrites as permissionOverwrites } from './permissions.js';
 import { findChannel, findCategory, layoutOps, rolesOps, restOverwrites, trustedChannels } from './layout-diff.js';
 import { checkedEntries } from './decisions-kit.js';
-import { channelData, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, textPosts, forumGuides, TYPES } from './setup-steps.js';
+import { channelData, hasOnboarding, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, textPosts, forumGuides, TYPES } from './setup-steps.js';
 import { channelTopic, howToPost } from './texts.js';
 
 export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions'];
@@ -86,9 +86,9 @@ async function planLayout(ctx) {
   const live = await liveChannels(ctx);
   const guild = await read(ctx, Routes.guild(ctx.guildId), 'the server');
   const ids = idsOf(ctx);
-  const wantedOverwrites = (spec, group, kind) => (kind === 'category'
+  const wantedOverwrites = (spec, group, kind, existing) => (kind === 'category'
     ? (group.staff ? permissionOverwrites(ids, { staff: true }, undefined) : [])
-    : permissionOverwrites(ids, spec, group.staff, CHANNEL_MODS[spec.key]));
+    : permissionOverwrites(ids, spec, group.staff, { existing }));
   const bitrate = maxBitrate(guild.premium_tier);
   const all = layoutOps({ layout: LAYOUT, live, state: ctx.state, wantedOverwrites, bitrate, quarantine: quarantineId(ctx.state), trusted: true });
   const ops = all.filter((o) => o.kind !== 'note');
@@ -136,6 +136,7 @@ export function roleClaims(state) {
   for (const [k, id] of Object.entries(GOVERNANCE.roles)) add(k, id);
   for (const [k, id] of Object.entries(ORG.roles)) add(k, id);
   for (const [k, id] of Object.entries(AGE.extraRoles)) add(k, id);
+  for (const [k, id] of Object.entries(LANGUAGE_ROLES)) add(k, id);
   for (const [k, id] of Object.entries(state.roles ?? {})) add(ROLES.find((r) => r.was === k)?.key ?? k, id);
   return claims;
 }
@@ -287,37 +288,40 @@ async function planSeats(ctx) {
 
 
 // ── onboarding ─────────────────────────────────────────────────────────────────
-// What an Onboarding looks like, ids and order of the default channels aside.
-const onboardingShape = (b) => JSON.stringify({
-  enabled: !!b?.enabled, mode: b?.mode ?? 0,
-  defaults: [...(b?.default_channel_ids ?? [])].sort(),
-  prompts: (b?.prompts ?? []).map((p) => [p.title, !!p.single_select, !!p.required, !!p.in_onboarding, (p.options ?? []).map((o) => [o.title, o.description ?? '', o.emoji_name ?? o.emoji?.name ?? '', [...(o.channel_ids ?? [])].sort(), [...(o.role_ids ?? [])].sort()])]),
-});
 async function planOnboarding(ctx) {
   const live = await liveChannels(ctx);
   const resolved = resolveChannels(ctx, live).channels;
-  const missing = ONBOARDING_CHANNELS.filter((k) => !resolved[k]);
-  if (missing.length) throw new Refused(`the Onboarding names channels not bound by id on the server (missing, found by name only, or another key's id): ${missing.join(', ')}`);
-  const noRole = ONBOARDING_ROLES.filter((k) => !ctx.state.roles?.[k]);
-  if (noRole.length) throw new Refused(`the Onboarding names roles Kira has no id for: ${noRole.join(', ')}`);
-  checkRoleIds(ctx, ONBOARDING_ROLES, 'the Onboarding');
   const current = await read(ctx, Routes.guildOnboarding(ctx.guildId), 'the current Onboarding');
+  if (!hasOnboarding(current)) {
+    const missing = ONBOARDING_CHANNELS.filter((k) => !resolved[k]);
+    if (missing.length) throw new Refused(`the Onboarding names channels not bound by id on the server (missing, found by name only, or another key's id): ${missing.join(', ')}`);
+    const noRole = ONBOARDING_ROLES.filter((k) => !ctx.state.roles?.[k]);
+    if (noRole.length) throw new Refused(`the Onboarding names roles Kira has no id for: ${noRole.join(', ')}`);
+    checkRoleIds(ctx, ONBOARDING_ROLES, 'the Onboarding');
+  }
   let n = 0;
-  const want = onboardingBody({ channels: resolved, roles: ctx.state.roles }, () => String(1n << 40n | BigInt(n++)));
-  if (onboardingShape(current) === onboardingShape(want)) return [];
+  const want = onboardingBody({ channels: resolved, roles: ctx.state.roles }, () => String(1n << 40n | BigInt(n++)), current, ctx.guildId);
   const name = (id) => `#${live.find((c) => c.id === id)?.name ?? id}`;
   const have = new Set(current?.default_channel_ids ?? []), wanted = new Set(want.default_channel_ids);
   const lines = [
     ...[...wanted].filter((id) => !have.has(id)).map((id) => `default channel + ${name(id)}`),
     ...[...have].filter((id) => !wanted.has(id)).map((id) => `default channel − ${name(id)}`),
   ];
-  const titles = (b) => (b?.prompts ?? []).map((p) => `"${p.title}" (${(p.options ?? []).map((o) => o.title).join(', ')})`);
-  if (JSON.stringify(JSON.parse(onboardingShape(current)).prompts) !== JSON.stringify(JSON.parse(onboardingShape(want)).prompts)) {
-    lines.push(`questions: ${titles(current).join('; ') || 'none'} → ${titles(want).join('; ')}`);
+  if (hasOnboarding(current)) {
+    for (const prompt of current.prompts) {
+      for (const option of prompt.options) {
+        if (ctx.guildId === HORIZON_GUILD_ID && prompt.title === 'Want to be pinged?' && option.title === 'New videos') lines.push('remove "New videos" from "Want to be pinged?"');
+        else if (option.channel_ids.includes(FORMER_HORIZON_CHAT_ID)) lines.push(`"${prompt.title}" → "${option.title}": redirect horizon-chat to general-chat`);
+      }
+    }
+  } else {
+    const titles = want.prompts.map((p) => `"${p.title}" (${p.options.map((o) => o.title).join(', ')})`);
+    lines.push(`questions: none → ${titles.join('; ')}`);
   }
-  if (!!current?.enabled !== true || (current?.mode ?? 0) !== 0) lines.push(`enabled ${!!current?.enabled} → true, mode ${current?.mode ?? 0} → 0`);
+  if (current.enabled !== want.enabled || current.mode !== want.mode) lines.push(`enabled ${!!current.enabled} → ${want.enabled}, mode ${current.mode ?? 0} → ${want.mode ?? 0}`);
+  if (!lines.length) return [];
   // One write replaces the whole Onboarding: the lines say what it changes, the op carries it.
-  return [{ line: `replace the Onboarding: ${lines.join(' · ') || 'question details'}`, kind: 'edit', do: 'onboarding', body: want, fp: JSON.parse(onboardingShape(want)) }];
+  return [{ line: `replace the Onboarding: ${lines.join(' · ')}`, kind: 'edit', do: 'onboarding', body: want, fp: want }];
 }
 
 // ── texts ──────────────────────────────────────────────────────────────────────

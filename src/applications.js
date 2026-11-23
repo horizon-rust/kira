@@ -24,7 +24,7 @@ const COMMON = [
   { id: 'languages', label: 'The languages you speak', max: 120, required: false, short: true },
 ];
 const BY_ROLE = {
-  mod: [{ id: 'situation', label: 'Two members are arguing in #horizon-chat and it is getting personal. What do you do?', max: 1500, required: true }],
+  mod: [{ id: 'situation', label: 'Two members are arguing in #general-chat and it is getting personal. What do you do?', max: 1500, required: true }],
   support: [{ id: 'situation', label: 'A player says Horizon crashes at start. How do you help them?', max: 1500, required: true }],
   team: [{ id: 'work', label: 'What would you work on in Horizon, and what have you already done (pull requests, issues)?', max: 1500, required: true }],
 };

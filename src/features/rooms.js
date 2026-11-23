@@ -2,7 +2,7 @@
 // with /room and which disappears when it's empty. And /pull, to bring someone into your voice channel.
 // The owner gets no MuteMembers: with it, a member the staff server-muted could make a room and unmute themselves.
 import { SlashCommandBuilder, ChannelType, PermissionFlagsBits as P, MessageFlags, OverwriteType } from 'discord.js';
-import { GUILD_ID } from '../config.js';
+import { GUILD_ID, UNMANAGED_CHANNEL_IDS, isRetiredChannel } from '../config.js';
 import { client, state, save, modlog } from '../core.js';
 
 const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
@@ -27,7 +27,7 @@ async function createRoom(member) {
 }
 
 async function cleanup(channelId) {
-  if (!state.rooms[channelId]) return;
+  if (!state.rooms[channelId] || UNMANAGED_CHANNEL_IDS.has(channelId)) return;
   const ch = client.channels.cache.get(channelId);
   if (ch && ch.members.size > 0) return;
   delete state.rooms[channelId];
@@ -55,7 +55,7 @@ export const handlers = {
   async room(i) {
     const sub = i.options.getSubcommand();
     const room = i.member.voice.channel;
-    if (!room || !state.rooms[room.id]) return i.reply(ephemeral('Join your room first (join **➕ ・Create A Room** to make one).'));
+    if (!room || isRetiredChannel(room) || !state.rooms[room.id]) return i.reply(ephemeral('Join your room first (join **➕ ・Create A Room** to make one).'));
     const owner = state.rooms[room.id];
     if (sub === 'claim') {
       if (room.members.has(owner)) return i.reply(ephemeral('Its owner is still here.'));
@@ -92,18 +92,25 @@ export const handlers = {
   },
   async pull(i) {
     const here = i.member.voice.channel;
+    const retired = () => i.reply(ephemeral('Kira does not move members to or from retired voice channels.'));
+    if (isRetiredChannel(here)) return retired();
     if (!here) return i.reply(ephemeral('Join a voice channel first.'));
     const who = i.options.getUser('member');
     if (who) {
       const m = await i.guild.members.fetch(who.id).catch(() => null);
       if (!m?.voice.channel) return i.reply(ephemeral(`<@${who.id}> isn't in a voice channel.`));
+      if (isRetiredChannel(m.voice.channel)) return retired();
       await m.voice.setChannel(here, `pulled by ${i.user.tag}`);
       return i.reply(ephemeral(`Moved <@${who.id}> into ${here.name}.`));
     }
     const waiting = client.channels.cache.get(state.channels.waiting);
+    if (isRetiredChannel(waiting)) return retired();
     const people = [...(waiting?.members.values() ?? [])];
-    for (const m of people) await m.voice.setChannel(here, `pulled by ${i.user.tag}`).catch(() => {});
-    return i.reply(ephemeral(people.length ? `Moved ${people.length} from the waiting room.` : 'Nobody in the waiting room.'));
+    let moved = 0;
+    for (const m of people) {
+      if (m.voice.channelId === waiting.id && await m.voice.setChannel(here, `pulled by ${i.user.tag}`).catch(() => null)) moved++;
+    }
+    return i.reply(ephemeral(moved ? `Moved ${moved} from the waiting room.` : 'Nobody in the waiting room.'));
   },
 };
 

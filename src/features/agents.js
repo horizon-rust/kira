@@ -151,10 +151,10 @@ export const api = {
     return `${id} added in ${colName(column)}.`;
   },
   async ask(p, question, card) {
-    const ch = channel('horizonchat');
+    const ch = channel('general');
     if (!ch) return 'Discord is not reachable right now.';
     const msg = await ch.send({ content: `🤖 **${clean(agentName(p), 60)}** asks${card ? ` about ${link(card)}` : ''}: ${clean(oneLine(question), 800)}\n-# Sent by an AI agent through Kira for <@${p.user}>. Answer here.`, allowedMentions: { parse: [] } });
-    return `Posted in #horizon-chat: ${msg.url}. Answers come in Discord.`;
+    return `Posted in #general-chat: ${msg.url}. Answers come in Discord.`;
   },
 };
 

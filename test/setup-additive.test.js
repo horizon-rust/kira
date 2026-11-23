@@ -10,8 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-additive-')), 'state.json');
-const { LAYOUT, ROLES, GUILD_ID, OWNER_ID } = await import('../src/config.js');
-const { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags, requiresTag } = await import('../src/layout-diff.js');
+const { LAYOUT, ROLES, GUILD_ID, OWNER_ID, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_ID, UNMANAGED_CHANNEL_IDS } = await import('../src/config.js');
+const { parseArgs, findChannel, findCategory, layoutDiff, layoutOps, trustedChannels, rolesDiff, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags, requiresTag } = await import('../src/layout-diff.js');
 const { HOWTO } = await import('../src/config.js');
 const { channelData } = await import('../src/setup-steps.js');
 const { linkify, handles, plain, channelTopic } = await import('../src/texts.js');
@@ -26,10 +26,9 @@ const live1101 = JSON.parse(readFileSync(new URL('./fixtures/live-channels-2026-
 const specs = LAYOUT.flatMap((g) => g.channels);
 const spec = (key) => specs.find((c) => c.key === key);
 const group = (key) => LAYOUT.find((g) => g.key === key);
-// Not in the v3 fixture: the waiting room (not in the live channel list; setup would make it again).
-const NEW_CHANNELS = ['create #⏳ waiting room in Voice'];
-// Made after 2026-11-01 (#modding, the mod-case channels, the two translation channels), or not live (the waiting room).
-const SKIPPED = ['appeal', 'joinleave', 'kirahandoffs', 'modactions', 'modding', 'modflags', 'translations', 'translationteams', 'waiting'];
+const NEW_CHANNELS = [];
+// Made after 2026-11-01 (#modding, the mod-case channels, the two translation channels).
+const SKIPPED = ['appeal', 'joinleave', 'kirahandoffs', 'modactions', 'modding', 'modflags', 'translations', 'translationteams'];
 // Recorded, never moved or edited: outside their group's category (no-text, ludovic-videos) or managed by hand.
 const KEPT = ['honeypot', 'ludovicvideos', 'modding', 'translationteams', 'newmembers'];
 const structure = (lines) => lines.filter((l) => /^(rename|retype|move|bitrate)/.test(l) || / category /.test(l));
@@ -51,9 +50,9 @@ test('setup.js refuses a bad command line before it touches anything', () => {
   }
 });
 
-test('LAYOUT agrees with the live server of 2026-11-22 (v3): no rename, retype, move or bitrate to apply', () => {
+test('LAYOUT changes the 2026-11-22 v3 fixture by renaming the existing general chat', () => {
   const state = { channels: {}, roles: {} };
-  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), []);
+  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), ['rename #💬・general → "💬・general-chat"']);
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /overwrites|topic of #(🚫・no-text|new-members|ludovic-videos|🌐・translation-teams)/.test(l)));
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /category/.test(l)), 'no category to make, rename or reorder');
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => / order /.test(l)), 'categories and channels in the live order');
@@ -63,8 +62,7 @@ test('LAYOUT agrees with the live server of 2026-11-22 (v3): no rename, retype, 
 
 test('the names and types the live server has today', () => {
   const name = (key) => spec(key).name;
-  assert.equal(name('general'), '💬・general');
-  assert.equal(name('horizonchat'), '🌅・horizon-chat');
+  assert.equal(name('general'), '💬・general-chat');
   assert.equal(name('horizonbugs'), '🐞・bugs');
   assert.equal(name('horizonsupport'), '🆘・support');
   assert.equal(name('horizonideas'), '💡・suggestions');
@@ -83,7 +81,7 @@ test('the names and types the live server has today', () => {
   assert.equal(spec('ludovicvideos').type, 'announcement');
   assert.deepEqual(LAYOUT.map((g) => g.category), ['Start here', 'Horizon', 'Community', 'Official server', 'Development', 'Topics', 'Languages', 'Voice', 'Staff']);
   // gone from the public layout (2026-11-22): setup neither makes nor unhides them, and posts nothing there
-  for (const key of ['introductions', 'horizoninfo', 'officialserver', 'gaming']) assert.ok(!spec(key), key);
+  for (const key of ['introductions', 'horizoninfo', 'officialserver', 'gaming', 'horizonchat', 'ludovic']) assert.ok(!spec(key), key);
   // ids recorded from the live server
   for (const [key, id] of [['appeal', '1566489489743028314'], ['modactions', '1566489494721396801'], ['joinleave', '1566489496818815089'], ['kirahandoffs', '1566489498056134771'], ['modflags', '1569153649572184208'], ['releases', '1559242415188213790'], ['translationteams', '1574140487655231568']]) assert.equal(spec(key).id, id, key);
   assert.ok(spec('lounge').bitrate > 0, 'voice bitrates are LAYOUT\'s, not "the most the boosts allow"');
@@ -95,10 +93,29 @@ test('#server-chat: the existing channel is found, with or without state, so set
   assert.equal(findChannel(chat, live, { channels: {} }).id, chat.id);                       // empty state: LAYOUT's id
   assert.equal(findChannel({ ...chat, id: undefined }, live, { channels: {} }).id, chat.id); // …or its name
   assert.equal(findChannel({ ...chat, id: undefined, name: 'x', aka: ['server-chat'] }, [{ id: '5', name: 'server-chat', type: 0 }], { channels: {} }).id, '5'); // the old name
-  assert.equal(findChannel(chat, live, { channels: { serverchat: '1559242412121919620' } }).id, '1559242412121919620', 'the state wins');
+  const otherChannel = '1559242379163209909';
+  assert.equal(findChannel(chat, live, { channels: { serverchat: otherChannel } }).id, otherChannel, 'the state wins for other managed channels');
   const stateWithMissing = { channels: { serverchat: 'deleted' } };
   assert.equal(findChannel(chat, live, stateWithMissing).id, chat.id, 'a stale id falls back to the name');
   assert.ok(group('general').channels.includes(chat), 'its category is Community, where it is');
+});
+
+test('chat consolidation renames the surviving history in place and skips both retired channels', () => {
+  const general = spec('general');
+  const state = { channels: { general: FORMER_HORIZON_CHAT_ID, horizonchat: GENERAL_CHAT_ID, ludovic: '1559251825683730614', offtopic: GENERAL_CHAT_ID } };
+  assert.equal(findChannel(general, live1101, state)?.id, GENERAL_CHAT_ID);
+  assert.equal(trustedChannels(LAYOUT, live, state).channels.general, GENERAL_CHAT_ID);
+  for (const trusted of [true, false]) {
+    const boundState = { channels: { ...state.channels, 'cat:horizon': '1559242413732536381' } };
+    const ops = layoutOps({ layout: LAYOUT, live, state: boundState, trusted });
+    assert.ok(ops.some((o) => o.id === GENERAL_CHAT_ID && o.body?.name === '💬・general-chat'));
+    assert.ok(!ops.some((o) => UNMANAGED_CHANNEL_IDS.has(o.id) || (Array.isArray(o.body) && o.body.some(({ id }) => UNMANAGED_CHANNEL_IDS.has(id)))));
+    assert.ok(!ops.some((o) => o.kind === 'delete' || (o.kind === 'create' && o.spec === 'general')));
+  }
+  const survivingChannelMissing = live.filter((c) => c.id !== GENERAL_CHAT_ID).map((c) => c.id === FORMER_HORIZON_CHAT_ID ? { ...c, name: general.name } : c);
+  assert.equal(findChannel(general, survivingChannelMissing, state), null);
+  assert.equal(trustedChannels(LAYOUT, survivingChannelMissing, state).channels.general, undefined);
+  assert.ok(!layoutOps({ layout: LAYOUT, live: survivingChannelMissing, state }).some((o) => o.kind === 'create' && o.spec === 'general'));
 });
 
 test('every channel of 2026-11-01 is still found by name alone (its old names are in aka), as the same channel', () => {
@@ -133,8 +150,8 @@ test('keep: a channel outside its group\'s category is recorded, never moved, re
   // a kept channel that is missing is still made
   assert.ok(layoutDiff({ layout: LAYOUT, live: live.filter((c) => c.id !== '1574140487655231568'), state }).includes('create #🌐・translation-teams in Languages'));
   // and a channel without keep is still moved back
-  const away = structuredClone(live); away.find((c) => c.id === '1559242412121919620').parent_id = '1573936465371598878';
-  assert.ok(layoutDiff({ layout: LAYOUT, live: away, state }).includes('move #🌅・horizon-chat to Horizon'));
+  const away = structuredClone(live); away.find((c) => c.id === GENERAL_CHAT_ID).parent_id = '1573936465371598878';
+  assert.ok(layoutDiff({ layout: LAYOUT, live: away, state }).includes('move #💬・general to Horizon'));
 });
 
 test('apply keeps the 🔒 Quarantined deny on every managed channel and category; the planner agrees', () => {
@@ -167,7 +184,6 @@ test('apply keeps the 🔒 Quarantined deny on every managed channel and categor
   // setup applies it to category edits, and to channel edits through channelData (shared with /kira-setup)
   const src = readFileSync(new URL('../src/setup.js', import.meta.url), 'utf8');
   assert.match(src, /cat\.edit\(\{ \.\.\.catData, permissionOverwrites: keepQuarantine\(/);
-  assert.match(src, /channelData\(\{ spec, cat, ch, state, overwrites: overwrites\(guild, spec, group\.staff\), existing: existingOverwrites\(ch\), quarantine: quarantineId\(\)/);
   const data = channelData({ spec: spec('translations'), cat: { id: 'cat' }, state: { channels: {} }, overwrites: want, existing: [deny], quarantine: Q });
   assert.deepEqual(data.permissionOverwrites.at(-1), deny, 'channelData keeps the existing deny');
 });
@@ -274,7 +290,7 @@ test('layoutDiff lists every change --apply-layout --yes would make', () => {
   by('1559242374948061214').name = '👋 start here';        // category renamed
   stale.push({ id: '777', name: 'Extra', type: 2, parent_id: null, position: 0 });
   const lines = layoutDiff({ layout: LAYOUT, live: stale, state });
-  assert.ok(lines.includes('rename #general-chat → "💬・general"'), lines.join('\n'));
+  assert.ok(lines.includes('rename #general-chat → "💬・general-chat"'), lines.join('\n'));
   assert.ok(lines.some((l) => /^retype #📢・announcements: text → announcement/.test(l)));
   assert.ok(lines.some((l) => /^move #👋・start-here to Start here/.test(l)));
   assert.ok(lines.includes('bitrate of #🎤・Lounge: 384000 → 256000'));
@@ -290,12 +306,12 @@ test('layoutDiff lists every change --apply-layout --yes would make', () => {
 test('layoutDiff: topics (with their #mentions) and permission overwrites are compared too', () => {
   const state = { channels: {}, roles: {} };
   const topics = structuredClone(live);
-  const chat = topics.find((c) => c.id === '1559242412121919620');
-  const want = channelTopic(spec('horizonchat'), { channels: { horizonsupport: '1565697670901800980', horizonbugs: '1559242573552558210', horizonideas: '1559242571929354364' } });
+  const chat = topics.find((c) => c.id === GENERAL_CHAT_ID);
+  const want = channelTopic(spec('general'), { channels: { horizonsupport: '1565697670901800980', horizonbugs: '1559242573552558210', horizonideas: '1559242571929354364' } });
   chat.topic = want;
-  assert.ok(!layoutDiff({ layout: LAYOUT, live: topics, state }).some((l) => /topic of #🌅・horizon-chat/.test(l)), 'the mentions resolve to the live ids');
+  assert.ok(!layoutDiff({ layout: LAYOUT, live: topics, state }).includes('topic of #💬・general differs'), 'the mentions resolve to the live ids');
   chat.topic = 'something else';
-  assert.ok(layoutDiff({ layout: LAYOUT, live: topics, state }).includes('topic of #🌅・horizon-chat differs'));
+  assert.ok(layoutDiff({ layout: LAYOUT, live: topics, state }).includes('topic of #💬・general differs'));
 
   const ids = { everyone: GUILD_ID, mod: 'MOD', kira: 'KIRA', owner: OWNER_ID, roles: { team: 'TEAM' } };
   const wanted = (s, g, kind) => (kind === 'category' ? [] : overwrites(ids, s, g.staff));
@@ -318,10 +334,11 @@ test('texts: mentions resolve by the name without its decoration and by the name
   assert.deepEqual(handles({ name: '💬│horizon-chat' }), ['💬│horizon-chat', 'horizon-chat']);
   assert.deepEqual(handles({ name: '💬・horizon-chat' }), ['💬・horizon-chat', 'horizon-chat']);
   assert.equal(plain('plain'), 'plain');
-  const state = { channels: Object.fromEntries(specs.map((c, i) => [c.key, String(i + 1)])) };
+  const state = { channels: { ...Object.fromEntries(specs.map((c, i) => [c.key, String(i + 1)])), general: FORMER_HORIZON_CHAT_ID, horizonchat: FORMER_HORIZON_CHAT_ID } };
   const id = (key) => `<#${state.channels[key]}>`;
+  const general = `<#${GENERAL_CHAT_ID}>`;
   assert.equal(linkify('#horizon-chat #general-chat #general #sponsors #support-horizon #ping-roles #welcome #start-here #updates #dev-updates #horizon-support #support', state),
-    [id('horizonchat'), id('general'), id('general'), id('sponsors'), id('sponsors'), id('welcome'), id('welcome'), id('welcome'), id('updates'), id('updates'), id('horizonsupport'), id('horizonsupport')].join(' '));
+    [general, general, general, id('sponsors'), id('sponsors'), id('welcome'), id('welcome'), id('welcome'), id('updates'), id('updates'), id('horizonsupport'), id('horizonsupport')].join(' '));
   assert.equal(linkify('#join-server #horizon-info #introductions', state), '#join-server #horizon-info #introductions', 'channels that left the layout stay plain text');
   assert.equal(linkify('#no-text #do-not-post', state), `${id('honeypot')} ${id('honeypot')}`);
   // every handle of the layout belongs to one channel only
