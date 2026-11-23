@@ -383,6 +383,15 @@ export const VIDEOS = {
   everyMs: 10 * 60 * 1000,
 };
 
+// Staff-written announcements. The command only targets these existing Horizon channels.
+export const ANNOUNCE = {
+  on: process.env.KIRA_ANNOUNCEMENTS === 'on',
+  destinations: {
+    announcements: { id: '1559242379163209909', name: '#announcements', bigNews: true },
+    'dev-updates': { id: '1563944017610408096', name: '#dev-updates', bigNews: false },
+  },
+};
+
 // One-off announcements Kira posts once (the key is remembered in state.oneOffs), for big releases.
 // `role`: the only role pinged (none if absent). Posted when Kira starts; written by hand.
 const V2026_10_13_1 = 'https://github.com/horizon-rust/horizon/releases/tag/v2026.10.13.1';
