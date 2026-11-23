@@ -492,8 +492,9 @@ async function onInteraction(i) {
   const kind = verb === 'no' ? 'dismissed' : verb === 'pick' ? 'changed' : 'confirmed';
   const action = verb === 'pick' ? i.values?.[0] : c.batch.category === 'csam' ? 'quarantine' : kit.asChoice(c.batch.proposed);
   if (!['note', 'delete', 'timeout', 'quarantine'].includes(action)) return i.reply(ephemeral('Pick one of the actions.'));
-  // A quarantine goes through a Senior Mod, the Chief of Mods or the Team (owner, 2026-11-23).
-  if (action === 'quarantine' && !isSeniorStaff(i.member)) return i.reply(ephemeral('A quarantine needs a Senior Mod, the Chief of Mods or the Horizon Team: dismiss it, pick another action, or leave it to them.'));
+  // A quarantine goes through a Senior Mod, the Chief of Mods or the Team (owner, 2026-11-23). Dismissing a flag that
+  // proposes one does nothing on Discord: any mod may.
+  if (action === 'quarantine' && kind !== 'dismissed' && !isSeniorStaff(i.member)) return i.reply(ephemeral('A quarantine needs a Senior Mod, the Chief of Mods or the Horizon Team: dismiss it, pick another action, or leave it to them.'));
   deciding.add(c.n);
   try {
     if (verb === 'pick') await i.update({ content: `Case #${c.n}: ${choiceLabel(action, c.userId)}…`, components: [] });

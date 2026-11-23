@@ -338,12 +338,15 @@ async function postAppeal(a, c) {
 // Who decides an appeal: a mod; a junior-only one, a timeout's only (src/modcase-kit.js decideRefusal).
 const decider = (i) => ({ isMod: isStaff(i.member), junior: isStaff(i.member) && !isSeniorStaff(i.member) });
 const mayBan = (i) => !!i.member?.permissions?.has(P.BanMembers) && isSeniorStaff(i.member);
+// A decision only on Kira's server, from the appeal's own thread (its buttons, and the modal they open).
+const offThread = (i, a) => i.guildId !== GUILD_ID || (a.threadId && i.channelId !== a.threadId);
 
 async function onDecisionButton(i) {
   const [, , decision, id] = i.customId.split(':');
   const a = mc.appeals[id];
   const c = a && mc.cases[a.case];
   if (!a || !c) return i.reply(ephemeral('That appeal is gone.'));
+  if (offThread(i, a)) return i.reply(ephemeral("Decide it in the appeal's own thread."));
   if (a.status === 'decided') return i.reply(ephemeral('This appeal was decided already.'));
   const no = kit.decideRefusal(c, i.user.id, decider(i));
   if (no) return i.reply(ephemeral(no));
@@ -359,6 +362,7 @@ async function onDecisionModal(i) {
   const a = mc.appeals[id];
   const c = a && mc.cases[a.case];
   if (!a || !c) return i.reply(ephemeral('That appeal is gone.'));
+  if (offThread(i, a)) return i.reply(ephemeral("Decide it in the appeal's own thread."));
   const no = kit.decideRefusal(c, i.user.id, decider(i));
   if (no) return i.reply(ephemeral(no));
   if (decision === 'ban' && !mayBan(i)) return i.reply(ephemeral('A ban needs a Senior Mod, the Chief of Mods or the Horizon Team: ask one of them to press it.'));
@@ -378,6 +382,7 @@ async function onWaitingButton(i) {
   const a = mc.appeals[i.customId.split(':')[2]];
   const c = a && mc.cases[a.case];
   if (!a || !c) return i.reply(ephemeral('That appeal is gone.'));
+  if (offThread(i, a)) return i.reply(ephemeral("Decide it in the appeal's own thread."));
   if (c.action === 'mcban' ? !kit.MC_OPS.includes(i.user.id) : !isStaff(i.member) || (decider(i).junior && c.action !== 'timeout')) return i.reply(ephemeral('Only the mods (the ops, for Minecraft; a Mod, timeouts only).'));
   try { kit.setWaiting(a, a.status !== 'waiting'); } catch (e) { if (e.expose) return i.reply(ephemeral(e.message)); throw e; }
   save();

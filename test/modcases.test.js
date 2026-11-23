@@ -252,15 +252,21 @@ test('a mod\'s timeout from the audit log: one case in #mod-actions, a DM with t
   const a = Object.values(f._test.mc.appeals).at(-1);
 
   // The acting mod is refused; another one lifts it: the timeout ends, the person is told, the thread closes.
-  const press = (by) => {
+  const press = (by, { guildId = GUILD_ID, channelId = 'th1' } = {}) => {
     const out = [];
-    const i = { customId: `appeal:d:lift:${a.id}`, user: { id: by }, member: { permissions: { has: () => true } }, reply: async (x) => out.push(x), showModal: async (m) => out.push(m), isButton: () => true, isModalSubmit: () => false };
+    const i = { customId: `appeal:d:lift:${a.id}`, guildId, channelId, user: { id: by }, member: { permissions: { has: () => true } }, reply: async (x) => out.push(x), showModal: async (m) => out.push(m), isButton: () => true, isModalSubmit: () => false };
     core.client.emit('interactionCreate', i);
     return out;
   };
   const refused = press('mod1');
   await new Promise((r) => setTimeout(r, 10));
   assert.match(refused[0].content, /You acted on case #\d+: another mod decides/);
+  // Review 6: only from the appeal's own thread on Kira's server.
+  for (const where of [{ guildId: '999' }, { channelId: 'elsewhere' }]) {
+    const off = press('mod3', where);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.match(off[0].content, /appeal's own thread/, JSON.stringify(where));
+  }
   await f._test.applyDecision(a, c, { decision: 'lift', by: 'mod3', note: 'the wallpaper was not explicit' });
   assert.deepEqual(timeouts, [null]);
   assert.match(dms.at(-1).content, /was accepted: it is lifted\.\nWhy: the wallpaper was not explicit/);

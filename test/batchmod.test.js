@@ -407,6 +407,15 @@ test('CSAM suspicion: one alert pinging the mods and the Team, ids and times onl
   assert.ok(!JSON.stringify(c).includes('suggests') && !JSON.stringify(c).includes('img.png'), 'no text, no file kept');
   assert.equal(c.batch.messages[0].id, msg.id);
   assert.equal(deleted.length, 0, 'no image lane: nothing done automatically');
+  // Review 6: a 🛡️ Mod (staff, no higher role) can't confirm the quarantine, but dismisses the flag.
+  const confirm = button(`bmod:ok:${n}`, { user: 'jr' });
+  await bm._test.onInteraction(confirm);
+  assert.match(confirm.log[0][1].content, /quarantine needs a Senior Mod/);
+  assert.ok(!c.batch.decision);
+  const dismiss = button(`bmod:no:${n}`, { user: 'jr' });
+  await bm._test.onInteraction(dismiss);
+  assert.equal(c.batch.decision.kind, 'dismissed');
+  assert.equal(c.batch.decision.by, 'jr');
 });
 
 test('while the batch lane flags, the per-message check only removes', () => {
