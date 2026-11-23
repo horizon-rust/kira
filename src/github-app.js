@@ -3,7 +3,7 @@
 // and Kira's issues and comments show as kira-horizon[bot]. With GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY set,
 // githubToken() returns a function the GitHub client calls before each request: it mints an installation token
 // (valid an hour) and keeps it until 5 minutes before it expires. Without them it is GITHUB_TOKEN, as before.
-// /sponsor keeps GITHUB_TOKEN: isSponsoredBy answers for ludovic111's sponsors only to his own token.
+
 import { createSign } from 'node:crypto';
 
 const ORG = 'horizon-rust';

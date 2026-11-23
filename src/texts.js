@@ -168,7 +168,7 @@ const HELP = [
   '• `/roadmap` (`area:` for one area in full): the whole roadmap, what is being built, what is next',
   '• `/claim <issue>` before you start, `/unclaim` · `/status`: your claims and reports, an issue, a roadmap item, or set what you are on',
   '**Contributing**: `/goodfirst` · `/working` · `/board` · `/mytasks` · `/link-github` (`credit:True` lists you on the hub) · `/verify-github` proves the account is yours, and with a merged PR it gives you 🛠️ Contributor; ranks above it count merged PRs in every public horizon-rust repo, summed: ⛏️ Iron 10, 🥇 Gold 40, 💎 Diamond 100, 🟪 Netherite 200 (`/rank` yours, `/ranks` the top 10, both private to you) · `/notify dm:on` DMs you when your pull requests and issues change (reviews, comments, merged, CI failing, conflicts; needs `/verify-github`) · `/agent connect` gives your AI coding agent the board. Maintainers: `/move`.',
-  '**Horizon**: `/horizon` what it is and where to get it · `/play` the official server · `/links` · `/sponsor github:<you>`: you sponsor Horizon on GitHub? Get 💚 Sponsor',
+  '**Horizon**: `/horizon` what it is and where to get it · `/play` the official server · `/links`',
   '**You**: `/rank`, `/leaderboard`, `/remind`, `/userinfo`, `/avatar`, `/room` (your own voice channel: join ➕ ・Create A Room).',
   recruitmentText + ' The 🌌 Horizon Team is decided by its own vote (`/team-vote`, in #horizon-team).',
   '**The mods**: DM me to reach them privately, `/report-member` or right-click a message → Apps → Report to mods. `/modmail`.',
