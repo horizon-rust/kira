@@ -1,6 +1,6 @@
 // Texts shared by setup and the bot.
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
-import { COLOR, LAYOUT, ROLES, HOWTO, FAQ, FAQ_MORE, LINKS, WELCOME, RULES, RULES_FOOTER, OFFICIAL_SERVER, HORIZON, channelBinding } from './config.js';
+import { COLOR, LAYOUT, ROLES, HOWTO, recruitmentText, FAQ, FAQ_MORE, LINKS, WELCOME, RULES, RULES_FOOTER, OFFICIAL_SERVER, HORIZON, channelBinding } from './config.js';
 
 // Texts can name a channel with or without its decoration, or by its old names (`aka`).
 export const plain = (name) => name.split(/[│・]/).pop();
@@ -170,7 +170,7 @@ const HELP = [
   '**Contributing**: `/goodfirst` · `/working` · `/board` · `/mytasks` · `/link-github` (`credit:True` lists you on the hub) · `/verify-github` proves the account is yours, and with a merged PR it gives you 🛠️ Contributor; ranks above it count merged PRs in every public horizon-rust repo, summed: ⛏️ Iron 10, 🥇 Gold 40, 💎 Diamond 100, 🟪 Netherite 200 (`/rank` yours, `/ranks` the top 10, both private to you) · `/notify dm:on` DMs you when your pull requests and issues change (reviews, comments, merged, CI failing, conflicts; needs `/verify-github`) · `/agent connect` gives your AI coding agent the board. Maintainers: `/move`.',
   '**Horizon**: `/horizon` what it is and where to get it · `/play` the official server · `/links` · `/sponsor github:<you>`: you sponsor Horizon on GitHub? Get 💚 Sponsor',
   '**You**: `/rank`, `/leaderboard`, `/remind`, `/userinfo`, `/avatar`, `/room` (your own voice channel: join ➕ ・Create A Room).',
-  '**Help run the server**: `/apply` for 🤝 Support or 🛡️ Mod. The 🌌 Horizon Team is decided by its own vote (`/team-vote`, in #horizon-team).',
+  recruitmentText + ' The 🌌 Horizon Team is decided by its own vote (`/team-vote`, in #horizon-team).',
   '**The mods**: DM me to reach them privately, `/report-member` or right-click a message → Apps → Report to mods. `/modmail`.',
 ].join('\n\n');
 export const helpText = (state) => linkify(HELP, state);

@@ -2,8 +2,10 @@
 
 Two dashboards on the website, behind passwords each person sets for themselves:
 **playhorizon.dev/hub/team** (🌌 Horizon Team) and **playhorizon.dev/hub/mod** (🛡️ Mod). Ludovic (`OWNER_ID`)
-sees both whatever his roles. Applications for 🛡️ Mod, 🤝 Support and 🌌 Horizon Team are a form on the website
-(**playhorizon.dev/apply**): Mod and Support ones land in the Moderation dashboard, Team ones in the Team dashboard.
+sees both whatever his roles. On Horizon, Council recruits directly and public applications are closed.
+The application flow below is opt-in. Set `KIRA_APPLICATIONS=on` to enable the command and routes.
+Once the website form is available, `APPLY_FORM_LIVE=1` lets Kira send one-time links for 🛡️ Mod and 🤝 Support.
+New 🌌 Horizon Team applications are closed.
 
 Two sides of Kira meet here, through [`src/staff-hooks.js`](../src/staff-hooks.js) only, so neither imports the
 other's files:

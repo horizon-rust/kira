@@ -157,7 +157,7 @@ switches (`KIRA_GOVERNANCE`, `KIRA_AGE_DECLARATION`) and secrets are the host's 
 | Sponsors | 💚 Sponsor for anyone GitHub reports as a sponsor of Ludovic (one-time included). `/sponsor github:<login>`: Kira asks GitHub's `isSponsoredBy`, then gives a code to put in the account's bio or a public gist (`kira.txt`) and a **Verify** button; on success the role and a #mod-log line. A daily recheck takes back only the roles Kira gave, when GitHub stops reporting the sponsorship (a DM says so). Private sponsorships read false: the mods use `/sponsor-grant user: [github:] [remove:]`; roles given by hand are never taken back. 6 tries an hour per member. `SPONSORS` in `config.js`; [`src/features/sponsors.js`](src/features/sponsors.js), rules in [`src/sponsor-kit.js`](src/sponsor-kit.js) |
 | Team roles | A team's leader gives and takes back their team's role, and only it, with `/team add member:<user>`, `/team remove member:<user>` and `/team list` (Ludovic, 2026-11-03: Discord's Manage Roles would also let them edit every channel's overwrites). Refused: bots, 🔒 Quarantined members, a role Kira can't manage, a role that carries a moderation permission (`DANGEROUS` in the kit); 30 changes an hour per member. The mods, the Chief of Mods and 👑 ludovic may run it on any team (`team:`). Ephemeral replies, one line in #mod-log per change. Teams: `TEAMS` in `config.js` (now hexforge-horizons, led by azetech); [`src/features/teamroles.js`](src/features/teamroles.js), rules in [`src/team-roles-kit.js`](src/team-roles-kit.js) |
 | Team votes | `/team-vote propose\|remove member:` (Horizon Team and Ludovic, in #horizon-team): a 48-hour poll decides who joins or leaves the Team; Kira posts the result and never changes the role: see [Horizon Team by vote](#horizon-team-by-vote) |
-| Applications | `/apply role:` (🤝 Support, 🛡️ Mod, 🌌 Horizon Team; Ludovic, 2026-10-30) is the Discord side of the applications on the website's staff dashboards ([docs/staff-api.md](docs/staff-api.md)): Kira asks the staff side whether the member may apply (one open application per role, 14 days after a no), then DMs a one-time link to the form (never in a channel; a refusal is said in words). Applications go to a vote on the dashboards, then Ludovic's 12-hour veto window: the staff side DMs him once through Kira's `dm` hook when it opens (`DECISION_TEXTS.vetoWindow`). When the decision is final, the dashboards call Kira's `decide` (`src/staff-hooks.js`): accept gives the role and DMs where to start, decline DMs a short no with the date they may apply again; each one is a line in #mod-log, and what failed (left the server, closed DMs) goes back to the card. `APPLY` in `config.js`; [`src/features/apply.js`](src/features/apply.js), texts in [`src/apply-kit.js`](src/apply-kit.js) |
+| Applications | Council recruits Support members and moderators directly. Public applications are closed by default. For servers that enable applications, see the [staff API](docs/staff-api.md). |
 | Notifications | `/notify dm:on`: DMs about your own pull requests and issues (reviews, comments, merged/closed/reopened, a failing required check, merge conflicts, labels like needs-proof), batched: see [Notifications](#notifications-notify) |
 | Contributors | `/verify-github` proves a linked GitHub account is the member's; a merged pull request in Horizon then gives 🛠️ Contributor, and ranks (⛏️ Iron, 🥇 Gold, 💎 Diamond, 🟪 Netherite) count merged pull requests above it; `/rank`, `/ranks`: see [Contributors](#contributors) |
 | Triage | `/gh` (`label`, `close`, `reopen`, `duplicate`, `pause`, `resume`) for Ludovic's trusted reviewers, through Kira's GitHub token: see [Triage through Kira](#triage-through-kira) |
@@ -983,8 +983,7 @@ discord.com/developers/applications › Kira › *Bot* (the running bot also app
 ## Staff dashboards
 
 Two dashboards on the website, each behind a password its member sets: **playhorizon.dev/hub/team** (🌌 Horizon
-Team) and **playhorizon.dev/hub/mod** (🛡️ Mod); Ludovic sees both. Applications for Mod, Support and the Team are
-a form at playhorizon.dev/apply. Who owns what between the dashboards and the Discord side:
+Team) and **playhorizon.dev/hub/mod** (🛡️ Mod); Ludovic sees both. Servers that enable applications can accept Mod and Support applications through the website form. Who owns what between the dashboards and the Discord side:
 [`docs/staff-api.md`](docs/staff-api.md).
 
 - **Passwords and sessions** ([`src/staff-auth.js`](src/staff-auth.js)): scrypt hashes; one-time links (30 minutes to
@@ -1006,7 +1005,7 @@ a form at playhorizon.dev/apply. Who owns what between the dashboards and the Di
   unset: no `/staff/api` routes at all), `STAFF_SITE_URL` (default `https://playhorizon.dev`: the Origin writes must
   come from, and the links' host), `KIRA_STAFF` (the file).
 - **Applications** ([`src/applications.js`](src/applications.js), routes in
-  [`src/features/staff-apply.js`](src/features/staff-apply.js)): the form at playhorizon.dev/apply opens with the
+  [`src/features/staff-apply.js`](src/features/staff-apply.js)): with `KIRA_APPLICATIONS=on` and `APPLY_FORM_LIVE=1`, the form opens with the
   link `/apply` DMs (24 hours, once, for one role); Kira records the answers and what GitHub says about the member
   (their linked login, whether `/verify-github` proved it, their merged pull requests in Horizon: verified
   contributors are listed first). Then a vote on the dashboards ([`src/application-votes.js`](src/application-votes.js)):
