@@ -127,7 +127,7 @@ export const RETIRED_ROLES = ['videos', 'beatmaker', 'rapper', 'singer', 'youtub
 
 // The moderator tiers' role ids on Horizon's server (src/mod-tiers-kit.js). `legacy`: the retired 🛡️ Mod (legacy). Kira never
 // binds, makes, gives, pings or exempts it, and never deletes it either: a person does, by hand. Setup only forgets
-// its old binding (state.roles.mod); /kira-setup step:mod-tiers copies its channel overwrites to the tiers.
+// its old binding (state.roles.mod); the mod-tiers setup migration copies its channel overwrites to the tiers.
 export const MOD_TIERS = {
   legacy: '1559242168864997537',
   roles: { juniormod: '1574263454804746270', seniormod: '1574263940219928696', chiefmod: '1566825954792181864' },
@@ -160,7 +160,7 @@ export const PINNED_GENERAL_CHAT_ID = GUILD_ID === HORIZON_GUILD_ID ? GENERAL_CH
 export const FORMER_HORIZON_CHAT_ID = '1559242412121919620';
 // These channels keep their history and are managed outside Kira's layout.
 export const UNMANAGED_CHANNEL_IDS = new Set([FORMER_HORIZON_CHAT_ID, '1559251825683730614']);
-// The Archive category (2026-11-22): its channels are read-only history. /kira-setup step:mod-tiers never touches it.
+// The Archive category (2026-11-22): its channels are read-only history. The mod-tiers setup migration skips it.
 export const ARCHIVE_CATEGORY_ID = '1573935978421293157';
 
 export const isRetiredChannel = (ch) => UNMANAGED_CHANNEL_IDS.has(ch?.id) || UNMANAGED_CHANNEL_IDS.has(ch?.parentId);
@@ -648,8 +648,8 @@ export const TEAM_VOTE = {
   checkEveryMs: 5 * 60_000,
 };
 
-// /kira-setup (src/features/setupcmd.js): setup's steps from Discord, for 🔧 Server Manager and 🏛️ Council (seats and
-// role-definitions: the council only). On by default: Kira's host cannot be reached to set a switch. Its audit lines go to #staff-log
+// /kira-setup (src/features/setupcmd.js): setup's steps from Discord, for 🔧 Server Manager and 🏛️ Council (seats,
+// role-definitions and migration: the council only). On by default. Its audit lines go to #staff-log
 // when Kira can post there, else to #mod-log.
 export const SETUP_COMMAND = { staffLog: '1569665379112853547' };
 
@@ -738,6 +738,11 @@ export const AGE = {
   roles: ['council', 'team', 'chiefmod', 'seniormod', 'juniormod', 'servermanager', 'lead-modding', 'lead-rendering', 'lead-performance', 'lead-launcher', 'lead-server', 'lead-translations', 'lead-website', 'lead-parity', 'lead-ui'],
   extraRoles: { servermanager: '1566158122517790771' },
   dmGapMs: 1_500, // between two DMs of the sweep
+};
+
+// Explicitly scoped role-definitions grants. These roles keep all their other live permissions.
+export const SETUP_ROLE_GRANTS = {
+  [AGE.extraRoles.servermanager]: { key: 'servermanager', permission: 'ManageGuild', label: 'Manage Server' },
 };
 
 // /notify (src/features/notify.js): DMs to a verified contributor who opted in, about their own pull requests and

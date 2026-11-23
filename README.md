@@ -97,7 +97,7 @@ planner against `test/fixtures/live-channels-2026-11-22-v3.json`: rebuilt from t
 
 ### From Discord: /kira-setup
 
-Staff run setup's steps from Discord, one step per call: `/kira-setup step:<texts|onboarding|layout|seats|role-definitions|mod-tier-roles|mod-tiers|mod-tiers-undo|mod-tier-automod>`.
+Staff run setup's steps from Discord, one step per call: `/kira-setup step:<texts|onboarding|layout|seats|role-definitions|migration>`.
 It is **on by default** (no switch) and gated by role id, never by name:
 
 | step | changes | who |
@@ -107,10 +107,17 @@ It is **on by default** (no switch) and gated by role id, never by name:
 | `layout` | the channels and categories `LAYOUT` lists and setup bound by id (state, or the `id` pinned in `LAYOUT`; an id another key also names is left alone): names, types, topics, slowmode, bitrate, overwrites (excluding reserved rooms, private Team or Council rooms, and the categories whose permissions could reach them), order; missing ones made. One found by name only is listed and left alone | 🔧 Server Manager, 🏛️ Council |
 | `seats` | gives 🏛️ Council to the council registry and to a seat in `GOVERNANCE.seats` (grant only: it never takes the role from anyone; a seat needs the member's own `/verify-github` proof; one vote, one Discord seat: the decisions log is the authority, an entry naming the seat and the Discord id is appended before any Discord write, and once it is there, or `state.seats` records the seat, the command never grants that seat again; with no log yet its entry starts one, as a first poll's does; it refuses when `data/decisions.json` is unreadable or invalid, or changed or gone since Kira read it) | 🏛️ Council |
 | `role-definitions` | name, colour, hoist, mentionable, permissions of the roles in `ROLES` bound by setup's stored id (an id no other role key names, not @everyone, not managed, below Kira); missing ones made, one found by name only left alone | 🏛️ Council |
-| `mod-tier-roles` | only the permissions of the moderator tiers (🛡️ Mod, 🛡️ Senior Mod, 🛡️ Chief of Mods), found by their pinned ids (`MOD_TIERS`); never made, renamed, recoloured or moved, and no other role in the plan | 🏛️ Council |
-| `mod-tiers` | copies each live channel's and category's overwrite of the retired 🛡️ Mod (legacy) (`MOD_TIERS.legacy`) to the tiers, one overwrite per write: denies as they are; allows only within the tier's channel rights (a Mod gets no posting where @everyone can't post). A Senior Mod and the Chief also get Send Messages and Send Messages in Threads in every public read-only text or announcement channel (never View, never the Mod, never #appeal). Only where the tier has no overwrite yet; never #council, #horizon-team, #council-votes, the retired channels, the Archive and what is in it (by stored and pinned ids), voice or stage channels, a private channel only the Team or the council see (besides the moderators), a category with such a channel in it, or a bit beyond the tier (Manage Webhooks, Manage Channels…): those are notes. Each write is planned again from the live server right before it and refused unless the fresh plan has exactly it. The old role, its overwrites, @everyone and every other role stay as they are. Each write is recorded in Kira's state as pending before it is sent and as written after | 🏛️ Council |
-| `mod-tiers-undo` | removes each overwrite `mod-tiers` recorded as written that is still exactly that, on a channel that is not protected now; an interrupted write or removal (pending, removing) must be reconciled before either step acts on that overwrite, including through a synced parent category | 🏛️ Council |
-| `mod-tier-automod` | replaces the retired Mod's exemption with the three live moderator ranks on existing Horizon AutoMod rules. Only the exempt roles field is written. Other exemptions, actions, enabled state and triggers are preserved. Kira needs Manage Server. | 🏛️ Council |
+| `migration` | Applies a configured Horizon migration, with a separate preview for undo where supported | 🏛️ Council |
+
+Use `/kira-setup step:role-definitions role:` to scope the preview to one existing role. Configured additive grants require explicit role selection. After the Server Manager council vote passes, select 🔧 Server Manager to preview and confirm Manage Server while preserving its other permissions. A role holder can then edit the Server Guide from Discord.
+
+For 🛡️ Mod, 🛡️ Senior Mod and 🛡️ Chief of Mods, role definitions use the pinned role IDs and edit only the permission bits.
+
+The Council can preview these Horizon migrations:
+
+- `/kira-setup step:migration migration:mod-tiers` copies the retired Mod's channel overwrites to the three tiers, where they have no overwrite yet. It also adds Senior and Chief posting in eligible public read-only channels. It skips reserved and private Team or Council rooms, protected categories, the Archive, retired channels, and voice or stage channels. Kira replans each write and records it in its state.
+- Add `undo:True` to preview reversing only recorded, unchanged mod-tier overwrites on currently unprotected channels. Interrupted writes or removals must be reconciled first, including those on synced children.
+- `/kira-setup step:migration migration:mod-tier-automod` replaces the retired Mod exemption on existing AutoMod rules. It preserves every other exemption and rule setting. Kira needs Manage Server, and this migration has no undo action.
 
 The first reply is the plan, shown only to the caller (what it leaves alone as `!` notes, a deletion under its own ⚠️ heading), with one button. The
 button is the caller's alone, for 5 minutes, and one use; on confirm Kira plans again and applies only if the plan is
@@ -118,9 +125,9 @@ the same, and the caller's roles still allow it (read fresh), else shows why. On
 failure stops the step and the reply says what was done and what was not, each write of a post-and-pin or a guide on
 its own, the whole of it as a file when long (nothing is retried). Every plan shown and every apply is one line in #staff-log (else
 #mod-log) and the process log: `🛠️ /kira-setup <plan|apply> step=… by=<@id> plan=<12 hex> creates=N edits=N deletes=N result=…`.
-No step deletes a role, or touches a role outside `ROLES` (hand-made ones, `RETIRED_ROLES`), a role's order, other AutoMod settings,
-rules screening, Community settings, the invite, the Server Guide, or the retired and replaced channels: those stay
-with `npm run setup`. The command shows to members with Manage Messages (🏛️ Council, and the 🌌 Horizon Team every 🔧 Server Manager also
+Role setup edits configured definitions or permission grants by ID. Role deletion, role order, other AutoMod settings,
+rules screening, Community settings, the invite, and retired or replaced channels are maintained outside this command.
+Edit the Server Guide in Discord's onboarding settings. The command shows to members with Manage Messages (🏛️ Council, and the 🌌 Horizon Team every 🔧 Server Manager also
 holds); the role check is the real gate.
 
 Without the host: every step plans, confirms and applies from Discord. A channel or role made by a step is used at

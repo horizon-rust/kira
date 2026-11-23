@@ -1,4 +1,4 @@
-// /kira-setup step:<texts|onboarding|layout|seats|role-definitions>: one step of `npm run setup`, run from Discord by the people
+// /kira-setup: one selected setup step or migration, run from Discord by the people
 // GOVERNANCE.md gives it to (Kira's host is a machine the team cannot reach: setup can't be run there). One step
 // per call, a plan first (ephemeral, src/setup-plan.js), applied only when its caller confirms within 5 minutes and
 // only if the plan is still the same. Rules in src/setup-command-kit.js. On by default, gated by role ids.
@@ -7,7 +7,7 @@ import { GUILD_ID, OWNER_ID, SETUP_COMMAND } from '../config.js';
 import { client, state, modlog } from '../core.js';
 import { save, reloadSetup, isFrozen } from '../store.js';
 import * as kit from '../setup-command-kit.js';
-import { plan, apply, STEPS, Refused } from '../setup-plan.js';
+import { plan, apply, STEPS, MIGRATIONS, Refused } from '../setup-plan.js';
 import { safeError } from '../safe-error.js';
 import { log as decisions } from './poll.js';
 
@@ -25,7 +25,7 @@ const setupSave = () => {
 };
 const ctx = () => (reloadSetup(), { rest: deps.rest(), guildId: GUILD_ID, meId: deps.meId(), ownerId: OWNER_ID, state, save: setupSave, log: console, decisions: deps.decisions() });
 const rolesOf = (member) => [...(member?.roles?.cache?.keys?.() ?? member?.roles ?? [])];
-const check = (i, step) => kit.gate({ step, guildId: i.guildId, wantGuild: GUILD_ID, memberRoles: rolesOf(i.member), ids: kit.roleIds(state) });
+const check = (i, step, roleId) => kit.gate({ step, roleId, guildId: i.guildId, wantGuild: GUILD_ID, memberRoles: rolesOf(i.member), ids: kit.roleIds(state) });
 
 // #staff-log (setup's id, else the one in config.js) if Kira can post there and it is in this server, else #mod-log;
 // and the process log.
@@ -55,22 +55,24 @@ export const commands = [
         { name: 'layout: channels and categories (names, topics, overwrites, order)', value: 'layout' },
         { name: 'seats: who holds 🏛️ Council, from the council registry (council only)', value: 'seats' },
         { name: 'role-definitions: names, colours, permissions of the roles Kira defines (council only)', value: 'role-definitions' },
-        { name: "mod-tier-roles: the moderator tiers' permissions, nothing else (council only)", value: 'mod-tier-roles' },
-        { name: "mod-tiers: copy the retired 🛡️ Mod (legacy)'s channel overwrites to the tiers (council only)", value: 'mod-tiers' },
-        { name: 'mod-tiers-undo: remove the overwrites step mod-tiers wrote (council only)', value: 'mod-tiers-undo' },
-        { name: 'mod-tier-automod: replace the retired Mod exemption on existing rules (council only)', value: 'mod-tier-automod' },
-      )),
+        { name: 'migration: preview a configured one-time change (council only)', value: 'migration' },
+      ))
+    .addRoleOption((o) => o.setName('role').setDescription('Preview one existing role for role-definitions'))
+    .addStringOption((o) => o.setName('migration').setDescription('Which migration to preview')
+      .addChoices(...Object.entries(MIGRATIONS).map(([value, { label }]) => ({ name: label, value }))))
+    .addBooleanOption((o) => o.setName('undo').setDescription('Preview undo for a migration that supports it')),
 ];
 
 // The plan, as the reply: the text, or a file when it is long; a Confirm button when there is anything to do.
 function planReply(p, nonce) {
   const text = kit.planText(p);
+  const call = kit.setupCall(p.step, p.selection);
   const footer = '\nConfirm within 5 minutes; only you can. Nothing changes until you do.';
   const button = nonce ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(PREFIX + nonce).setStyle(ButtonStyle.Danger).setLabel(`Apply ${p.ops.length} change${p.ops.length === 1 ? '' : 's'}`))] : [];
-  if (!p.ops.length) return { content: [`**/kira-setup step:${p.step}**: nothing to change.`, ...(p.notes ?? []).map((n) => `! ${n}`)].join('\n').slice(0, 1900), components: [], files: [] };
+  if (!p.ops.length) return { content: [`**/kira-setup ${call}**: nothing to change.`, ...(p.notes ?? []).map((n) => `! ${n}`)].join('\n').slice(0, 1900), components: [], files: [] };
   if (text.length + footer.length <= 1900) return { content: text + footer, components: button, files: [] };
   const file = new AttachmentBuilder(Buffer.from(text, 'utf8'), { name: `kira-setup-${p.step}-${p.hash.slice(0, 12)}.txt` });
-  return { content: `**/kira-setup step:${p.step}**: ${p.ops.length} changes (${p.creates} create, ${p.edits} edit, ${p.deletes} delete), the full plan in the file · plan \`${p.hash.slice(0, 12)}\`${footer}`, components: button, files: [file] };
+  return { content: `**/kira-setup ${call}**: ${p.ops.length} changes (${p.creates} create, ${p.edits} edit, ${p.deletes} delete), the full plan in the file · plan \`${p.hash.slice(0, 12)}\`${footer}`, components: button, files: [file] };
 }
 
 // What an apply did: every write done, the one that failed, the ones not done. A long report comes whole as a file.
@@ -88,18 +90,23 @@ function applyReply(step, out) {
 
 async function start(i) {
   const step = i.options.getString('step');
-  const no = check(i, step);
+  const selection = {
+    roleId: i.options.getRole('role')?.id,
+    migration: i.options.getString('migration') ?? undefined,
+    undo: i.options.getBoolean('undo') ?? undefined,
+  };
+  const no = check(i, step, selection.roleId);
   if (no) return i.reply(ephemeral(no));
   if (busy.busy) return i.reply(ephemeral('Another /kira-setup step is being applied right now. Try again when it is done.'));
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   let p;
-  try { p = await plan(step, ctx()); } catch (e) {
+  try { p = await plan(step, ctx(), selection); } catch (e) {
     const why = e instanceof Refused ? e.message : `planning failed: ${safeError(e)}`;
-    await audit(kit.auditLine({ phase: 'plan', step, user: i.user.id, result: `refused: ${why}` }));
+    await audit(kit.auditLine({ phase: 'plan', step, selection, user: i.user.id, result: `refused: ${why}` }));
     return i.editReply({ content: `Nothing planned: ${why}` });
   }
-  const nonce = p.ops.length ? pending.put({ user: i.user.id, step, hash: p.hash, now: deps.now() }) : null;
-  await audit(kit.auditLine({ phase: 'plan', step, user: i.user.id, hash: p.hash, counts: p, result: p.ops.length ? 'shown' : 'nothing to do' }));
+  const nonce = p.ops.length ? pending.put({ user: i.user.id, step, selection, hash: p.hash, now: deps.now() }) : null;
+  await audit(kit.auditLine({ phase: 'plan', step, selection, user: i.user.id, hash: p.hash, counts: p, result: p.ops.length ? 'shown' : 'nothing to do' }));
   return i.editReply(planReply(p, nonce));
 }
 
@@ -107,34 +114,35 @@ async function confirm(i) {
   if (i.guildId !== GUILD_ID) return i.reply(ephemeral('Not in this server.'));
   const taken = pending.take(i.customId.slice(PREFIX.length), { user: i.user.id, now: deps.now() });
   if (!taken.ok) return i.reply(ephemeral(taken.why));
-  const { step, hash } = taken.record;
-  const no = check(i, step); // again: roles can change in 5 minutes
+  const { step, selection, hash } = taken.record;
+  const { roleId } = selection;
+  const no = check(i, step, roleId); // again: roles can change in 5 minutes
   if (no) return i.reply(ephemeral(no));
   if (!busy.take(i.user.id)) return i.reply(ephemeral('Another /kira-setup step is being applied right now. Nothing was done; run the command again.'));
   try {
     await i.update({ content: `Applying step ${step}…`, components: [], files: [] });
     let p;
-    try { p = await plan(step, ctx()); } catch (e) {
+    try { p = await plan(step, ctx(), selection); } catch (e) {
       const why = e instanceof Refused ? e.message : `planning failed: ${safeError(e)}`;
-      await audit(kit.auditLine({ phase: 'apply', step, user: i.user.id, hash, result: `refused: ${why}` }));
+      await audit(kit.auditLine({ phase: 'apply', step, selection, user: i.user.id, hash, result: `refused: ${why}` }));
       return i.editReply({ content: `Nothing applied: ${why}` });
     }
     if (p.hash !== hash) {
-      const nonce = p.ops.length ? pending.put({ user: i.user.id, step, hash: p.hash, now: deps.now() }) : null;
-      await audit(kit.auditLine({ phase: 'apply', step, user: i.user.id, hash, counts: p, result: `refused: plan changed (now ${p.hash.slice(0, 12)})` }));
+      const nonce = p.ops.length ? pending.put({ user: i.user.id, step, selection, hash: p.hash, now: deps.now() }) : null;
+      await audit(kit.auditLine({ phase: 'apply', step, selection, user: i.user.id, hash, counts: p, result: `refused: plan changed (now ${p.hash.slice(0, 12)})` }));
       const r = planReply(p, nonce);
       return i.editReply({ ...r, content: `Nothing applied: the server or Kira's code changed since the plan you confirmed. The plan now:\n${r.content}` });
     }
     // The caller's roles once more, fresh from Discord, right before the first write.
     const fresh = await deps.rest().get(Routes.guildMember(GUILD_ID, i.user.id)).catch(() => null);
-    const now = fresh ? kit.gate({ step, guildId: i.guildId, wantGuild: GUILD_ID, memberRoles: fresh.roles ?? [], ids: kit.roleIds(state) }) : 'your roles could not be read just now.';
+    const now = fresh ? kit.gate({ step, roleId, guildId: i.guildId, wantGuild: GUILD_ID, memberRoles: fresh.roles ?? [], ids: kit.roleIds(state) }) : 'your roles could not be read just now.';
     if (now) {
-      await audit(kit.auditLine({ phase: 'apply', step, user: i.user.id, hash, counts: p, result: `refused: ${now}` }));
+      await audit(kit.auditLine({ phase: 'apply', step, selection, user: i.user.id, hash, counts: p, result: `refused: ${now}` }));
       return i.editReply({ content: `Nothing applied: ${now}` });
     }
     const out = await apply(p, ctx());
     const result = out.failed ? `failed at "${out.failed.line}": ${out.failed.error} (done ${out.done.length}, not done ${out.notDone.length + 1})` : `ok (${out.done.length} done)`;
-    await audit(kit.auditLine({ phase: 'apply', step, user: i.user.id, hash, counts: p, result }));
+    await audit(kit.auditLine({ phase: 'apply', step, selection, user: i.user.id, hash, counts: p, result }));
     return i.editReply(applyReply(step, out));
   } finally {
     busy.release();

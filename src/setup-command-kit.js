@@ -1,15 +1,14 @@
 // /kira-setup's rules with no Discord connection (src/features/setupcmd.js does the talking): who may run which
 // step, the one-use confirmations, the global lock, the audit line and the plan as text.
 import { randomBytes } from 'node:crypto';
-import { GOVERNANCE, AGE } from './config.js';
+import { GOVERNANCE, AGE, HORIZON_GUILD_ID, SETUP_ROLE_GRANTS } from './config.js';
 
 export const CONFIRM_MS = 5 * 60_000;
 // Who may run each step, by role (never by name). `roles` is the council's alone: role rights follow council polls
-// (GOVERNANCE.md): `seats` and `role-definitions`. 🔧 Server Manager and 🏛️ Council for the rest.
+// (GOVERNANCE.md): `seats`, `role-definitions` and `migration`. 🔧 Server Manager and 🏛️ Council for the rest.
 export const WHO = {
   texts: ['servermanager', 'council'], onboarding: ['servermanager', 'council'], layout: ['servermanager', 'council'], seats: ['council'], 'role-definitions': ['council'],
-  // The moderator tiers (owner, 2026-11-23): their permissions, and the retired 🛡️ Mod (legacy)'s channel overwrites. The council's.
-  'mod-tier-roles': ['council'], 'mod-tiers': ['council'], 'mod-tiers-undo': ['council'], 'mod-tier-automod': ['council'],
+  migration: ['council'],
 };
 export const ROLE_NAMES = { servermanager: '🔧 Server Manager', council: '🏛️ Council' };
 
@@ -20,9 +19,13 @@ export const roleIds = (state) => ({
 });
 
 // null when allowed, else why not. `memberRoles`: the caller's role ids.
-export function gate({ step, guildId, wantGuild, memberRoles, ids }) {
+export function gate({ step, roleId, guildId, wantGuild, memberRoles, ids }) {
   if (!guildId) return 'Only in the server, not in DMs.';
   if (guildId !== wantGuild) return 'Not in this server.';
+  if (step === 'migration' || (step === 'role-definitions' && SETUP_ROLE_GRANTS[roleId])) {
+    if (guildId !== HORIZON_GUILD_ID) return 'This step only applies to Horizon.';
+    ids = { council: GOVERNANCE.roles.council };
+  }
   const who = WHO[step];
   if (!who) return `Unknown step ${step}.`;
   const have = new Set(memberRoles ?? []);
@@ -30,14 +33,14 @@ export function gate({ step, guildId, wantGuild, memberRoles, ids }) {
   return null;
 }
 
-// Confirmations waiting: nonce → { user, step, hash, until }. Kept in memory only: a restart drops them (refused).
+// Confirmations waiting: nonce → { user, step, selection, hash, until }. A restart drops them.
 export function pendings() {
   const map = new Map();
   return {
-    put({ user, step, hash, now = Date.now() }) {
+    put({ user, step, selection = {}, hash, now = Date.now() }) {
       for (const [k, v] of map) if (v.until <= now) map.delete(k);
       const nonce = randomBytes(12).toString('hex');
-      map.set(nonce, { user, step, hash, until: now + CONFIRM_MS });
+      map.set(nonce, { user, step, selection, hash, until: now + CONFIRM_MS });
       return nonce;
     },
     // One use: taken by its caller only, deleted before anything is applied. → { ok, record } | { ok: false, why }
@@ -64,16 +67,24 @@ export function lock() {
 }
 
 // One line per plan shown and per apply.
-export function auditLine({ phase, step, user, hash, counts = {}, result }) {
+export function auditLine({ phase, step, selection = {}, user, hash, counts = {}, result }) {
   const c = `creates=${counts.creates ?? 0} edits=${counts.edits ?? 0} deletes=${counts.deletes ?? 0}`;
-  return `🛠️ /kira-setup ${phase} step=${step} by=<@${user}> plan=${hash ? hash.slice(0, 12) : '-'} ${c} result=${result}`;
+  const scope = selection.migration ? ` migration=${selection.migration} action=${selection.undo ? 'undo' : 'apply'}` : selection.roleId ? ` role=${selection.roleId}` : '';
+  return `🛠️ /kira-setup ${phase} step=${step}${scope} by=<@${user}> plan=${hash ? hash.slice(0, 12) : '-'} ${c} result=${result}`;
 }
 
 const MARK = { create: '+', edit: '~', delete: '−', record: '·', note: '!' };
+export function setupCall(step, { roleId, migration, undo } = {}) {
+  const options = [`step:${step}`];
+  if (roleId) options.push(`role:${roleId}`);
+  if (migration) options.push(`migration:${migration}`);
+  if (undo) options.push('undo:True');
+  return options.join(' ');
+}
 // The plan as text: notes first (what it found and leaves alone), then the changes; a deletion (only the old roles
 // message) comes last, under its own heading. No step takes a role from anyone.
 export function planText(p) {
-  const head = `**/kira-setup step:${p.step}**: ${p.ops.length} change${p.ops.length === 1 ? '' : 's'} (${p.creates} create, ${p.edits} edit, ${p.deletes} delete) · plan \`${p.hash.slice(0, 12)}\``;
+  const head = `**/kira-setup ${setupCall(p.step, p.selection)}**: ${p.ops.length} change${p.ops.length === 1 ? '' : 's'} (${p.creates} create, ${p.edits} edit, ${p.deletes} delete) · plan \`${p.hash.slice(0, 12)}\``;
   const line = (o) => `${MARK[o.kind] ?? '~'} ${o.line}`;
   const removals = p.ops.filter((o) => o.kind === 'delete');
   return [

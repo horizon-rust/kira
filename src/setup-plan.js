@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { safeError } from './safe-error.js';
 import { Routes, ChannelType, PermissionFlagsBits as P } from 'discord.js';
-import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, MOD_TIERS } from './config.js';
+import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, MOD_TIERS, SETUP_ROLE_GRANTS } from './config.js';
 import * as gk from './governance-kit.js';
 import * as ageKit from './age-kit.js';
 import * as contributorKit from './contributor-kit.js';
@@ -17,7 +17,7 @@ import * as modTiers from './mod-tiers-kit.js';
 import { channelData, hasOnboarding, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, textPosts, forumGuides, TYPES } from './setup-steps.js';
 import { channelTopic, howToPost } from './texts.js';
 
-export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'mod-tier-roles', 'mod-tiers', 'mod-tiers-undo', 'mod-tier-automod'];
+export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'migration'];
 export class Refused extends Error {}
 
 const specs = LAYOUT.flatMap((g) => g.channels.map((spec) => ({ spec, group: g })));
@@ -144,9 +144,8 @@ export function roleClaims(state) {
 }
 // The other key an id is bound to, if any: `binding for <key> points at <other>`.
 export const otherClaim = (claims, key, id) => [...(claims.get(String(id)) ?? [])].find((k) => k !== key) ?? null;
-// `only`: which ROLES specs (step mod-tier-roles: the moderator tiers alone, so their permissions can be set without
-// anything else this step would change).
-async function planRoles(ctx, only = () => true) {
+// A role selection limits setup to an existing role and its configured fields.
+async function planRoles(ctx, only = () => true, existingOnly = false) {
   const { state } = ctx;
   const live = await read(ctx, Routes.guildRoles(ctx.guildId), "the server's roles");
   const me = await read(ctx, Routes.guildMember(ctx.guildId, ctx.meId), "Kira's own roles");
@@ -169,7 +168,7 @@ async function planRoles(ctx, only = () => true) {
     const role = stored ? live.find((r) => r.id === stored) : null;
     if (!role) {
       if (live.some((r) => r.name === spec.name)) { notes.push(`role ${spec.name} found by name, not adopted; not changed`); continue; }
-      if (!spec.managed) ops.push(...rolesOps({ roles: [spec], live: [], state: { roles: {} } }));
+      if (!spec.managed && !existingOnly) ops.push(...rolesOps({ roles: [spec], live: [], state: { roles: {} } }));
       continue;
     }
     const why = role.id === ctx.guildId ? 'it is @everyone'
@@ -457,7 +456,7 @@ const shownOrBody = (b) => (b.message ? { name: b.name, m: shown(b.message) } : 
 // the Chief in the public read-only channels (src/mod-tiers-kit.js planTransition), on every channel and category of the
 // live server, LAYOUT's or not. One overwrite per write, only where the tier has none: the retired role's own overwrite,
 // @everyone and every other role or member stay as they are. Never on a protected channel (mod-tiers-kit protection).
-// Each write is recorded in Kira's state before it is made (state.modTiers.records), so step mod-tiers-undo takes back
+// Each write is recorded in Kira's state before it is made (state.modTiers.records), so undo takes back
 // exactly what Kira wrote, and an interrupted one is known.
 async function permissionScope(ctx, live) {
   const { channels: resolved } = resolveChannels(ctx, live);
@@ -505,17 +504,65 @@ async function planModTierAutomod(ctx) {
   return Object.assign(ops, { notes });
 }
 
-const PLANNERS = {
-  layout: planLayout, seats: planSeats, 'role-definitions': (ctx) => planRoles(ctx), onboarding: planOnboarding, texts: planTexts,
-  'mod-tier-roles': (ctx) => planRoles(ctx, (spec) => !!spec.bind), 'mod-tiers': planModTiers, 'mod-tiers-undo': planModTiersUndo, 'mod-tier-automod': planModTierAutomod,
+async function planRoleGrant(ctx, id) {
+  if (ctx.guildId !== HORIZON_GUILD_ID) throw new Refused('this step only applies to Horizon');
+  const grant = SETUP_ROLE_GRANTS[id];
+  const permission = P[grant?.permission];
+  if (!permission) throw new Refused('no permission grant is configured for this role');
+  const live = await read(ctx, Routes.guildRoles(ctx.guildId), "the server's roles");
+  const role = live.find((item) => item.id === id);
+  if (!role) throw new Refused('the configured role is missing');
+  if (id === ctx.guildId || otherClaim(roleClaims(ctx.state), grant.key, id) || role.managed) {
+    throw new Refused('the selected role is managed by Discord or bound to another role');
+  }
+  const previous = BigInt(role.permissions);
+  if (previous & permission) return [];
+  const me = await read(ctx, Routes.guildMember(ctx.guildId, ctx.meId), "Kira's own roles");
+  const botRoles = live.filter((item) => me.roles.includes(item.id));
+  const top = Math.max(0, ...botRoles.map((item) => item.position));
+  if (role.position >= top) throw new Refused("the selected role is not below Kira's highest role");
+  const body = { permissions: String(previous | permission) };
+  const op = { do: 'grantRolePermission', id, body, previous: String(previous) };
+  return [{ line: `${role.name} (${id}): add ${grant.label}`, kind: 'edit', ...op, fp: op }];
+}
+
+function planRoleDefinitions(ctx, roleId) {
+  if (!roleId) return planRoles(ctx);
+  if (SETUP_ROLE_GRANTS[roleId]) return planRoleGrant(ctx, roleId);
+  const tiers = modTiers.tierIds(ctx.state.roles, ctx.guildId);
+  const spec = ROLES.find((item) => roleId === (item.bind ? tiers[item.key] : ctx.state.roles?.[item.key] ?? ctx.state.roles?.[item.was]));
+  if (!spec) throw new Refused('the selected role has no setup definition');
+  return planRoles(ctx, (item) => item === spec, true);
+}
+
+export const MIGRATIONS = {
+  'mod-tiers': { label: 'Moderator channel permissions', apply: planModTiers, undo: planModTiersUndo },
+  'mod-tier-automod': { label: 'Moderator AutoMod exemptions', apply: planModTierAutomod },
 };
 
-export async function plan(step, ctx) {
+function planMigration(ctx, { migration, undo }) {
+  if (ctx.guildId !== HORIZON_GUILD_ID) throw new Refused('setup migrations are only for Horizon');
+  if (!Object.hasOwn(MIGRATIONS, migration)) throw new Refused('choose a configured migration');
+  const action = MIGRATIONS[migration][undo ? 'undo' : 'apply'];
+  if (!action) throw new Refused('this migration has no undo action');
+  return action(ctx);
+}
+
+const PLANNERS = {
+  layout: planLayout, seats: planSeats, 'role-definitions': (ctx, selection) => planRoleDefinitions(ctx, selection.roleId),
+  onboarding: planOnboarding, texts: planTexts, migration: planMigration,
+};
+
+export async function plan(step, ctx, selection = {}) {
+  const { roleId, migration, undo } = selection;
   if (!STEPS.includes(step)) throw new Refused(`unknown step ${step}`);
-  const ops = await PLANNERS[step](ctx);
+  if (roleId && step !== 'role-definitions') throw new Refused('the role option is only for role-definitions');
+  if (step !== 'migration' && (migration || undo !== undefined)) throw new Refused('the migration and undo options are only for step:migration');
+  const ops = await PLANNERS[step](ctx, selection);
   const notes = ops.notes ?? [];
-  const h = planHash(step, [...ops, ...notes.map((n) => ({ line: `note: ${n}` }))]);
-  return { step, ops: [...ops], notes, hash: h, ...counts(ops) };
+  const scope = migration ? `${migration}:${undo ? 'undo' : 'apply'}` : roleId;
+  const h = planHash(scope ? `${step}:${scope}` : step, [...ops, ...notes.map((n) => ({ line: `note: ${n}` }))]);
+  return { step, selection, ops: [...ops], notes, hash: h, ...counts(ops) };
 }
 
 // Performs the plan's operations in order. The first failure stops it: → { done, failed, notDone } (lines), so the
@@ -583,6 +630,19 @@ async function run(o, ctx, made, part) {
       return remember('roles', o.key, r.id);
     }
     case 'patchRole': return write('changed', () => rest.patch(Routes.guildRole(guildId, o.id), { body: o.body, reason: 'kira-setup' }));
+    case 'grantRolePermission': {
+      const [fresh] = await planRoleGrant(ctx, o.id);
+      if (!fresh || JSON.stringify(fresh.fp) !== JSON.stringify(o.fp)) {
+        throw new Refused('the selected role permissions changed; get a fresh plan');
+      }
+      const role = await write('permission update acknowledged', () => rest.patch(Routes.guildRole(guildId, fresh.id), {
+        body: fresh.body, reason: 'kira-setup role-definitions',
+      }));
+      if (role.id !== fresh.id || role.permissions !== fresh.body.permissions) {
+        throw new Refused('Discord returned unexpected permissions; check the role in Discord');
+      }
+      return;
+    }
     case 'automodExemptions': {
       const fresh = await planModTierAutomod(ctx);
       if (!fresh.some((op) => JSON.stringify(op.fp) === JSON.stringify(o.fp))) throw new Refused('the AutoMod exemption plan changed; get a fresh plan');
@@ -653,11 +713,11 @@ async function run(o, ctx, made, part) {
       if (o.do === 'tierOverwrite') {
         const next = { allow: o.body.allow, deny: o.body.deny, status: 'pending', at: new Date().toISOString() };
         await record("recorded in Kira's state as pending", next);
-        await write('written', () => rest.put(Routes.channelPermission(o.channel, o.role), { body: o.body, reason: 'kira-setup mod-tiers' }));
-        return record('recorded as written (for mod-tiers-undo)', { ...next, status: 'written' });
+        await write('written', () => rest.put(Routes.channelPermission(o.channel, o.role), { body: o.body, reason: 'kira-setup migration mod-tiers' }));
+        return record('recorded as written for migration undo', { ...next, status: 'written' });
       }
       await record("recorded in Kira's state as being removed", { ...records[key], status: 'removing' });
-      await write('removed', () => rest.delete(Routes.channelPermission(o.channel, o.role), { reason: 'kira-setup mod-tiers-undo' }));
+      await write('removed', () => rest.delete(Routes.channelPermission(o.channel, o.role), { reason: 'kira-setup migration mod-tiers undo' }));
       return record("removed from Kira's state", null);
     }
     case 'seat': {

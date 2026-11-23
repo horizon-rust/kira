@@ -3,7 +3,7 @@
 // - which role ids are the tiers (pinned by id on Horizon's server: never found by name, never made by Kira);
 // - who may do what a 🛡️ Mod doesn't (isSenior: by role, never by a Discord permission or by Kira's own Administrator);
 // - the role id behind a role key for Kira's role changes (roleIdFor), and the rooms the council's vote holds (voteRooms);
-// - /kira-setup step:mod-tiers, which copies each channel's overwrite of the retired role to the tiers, and its undo.
+// - The mod-tiers setup migration, which copies channel overwrites of the retired role to the tiers, and its undo.
 import { PermissionFlagsBits as P } from 'discord.js';
 import { GUILD_ID, HORIZON_GUILD_ID, MOD_TIERS, GOVERNANCE, ELECTIONS, ARCHIVE_CATEGORY_ID, UNMANAGED_CHANNEL_IDS } from './config.js';
 
@@ -75,7 +75,7 @@ export function isSenior(member, { roles, guildId, ownerId } = {}) {
   return seniorIds(roles, guildId).some((id) => held.includes(id));
 }
 
-// ── /kira-setup step:mod-tiers ─────────────────────────────────────────────────
+// ── mod-tiers setup migration ────────────────────────────────────────────────
 const flag = (names) => names.map((n) => P[n]).filter((b) => b !== undefined).reduce((a, b) => a | b, 0n);
 const POSTING = flag(['SendMessages', 'SendMessagesInThreads', 'CreatePublicThreads', 'CreatePrivateThreads', 'SendVoiceMessages', 'SendPolls']);
 export const SEND = flag(['SendMessages', 'SendMessagesInThreads']);
