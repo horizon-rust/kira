@@ -11,14 +11,14 @@ process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-ai-mod-')), 'stat
 process.env.KIRA_AI = 'mentions';
 process.env.ANTHROPIC_API_KEY = 'test-key-not-used';
 const { Collection } = await import('discord.js');
-const { AI, GUILD_ID, LAYOUT, MOD, RULES } = await import('../src/config.js');
+const { AI, GUILD_ID, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_ID, LAYOUT, MOD, RULES } = await import('../src/config.js');
 const core = await import('../src/core.js');
 const f = await import('../src/features/ai.js');
 const mod = await import('../src/features/moderation.js');
 const ai = await import('../src/ai.js');
 const kit = await import('../src/ai-kit.js');
 
-Object.assign(core.state.channels, { french: 'fr', general: 'ot', horizonchat: 'hc', showcase: 'sc', modlog: 'ml', rules: 'rl' });
+Object.assign(core.state.channels, { french: 'fr', general: FORMER_HORIZON_CHAT_ID, horizonchat: FORMER_HORIZON_CHAT_ID, showcase: 'sc', modlog: 'ml', rules: 'rl' });
 const logs = [];
 core.client.channels.cache.set('ml', { send: async (m) => { logs.push(m.embeds[0].toJSON()); return m; } });
 core.client.channels.cache.set('fr', { messages: { delete: async (id) => { deleted.push(id); } } }); // the flood filter deletes by id
@@ -34,7 +34,7 @@ f._test.set({
 });
 const ok = { verdict: 'ok', category: 'other', rule: 0, reason: '', english: '', language: 'en' };
 
-const CHANNELS = { fr: 'français', ot: 'general', hc: 'horizon-chat' };
+const CHANNELS = { fr: 'français', [GENERAL_CHAT_ID]: 'general-chat', [FORMER_HORIZON_CHAT_ID]: 'horizon-chat' };
 let n = 0;
 const sent = [];
 const timeouts = [];
@@ -132,15 +132,15 @@ test('the call: Haiku, the rules as the cached first block, member text as data,
 
 // ── The scope ────────────────────────────────────────────────────────────────
 
-test('the scope: the language channels, #general and its threads, non-English anywhere; never staff, bots or messages without letters', () => {
+test('the scope: the language channels, #general-chat and its threads, non-English anywhere; never staff, bots or messages without letters', () => {
   assert.equal(mod.aiScope(message('bonjour à tous')), 'french');
-  assert.equal(mod.aiScope(message('hello everyone', { channel: 'ot' })), 'general');
-  assert.equal(mod.aiScope(message('hello everyone', { channel: 'thread1', parent: 'ot' })), 'general');
+  assert.equal(mod.aiScope(message('hello everyone', { channel: GENERAL_CHAT_ID })), 'general');
+  assert.equal(mod.aiScope(message('hello everyone', { channel: 'thread1', parent: GENERAL_CHAT_ID })), 'general');
   assert.equal(mod.aiScope(message('привет, как дела у всех?', { channel: 'sc' })), 'non-english');
   assert.equal(mod.aiScope(message('je ne comprends pas pourquoi ça crash', { channel: 'sc' })), 'non-english');
   assert.equal(mod.aiScope(message('how do I change the render distance?', { channel: 'sc' })), null);
   assert.equal(mod.aiScope(message('ok lol', { channel: 'sc' })), null);
-  assert.equal(mod.aiScope(message('how do I change the render distance?', { channel: 'hc' })), 'horizonchat', 'the busy English chats: every message');
+  assert.equal(mod.aiScope(message('how do I change the render distance?', { channel: FORMER_HORIZON_CHAT_ID })), null, 'a stale saved ID cannot opt the former channel into all-message moderation');
   assert.equal(mod.aiScope(message('bonjour à tous', { staff: true })), null);
   assert.equal(mod.aiScope(message('bonjour à tous', { bot: true })), null);
   assert.equal(mod.aiScope(message('🔥🔥 123 :)')), null);
@@ -188,7 +188,7 @@ test('a batch: messages of one channel within a few seconds are read in one call
   await mod.moderate(message('salut tout le monde', { user: 'a' }));
   await mod.moderate(message('ça va ?', { user: 'b' }));
   await mod.moderate(message('je suis modo', { user: 'c', staff: true }));
-  await mod.moderate(message('hello', { user: 'd', channel: 'ot' }));
+  await mod.moderate(message('hello', { user: 'd', channel: GENERAL_CHAT_ID }));
   await mod.moderate(message('just English', { user: 'e', channel: 'sc' }));
   await mod._test.flushAll();
   assert.equal(calls.length, 2, 'one call per channel');
@@ -237,7 +237,7 @@ test('a removal: deleted, the short note in the member\'s language, #mod-log get
   // Unknown language from the model: the channel's language; elsewhere, English.
   verdicts = (batch) => batch.map(() => ({ verdict: 'remove', category: 'scam', rule: 4, reason: 'Fake Nitro.', english: 'Free nitro', language: '' }));
   await mod.moderate(message('nitro gratuit ici', { user: 'i' }));
-  await mod.moderate(message('free nitro here', { user: 'j', channel: 'ot' }));
+  await mod.moderate(message('free nitro here', { user: 'j', channel: GENERAL_CHAT_ID }));
   await mod._test.flushAll();
   assert.deepEqual(sent.slice(-2).map((s) => s.content), ['<@i> ton message a été supprimé (règle 4, voir <#rl>).', '<@j> your message was removed (rule 4, see <#rl>).']);
 });

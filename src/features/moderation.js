@@ -4,7 +4,7 @@ import {
   SlashCommandBuilder, ContextMenuCommandBuilder, ApplicationCommandType, PermissionFlagsBits as P,
   MessageFlags, GuildVerificationLevel, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
 } from 'discord.js';
-import { GUILD_ID, OWNER_ID, MOD, LAYOUT, AI, RULES } from '../config.js';
+import { GUILD_ID, OWNER_ID, MOD, LAYOUT, AI, RULES, UNMANAGED_CHANNEL_IDS, channelBinding } from '../config.js';
 import { client, state, save, channel, isStaff, clip, ago, modlog, parseDuration, human, quietDeletes } from '../core.js';
 import { linkify } from '../texts.js';
 import * as kiraAi from './ai.js';
@@ -151,6 +151,7 @@ export const handlers = {
     return i.reply(ephemeral(`Unbanned ${id} (if they were banned).`));
   },
   async purge(i) {
+    if ([i.channel.id, i.channel.parentId].some((id) => UNMANAGED_CHANNEL_IDS.has(id))) return i.reply(ephemeral('This channel is outside chat cleanup.'));
     const count = i.options.getInteger('count');
     const only = i.options.getUser('member');
     await i.deferReply({ flags: MessageFlags.Ephemeral });
@@ -379,7 +380,7 @@ async function moderate(msg) {
 }
 
 // ── The AI check, in every language ─────────────────────────────────────────
-// What the filters let through in the Languages channels, in AI.modChannels (#horizon-chat, #general), and non-English messages
+// What the filters let through in the Languages channels, in AI.modChannels (#general-chat), and non-English messages
 // anywhere is read by Haiku (src/features/ai.js moderateBatch: same client and daily budget as Kira's answers), in
 // batches per channel. "remove" (only clear cases: slurs, hate, threats, sexual content, doxxing, scams, targeted
 // harassment) deletes the message, posts the usual short note in the member's language and logs it; from the second
@@ -426,13 +427,13 @@ export function looksNonEnglish(text) {
   return other >= 2 && other > words.filter((w) => ENGLISH_WORDS.has(w)).length;
 }
 
-// Why the AI check reads this message: a LAYOUT key (a language channel, #general), 'non-english', or null. Staff,
+// Why the AI check reads this message: a LAYOUT key (a language channel, #general-chat), 'non-english', or null. Staff,
 // bots and messages without letters are never read.
 export function aiScope(msg, st = state) {
   if (!msg.member || isStaff(msg.member) || msg.author?.bot || msg.guildId !== GUILD_ID) return null;
   if (!/\p{L}/u.test(msg.content ?? '')) return null;
   const ids = [msg.channelId, msg.channel?.parentId].filter(Boolean);
-  const key = [...LANG_KEYS, ...AI.modChannels].find((k) => st.channels[k] && ids.includes(st.channels[k]));
+  const key = [...LANG_KEYS, ...AI.modChannels].find((k) => ids.includes(channelBinding(st.channels, k)));
   if (key) return key;
   return looksNonEnglish(msg.content) ? 'non-english' : null;
 }

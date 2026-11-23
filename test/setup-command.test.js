@@ -184,6 +184,46 @@ test('each step writes only its own things; no step deletes a role or touches on
 });
 
 // ── layout: only what is bound by id ───────────────────────────────────────────
+test('existing Onboarding keeps member choices, role grants and defaults through plan, apply and re-plan', async () => {
+  const g = guild();
+  const general = '1559227979559731353', retired = '1559242412121919620';
+  const oldDefaults = ['1565382416787312804', '1559242405603967016', '1559242386897375326', '1563700249724461168'];
+  const languages = ['русский', 'português', 'español', 'français', 'deutsch', 'polski', 'türkçe', '中文', '日本語', 'italiano', 'nederlands'];
+  const groups = ['Modding', 'Shaders and rendering', 'Performance', 'Launcher', 'Server and SMP', 'Translations', 'Website', 'Vanilla accuracy', 'UI'];
+  let n = 800000000000000000n;
+  const id = () => String(++n);
+  const prompt = (title, names) => ({
+    id: id(), type: 1, title, single_select: false, required: true, in_onboarding: false,
+    options: names.map((name) => ({ id: id(), title: name, role_ids: [id()], channel_ids: [id()], description: null, emoji: { id: id(), name: 'server_emoji', animated: true } })),
+  });
+  const player = prompt('What brings you to Horizon?', ['Playing it']);
+  player.options[0].channel_ids = [retired];
+  const pings = prompt('Want to be pinged?', ['Big news', 'Every release', 'New videos']);
+  const livePrompts = [player, pings, prompt('Languages', languages), prompt('Want to help with something?', groups)];
+  const keepDefaults = [general, id()];
+  g.onboarding = { enabled: true, mode: 1, prompts: livePrompts, default_channel_ids: [...keepDefaults, ...oldDefaults] };
+  const rest = mockRest(g), ctx = ctxOf(rest, freshState());
+  const p = await plan('onboarding', ctx);
+  assert.equal(p.ops.length, 1);
+  await apply(p, ctx);
+  const [write] = rest.writes;
+  assert.equal(write.route, Routes.guildOnboarding(GUILD_ID));
+  const body = write.body;
+  assert.deepEqual(body.default_channel_ids, keepDefaults);
+  assert.equal(body.enabled, true);
+  assert.equal(body.mode, 1);
+  const expected = structuredClone(livePrompts);
+  expected[0].options[0].channel_ids = [general];
+  expected[1].options.pop();
+  // Normalize PUT's emoji fields to the representation returned by GET.
+  const prompts = body.prompts.map((p) => ({ ...p, options: p.options.map(({ emoji_id, emoji_name, emoji_animated, ...o }) => ({
+    ...o, emoji: { id: emoji_id, name: emoji_name, animated: emoji_animated },
+  })) }));
+  assert.deepEqual(prompts, expected);
+  g.onboarding = { ...body, prompts };
+  assert.deepEqual((await plan('onboarding', ctx)).ops, []);
+});
+
 test('layout never edits, moves or re-permissions a channel or category it only found by name', async () => {
   const pinned = new Set(LAYOUT.flatMap((g) => g.channels.map((c) => c.id)).filter(Boolean));
   const rest = mockRest(guild());
@@ -463,14 +503,14 @@ test('layout: a stale binding pointing at another key\'s pinned or kept channel 
   const modding = LAYOUT.flatMap((g) => g.channels).find((c) => c.key === 'modding');
   assert.ok(modding.id && modding.keep);
   const rest = mockRest(guild());
-  const state = freshState({ channels: { ...BOUND, general: modding.id } });
+  const state = freshState({ channels: { ...BOUND, serverchat: modding.id } });
   const p = await plan('layout', ctxOf(rest, state));
-  assert.ok(p.notes.includes('binding for general points at modding; not changed'), p.notes.join('\n'));
+  assert.ok(p.notes.includes('binding for serverchat points at modding; not changed'), p.notes.join('\n'));
   assert.ok(!p.ops.some((o) => o.id === modding.id || (o.body ?? []).some?.((x) => x.id === modding.id)), 'no op on #modding');
   await apply(p, ctxOf(rest, state));
   // (other topics may mention <#modding>: a mention, not a write to it)
   assert.ok(!rest.writes.some((w) => w.route === Routes.channel(modding.id) || (Array.isArray(w.body) && w.body.some((x) => x.id === modding.id))));
-  assert.ok(!p.ops.some((o) => o.line.includes('#💬・general') || o.line.includes('#🧩・modding')), 'nothing planned for general or modding');
+  assert.ok(!p.ops.some((o) => o.line.includes('#🎮・server-chat') || o.line.includes('#🧩・modding')), 'nothing planned for server-chat or modding');
   // two keys bound to one id in state: both are left alone
   const p2 = await plan('layout', ctxOf(mockRest(guild()), freshState({ channels: { ...BOUND, rules: BOUND.faq } })));
   assert.ok(p2.notes.includes('binding for rules points at faq; not changed') && p2.notes.includes('binding for faq points at rules; not changed'), p2.notes.join('\n'));

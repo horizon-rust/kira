@@ -9,7 +9,7 @@ import { join } from 'node:path';
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-guide-')), 'state.json');
 const ai = await import('../src/ai.js');
 const { serverGuideText, helpText, plain } = await import('../src/texts.js');
-const { LAYOUT, RULES, FAQ_MORE, ROLES } = await import('../src/config.js');
+const { LAYOUT, RULES, FAQ_MORE, ROLES, GENERAL_CHAT_ID } = await import('../src/config.js');
 
 // A GitHub that fails every call and counts them.
 const deadGitHub = () => { const gh = { calls: 0, async get() { gh.calls++; throw new Error('HTTP 500'); } }; return gh; };
@@ -52,11 +52,11 @@ test('server guide: every channel the members see and what it is for, the roles,
 });
 
 test('/help: starts with a short tour of the server, channels as mentions, under the embed limit', () => {
-  const channels = Object.fromEntries(LAYOUT.flatMap((g) => g.channels).map((c, i) => [c.key, String(1000 + i)]));
+  const channels = { ...Object.fromEntries(LAYOUT.flatMap((g) => g.channels).map((c, i) => [c.key, String(1000 + i)])), general: GENERAL_CHAT_ID };
   const h = helpText({ channels });
   const tour = h.split('\n\n')[0];
   assert.match(tour, /The server in short/);
-  for (const key of ['welcome', 'rules', 'faq', 'horizonsupport', 'horizonbugs', 'horizonideas', 'horizonchat', 'general', 'updates', 'releases']) {
+  for (const key of ['welcome', 'rules', 'faq', 'horizonsupport', 'horizonbugs', 'horizonideas', 'general', 'updates', 'releases']) {
     assert.ok(tour.includes(`<#${channels[key]}>`), key);
   }
   assert.ok(h.includes('/apply') && h.includes('/verify-github'));

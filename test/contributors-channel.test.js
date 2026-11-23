@@ -51,13 +51,13 @@ test('with 🛠️ Contributor, or as a mod, a member writes, opens threads and 
 });
 
 test('the other kinds of channel keep their overwrites', () => {
-  const chat = specs.find((c) => c.key === 'horizonchat');
+  const chat = specs.find((c) => c.key === 'memes');
   assert.equal(overwrites(ids, chat, false).length, 1, 'a normal channel: only Kira');
   const rules = specs.find((c) => c.key === 'rules');
   assert.deepEqual(overwrites(ids, rules, false).slice(1).map((o) => o.id), ['EVERYONE', 'TEAM', 'OWNER']);
   const staff = specs.find((c) => c.key === 'modlog');
   assert.deepEqual(overwrites(ids, staff, true).slice(1).map((o) => o.id), ['EVERYONE', 'MOD', 'TEAM']);
-  assert.deepEqual(overwrites(ids, specs.find((c) => c.key === 'ludovic'), false).slice(1).map((o) => o.id), ['EVERYONE', 'OWNER']);
+  assert.deepEqual(overwrites(ids, { type: 'voice', locked: true }, false).slice(1).map((o) => o.id), ['EVERYONE', 'OWNER']);
 });
 
 test('🛠️ Contributor is not a self role any more: no button, no Onboarding answer', () => {
@@ -98,7 +98,7 @@ test('the Horizon Team moderates: the mods\' permissions plus kick and ban, the 
   assert.equal(can([], P.ViewChannel, ow), false);
 });
 
-test('read-only channels: everyone reads, only Kira, Ludovic and the Team post; the mods only where staffPost is set', () => {
+test('new read-only channels have posting exceptions for Kira, the configured owner and the Team', () => {
   const readonly = specs.filter((c) => c.readonly);
   assert.ok(readonly.some((c) => c.key === 'rules') && readonly.some((c) => c.key === 'announcements'));
   for (const spec of readonly) {
@@ -107,7 +107,7 @@ test('read-only channels: everyone reads, only Kira, Ludovic and the Team post; 
     assert.equal(can([], P.ViewChannel, ow), true, spec.key);
     assert.equal(can(['MOD'], P.SendMessages, ow), !!spec.staffPost, spec.key);
     assert.equal(can(['TEAM'], P.SendMessages, ow), true, spec.key);
-    // Ludovic has his own overwrite, except where the mods post too (#join-server, #server-chat: the live server has none).
+    // The configured owner has a member overwrite in channels without staffPost.
     assert.equal(ow.some((o) => o.id === ids.owner && o.allow?.includes(P.SendMessages)), !spec.staffPost, spec.key);
   }
   assert.equal(readonly.find((c) => c.key === 'announcements').staffPost, undefined);
@@ -117,13 +117,12 @@ test('a channel moderator (CHANNEL_MODS): deletes messages, manages threads and 
   assert.deepEqual(CHANNEL_MODS.dutch, ['1308764088444260455'], 'yn4p moderates #nederlands');
   for (const key of Object.keys(CHANNEL_MODS)) assert.ok(specs.some((c) => c.key === key), key);
   const dutch = specs.find((c) => c.key === 'dutch');
-  const ow = overwrites(ids, dutch, false, CHANNEL_MODS.dutch);
-  assert.equal(ow.length, 2, 'Kira and the moderator');
+  const ow = overwrites(ids, dutch, false, { mods: CHANNEL_MODS.dutch });
   const yn4p = ow.find((o) => o.id === '1308764088444260455');
   assert.equal(yn4p.type, 1, 'a member overwrite');
   assert.equal(yn4p.allow.reduce((a, b) => a | b, 0n), P.ManageMessages | P.ManageThreads | P.PinMessages);
   assert.equal(String(yn4p.allow.reduce((a, b) => a | b, 0n)), '2251816993562624', 'the bits the channel has on Discord');
   assert.equal(yn4p.deny, undefined);
-  assert.equal(overwrites(ids, specs.find((c) => c.key === 'italian'), false).length, 1, 'no moderator elsewhere');
-  assert.deepEqual(overwrites(ids, spec, false, ['X']).at(-1).id, 'X', 'added after the channel kind\'s own overwrites');
+  assert.deepEqual(overwrites(ids, specs.find((c) => c.key === 'italian'), false).filter((o) => o.type === 1).map((o) => o.id), [ids.kira]);
+  assert.deepEqual(overwrites(ids, spec, false, { mods: ['X'] }).at(-1).id, 'X', 'added after the channel kind\'s own overwrites');
 });

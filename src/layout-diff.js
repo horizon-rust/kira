@@ -8,6 +8,7 @@
 // announcement channels, changed bitrates, replaced the Onboarding prompts, added an overwrite and made a second
 // #server-chat). The live server is the truth; LAYOUT follows it.
 import { PermissionsBitField } from 'discord.js';
+import { GENERAL_CHAT_ID, PINNED_GENERAL_CHAT_ID, UNMANAGED_CHANNEL_IDS, channelBinding } from './config.js';
 import { handles, channelTopic } from './texts.js';
 
 // REST channel types.
@@ -31,10 +32,12 @@ export function parseArgs(argv) {
 // The channel a LAYOUT entry stands for: the ID in state (setup's own record), else the ID pinned in LAYOUT
 // (`id`), else the only channel of the same kind with one of its names (`handles`: name, name without its
 // decoration, `aka`). More than one → throws: somebody cleans up first. None → null (setup would create it).
+// Horizon's general chat is bound by its pinned ID to preserve its history across renames.
 export function findChannel(spec, channels, state, { type = TYPE_OF[spec.type], skip = () => false } = {}) {
-  const all = [...channels];
+  const all = [...channels].filter((c) => !UNMANAGED_CHANNEL_IDS.has(c.id) && (c.id !== GENERAL_CHAT_ID || spec.key === 'general'));
   const byId = (id) => id && all.find((c) => c.id === id);
-  const hit = byId(state.channels?.[spec.key]) ?? byId(spec.id);
+  if (spec.id && spec.id === PINNED_GENERAL_CHAT_ID) return byId(spec.id) ?? null;
+  const hit = byId(channelBinding(state.channels, spec.key)) ?? byId(spec.id);
   if (hit) return hit;
   const names = handles(spec);
   const found = all.filter((c) => names.includes(c.name) && sameKind(c.type, type) && !skip(c));
@@ -48,7 +51,7 @@ export function trustedChannels(layout, live, state) {
   const claims = new Map();
   const claim = (key, id) => { if (id) claims.set(id, new Set([...(claims.get(id) ?? []), key])); };
   for (const g of layout) for (const c of g.channels) claim(c.key, c.id);
-  for (const [k, id] of Object.entries(state.channels ?? {})) claim(k, id);
+  for (const k of Object.keys(state.channels ?? {})) claim(k, channelBinding(state.channels, k));
   const other = (key, id) => [...(claims.get(id) ?? [])].find((k) => k !== key) ?? null;
   const channels = {}, notes = [];
   const bind = (key, ids, named) => {
@@ -65,7 +68,7 @@ export function trustedChannels(layout, live, state) {
   };
   for (const g of layout) {
     bind('cat:' + g.key, [state.channels?.['cat:' + g.key], state.channels?.['cat:' + g.was]], () => findCategory(g, live, { channels: {} }));
-    for (const spec of g.channels) bind(spec.key, [state.channels?.[spec.key], spec.id], () => findChannel(spec, live, { channels: {} }));
+    for (const spec of g.channels) bind(spec.key, [channelBinding(state.channels, spec.key), spec.id], () => findChannel(spec, live, { channels: {} }));
   }
   return { channels, notes };
 }
@@ -87,7 +90,7 @@ export function findCategory(group, channels, state) {
 }
 
 // Permission overwrites as comparable strings: "<type>:<id> allow deny" (flags as numbers), sorted, empties dropped.
-const bits = (flags) => (Array.isArray(flags) ? flags.reduce((a, f) => a | BigInt(f), 0n) : BigInt(flags ?? 0));
+const bits = (flags) => (Array.isArray(flags) ? flags.reduce((a, f) => a | BigInt(f), 0n) : BigInt(flags?.bitfield ?? flags ?? 0));
 export function overwriteLines(list) {
   return (list ?? [])
     .map((o) => ({ id: o.id, type: Number(o.type), allow: bits(o.allow), deny: bits(o.deny) }))
@@ -118,7 +121,7 @@ export const requiresTag = (spec, tags) => !spec.readonly && tags.length > 0;
 const names = (bitfield) => new PermissionsBitField(bitfield).toArray().join(', ') || 'nothing';
 
 // What differs between the server and LAYOUT. Every line is one change setup --apply-layout --yes would make.
-//   layout: LAYOUT; live: the guild's channels (REST); state: setup's state; wantedOverwrites(spec, group, kind) →
+//   layout: LAYOUT; live: the guild's channels (REST); state: setup's state; wantedOverwrites(spec, group, kind, existing) →
 //   the overwrites it would set (kind 'category' or 'channel'); bitrate: the bitrate it sets on voice channels;
 //   quarantine: the 🔒 Quarantined role's id, whose existing deny is kept (keepQuarantine).
 export const layoutDiff = (args) => layoutOps(args).map((o) => o.line);
@@ -137,7 +140,7 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
   const claims = new Map();
   const claim = (key, id) => { if (id) claims.set(id, new Set([...(claims.get(id) ?? []), key])); };
   for (const g of layout) for (const c of g.channels) claim(c.key, c.id);
-  for (const [k, id] of Object.entries(state.channels ?? {})) claim(k, id);
+  for (const k of Object.keys(state.channels ?? {})) claim(k, channelBinding(state.channels, k));
   const other = (key, id) => [...(claims.get(id) ?? [])].find((k) => k !== key) ?? null;
   const conflicts = new Set();
   const conflict = (key, id) => {
@@ -146,10 +149,10 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
     return !!o;
   };
   const catBound = (group, cat) => !trusted || (!!cat && [state.channels?.['cat:' + group.key], state.channels?.['cat:' + group.was]].includes(cat.id) && !conflict('cat:' + group.key, cat.id));
-  const chBound = (spec, ch) => !trusted || (!!ch && [state.channels?.[spec.key], spec.id].includes(ch.id) && !conflict(spec.key, ch.id));
+  const chBound = (spec, ch) => !trusted || (!!ch && [channelBinding(state.channels, spec.key), spec.id].includes(ch.id) && !conflict(spec.key, ch.id));
   const byName = (what) => push(`${what} found by name, not adopted; not changed`, 'note', {});
   const rooms = state.rooms ?? {};
-  const pool = live.filter((c) => !rooms[c.id]);
+  const pool = live.filter((c) => !rooms[c.id] || c.id === PINNED_GENERAL_CHAT_ID);
   const topicState = { channels: { ...state.channels } }; // the IDs a topic's #mentions turn into
   const cats = [];
   for (const group of layout) {
@@ -185,7 +188,11 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
     for (const spec of group.channels) {
       const wantedType = TYPE_OF[spec.type];
       const ch = findChannel(spec, pool, state);
-      if (!ch) { push(`create #${spec.name} in ${group.category}`, 'create', { do: 'createChannel', group: group.key, spec: spec.key }); continue; }
+      if (!ch) {
+        if (spec.id && spec.id === PINNED_GENERAL_CHAT_ID) push(`#${spec.name}: channel ${spec.id} is missing; no replacement planned`, 'note', {});
+        else push(`create #${spec.name} in ${group.category}`, 'create', { do: 'createChannel', group: group.key, spec: spec.key });
+        continue;
+      }
       if (spec.keep) continue; // left where and as it is (`keep` in config.js)
       if (!chBound(spec, ch)) { if (!conflicts.has(spec.key)) byName(`#${ch.name}`); continue; }
       const label = `#${ch.name}`;
@@ -202,7 +209,8 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
         if ((ch.rate_limit_per_user ?? 0) !== (spec.slowmode ?? 0) && spec.type !== 'forum') patch(`slowmode of ${label}: ${ch.rate_limit_per_user ?? 0} → ${spec.slowmode ?? 0}`, { rate_limit_per_user: spec.slowmode ?? 0 });
       }
       if (wantedOverwrites) {
-        const wanted = keepQuarantine(wantedOverwrites(spec, group, 'channel'), ch.permission_overwrites, quarantine);
+        const existing = ch.permission_overwrites ?? [];
+        const wanted = keepQuarantine(wantedOverwrites(spec, group, 'channel', existing), existing, quarantine);
         const have = overwriteLines(ch.permission_overwrites), want = overwriteLines(wanted);
         if (have.join('\n') !== want.join('\n')) {
           const only = (a, b) => a.filter((l) => !b.includes(l));

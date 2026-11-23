@@ -70,8 +70,10 @@ test('guide: every forum with a template has its text, and the template check po
   }
 });
 
-test('onboarding: #new-members is a default channel, and every default channel exists', () => {
-  assert.ok(DEFAULT_CHANNELS.includes('newmembers'));
+test('onboarding: general chat is a default channel, with #new-members and the former chat excluded', () => {
+  assert.ok(DEFAULT_CHANNELS.includes('general'));
+  assert.ok(!DEFAULT_CHANNELS.includes('newmembers'));
+  assert.ok(!DEFAULT_CHANNELS.includes('horizonchat'));
   assert.equal(new Set(DEFAULT_CHANNELS).size, DEFAULT_CHANNELS.length);
   const keys = new Set(LAYOUT.flatMap((g) => g.channels).map((c) => c.key));
   for (const k of DEFAULT_CHANNELS) assert.ok(keys.has(k), k);

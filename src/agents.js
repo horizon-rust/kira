@@ -12,7 +12,7 @@ import { dirname } from 'node:path';
 export const DAY = 86_400_000;
 
 // read: see the board, tasks and what Ludovic works on. write: + claim/unclaim, move their own cards, notes,
-// add cards, ask in #horizon-chat. maintain: + any card, assign others, close Kira's cards (maintainers only).
+// add cards, ask in #general-chat. maintain: + any card, assign others, close Kira's cards (maintainers only).
 export const SCOPES = ['read', 'write', 'maintain'];
 export const allows = (scope, needed) => SCOPES.indexOf(scope) >= SCOPES.indexOf(needed) && SCOPES.includes(needed);
 

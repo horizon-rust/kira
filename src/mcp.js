@@ -158,7 +158,7 @@ export function buildServer(principal, api, limiter) {
 
   tool('ask', {
     scope: 'write', bucket: ['write', 'ask'],
-    description: "Ask Horizon's contributors a question in Discord's #horizon-chat, in the token owner's name (shown as their agent's). Use it sparingly: 5 an hour. Answers come in Discord, not here.",
+    description: "Ask Horizon's contributors a question in Discord's #general-chat, in the token owner's name (shown as their agent's). Use it sparingly: 5 an hour. Answers come in Discord, not here.",
     input: { question: z.string().trim().min(10).max(800), ref: REF.optional() },
   }, async ({ question, ref }) => json({ result: await api.ask(principal, question, ref ? cardFor(ref) : null) }));
 

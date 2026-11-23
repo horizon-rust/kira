@@ -1,8 +1,8 @@
-// Regular chat clears (CLEAR in config.js): every 6 hours, the messages older than a day in #horizon-chat and #general
+// Regular chat clears (CLEAR in config.js): every 6 hours, the messages older than a day in #general-chat
 // are deleted. Pinned messages and messages that started a thread stay; no other channel, forum or thread is touched.
 // /clear-chat (mods) does the same now in the current channel. Each run is one line in #mod-log.
 import { SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags, ChannelType } from 'discord.js';
-import { CLEAR, LAYOUT } from '../config.js';
+import { CLEAR, LAYOUT, UNMANAGED_CHANNEL_IDS, channelBinding } from '../config.js';
 import { client, state, save, channel, modlog, quietDeletes } from '../core.js';
 import { sortForClear, oldestId, batches, clearAllowed, clearLine } from '../clear-kit.js';
 
@@ -62,7 +62,7 @@ async function scheduled() {
 }
 
 const specs = new Map(LAYOUT.flatMap((g) => g.channels.map((c) => [c.key, { ...c, staff: c.staff || g.staff }])));
-const specOf = (id) => specs.get(Object.keys(state.channels).find((k) => state.channels[k] === id));
+const specOf = (id) => id && specs.get([...specs.keys()].find((k) => channelBinding(state.channels, k) === id));
 
 export const commands = [
   new SlashCommandBuilder().setName('clear-chat').setDescription(`Delete this channel's messages older than ${CLEAR.olderThanHours} h (pins stay)`)
@@ -75,6 +75,7 @@ const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral, allowe
 export const handlers = {
   async 'clear-chat'(i) {
     const ch = i.channel;
+    if (UNMANAGED_CHANNEL_IDS.has(ch?.id)) return i.reply(ephemeral('This channel is outside chat cleanup.'));
     const ok = clearAllowed({ isText: ch?.type === ChannelType.GuildText, spec: specOf(ch?.id), staffParent: ch?.parentId === state.channels['cat:staff'] });
     if (!ok) return i.reply(ephemeral('Only in a chat channel: not in threads, forums, read-only or staff channels.'));
     const hours = i.options.getInteger('older_than') ?? CLEAR.olderThanHours;

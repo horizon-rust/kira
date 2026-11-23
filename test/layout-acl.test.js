@@ -1,0 +1,122 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PermissionsBitField, Routes } from 'discord.js';
+import { CHANNEL_MODS, GENERAL_CHAT_ID, HORIZON_GUILD_ID, LAYOUT } from '../src/config.js';
+import { layoutOps, restOverwrites, TYPE_OF } from '../src/layout-diff.js';
+import { overwrites } from '../src/permissions.js';
+import { plan } from '../src/setup-plan.js';
+import { channelData } from '../src/setup-steps.js';
+
+// Synthetic channels and posting exceptions. The production role bindings and masks come from the recovered ACL diff.
+const id = (n) => String(800000000000000000n + BigInt(n));
+const KIRA = id(1), OWNER = id(2), POSTER = id(3), LIMITED = id(4), QUARANTINE = id(5);
+const MOD = '1559242168864997537', TEAM = '1564768999655481485', CHIEF = '1566825954792181864';
+const LEAD = '1569448246449930300', CONTRIBUTOR = '1559242162733056051';
+const LANGUAGE = {
+  russian: '1569411948641001522', portuguese: '1569411949983305819', spanish: '1569411951111569443',
+  french: '1569411952432783617', german: '1569411954282340506', italian: '1569411968190775296',
+  dutch: '1569411969872699393', polish: '1569411956689993788', turkish: '1569411957931515944',
+  chinese: '1569411959214837760', japanese: '1569411960510873641',
+};
+const role = (id, allow, deny = '0') => ({ id, type: 0, allow, deny });
+const member = (id, allow, deny = '0') => ({ id, type: 1, allow, deny });
+const bot = member(KIRA, '17197722704');
+const quarantine = role(QUARANTINE, '0', '3072');
+const lead = role(LEAD, '2251816993762304');
+const byId = (list) => [...list].sort((a, b) => a.id.localeCompare(b.id));
+
+function fixture(guildId, acls, roles) {
+  const channels = {}, live = [];
+  for (const group of LAYOUT) {
+    const included = group.channels.filter((spec) => Object.hasOwn(acls, spec.key));
+    if (!included.length) continue;
+    const parent_id = id(100 + live.length);
+    channels['cat:' + group.key] = parent_id;
+    live.push({ id: parent_id, name: group.category, type: 4, position: live.length });
+    for (const [position, spec] of included.entries()) {
+      const chId = spec.key === 'general' ? GENERAL_CHAT_ID : id(100 + live.length);
+      channels[spec.key] = chId;
+      live.push({ id: chId, name: spec.name, type: TYPE_OF[spec.type], parent_id, position, permission_overwrites: acls[spec.key] });
+    }
+  }
+  const state = { channels, roles: { ...roles, quarantined: QUARANTINE } };
+  const get = async (route) => {
+    if (route === Routes.guildChannels(guildId)) return live;
+    assert.equal(route, Routes.guild(guildId));
+    return { id: guildId, premium_tier: 0 };
+  };
+  return { live, state, ctx: { guildId, state, meId: KIRA, ownerId: OWNER, rest: { get } } };
+}
+
+const aclPatches = (ops) => ops.filter((o) => o.do === 'patch' && o.body.permission_overwrites);
+
+test('both layout planners preserve the recovered language and posting ACLs and restore drift', async () => {
+  const everyone = HORIZON_GUILD_ID;
+  const exact = {
+    general: [bot, role(everyone, '0', '16384'), quarantine],
+    contributors: [bot, role(everyone, '0', '377957124096'), ...[MOD, TEAM, CONTRIBUTOR].map((id) => role(id, '309237647360')), quarantine],
+    translations: [lead, quarantine],
+  };
+  for (const [key, language] of Object.entries(LANGUAGE)) {
+    exact[key] = [bot, role(everyone, '0', '1024'), ...[MOD, TEAM, CHIEF, language].map((id) => role(id, '1024')), lead, quarantine];
+  }
+  exact.dutch.push(member(CHANNEL_MODS.dutch[0], '2251816993562624'));
+  const readonly = ['welcome', 'rules', 'faq', 'announcements', 'releases', 'sponsors', 'halloffame', 'updates', 'serverchat'];
+  for (const key of readonly) {
+    exact[key] = [role(everyone, '0', '377957124096'), role(TEAM, '2048'), quarantine];
+    if (key === 'serverchat') exact[key].push(role(MOD, '2048'));
+    else exact[key].push(bot, member(POSTER, '2048'), member(LIMITED, '0', '2048'));
+  }
+  const recorded = { ...exact,
+    contributors: [bot, role(everyone, '0', '377957124160'), ...[MOD, TEAM, CONTRIBUTOR].map((id) => role(id, '309237647424')), quarantine],
+  };
+  const { live, state, ctx } = fixture(everyone, recorded, { mod: MOD, team: TEAM, contributor: CONTRIBUTOR });
+  const cli = () => layoutOps({ layout: LAYOUT, live, state, quarantine: QUARANTINE,
+    wantedOverwrites: (spec, group, kind, existing) => kind === 'category'
+      ? [] : overwrites({ everyone, mod: MOD, kira: KIRA, owner: OWNER, roles: state.roles }, spec, group.staff, { existing }),
+  });
+  for (const ops of [cli(), (await plan('layout', ctx)).ops]) {
+    const expected = [{ id: state.channels.contributors, overwrites: byId(exact.contributors) }];
+    assert.deepEqual(aclPatches(ops).map((o) => ({ id: o.id, overwrites: byId(o.body.permission_overwrites) })), expected);
+  }
+
+  for (const [key, expected] of Object.entries(exact)) {
+    const ch = live.find((c) => c.id === state.channels[key]);
+    ch.permission_overwrites = readonly.includes(key)
+      ? expected.filter((o) => o.id !== everyone) : [bot, quarantine];
+  }
+  for (const ops of [cli(), (await plan('layout', ctx)).ops]) {
+    const actual = Object.fromEntries(aclPatches(ops).map((o) => [o.id, byId(o.body.permission_overwrites)]));
+    assert.deepEqual(actual, Object.fromEntries(Object.entries(exact).map(([key, acl]) => [state.channels[key], byId(acl)])));
+  }
+});
+
+test('test copies use their own language bindings and keep existing local access while a binding is absent', async () => {
+  const guildId = id(10), mod = id(11), team = id(12), chiefmod = id(13), dutch = id(14), french = id(15), leadId = id(16);
+  const { state, ctx } = fixture(guildId, {
+    dutch: [], french: [role(guildId, '1024', '16384'), role(french, '1024'), quarantine], translations: [],
+  }, { mod, team, chiefmod, dutch, 'lead-translations': leadId });
+  const { ops } = await plan('layout', ctx);
+  const acl = (key) => aclPatches(ops).find((o) => o.id === state.channels[key]).body.permission_overwrites;
+  const gate = role(guildId, '0', '1024');
+  const copyLead = role(leadId, '2251816993762304');
+  const staff = [mod, team, chiefmod].map((id) => role(id, '1024'));
+  assert.deepEqual(byId(acl('dutch')), byId([bot, gate, ...staff, role(dutch, '1024'), copyLead]));
+  assert.deepEqual(byId(acl('french')), byId([role(guildId, '0', '17408'), role(french, '1024'), quarantine]));
+  assert.deepEqual(acl('translations'), [copyLead]);
+  const italian = ops.find((o) => o.do === 'createChannel' && o.spec === 'italian');
+  assert.deepEqual(byId(italian.body.permission_overwrites), byId([bot, gate, ...staff, copyLead]));
+});
+
+test('CLI channel data keeps existing read-only member overwrites from the Discord.js cache', () => {
+  const spec = LAYOUT.flatMap((g) => g.channels).find((s) => s.key === 'announcements');
+  const everyone = HORIZON_GUILD_ID;
+  const ids = { everyone, kira: KIRA, owner: OWNER, roles: { team: TEAM } };
+  const existing = [member(POSTER, '2048', '16384'), quarantine].map((o) => ({
+    ...o, allow: new PermissionsBitField(BigInt(o.allow)), deny: new PermissionsBitField(BigInt(o.deny)),
+  }));
+  const data = channelData({ spec, cat: { id: id(30) }, state: { channels: {} }, existing, quarantine: QUARANTINE,
+    overwrites: overwrites(ids, spec, false, { existing }),
+  });
+  assert.deepEqual(restOverwrites(data.permissionOverwrites), [role(everyone, '0', '377957124096'), role(TEAM, '2048'), member(POSTER, '2048', '16384'), quarantine]);
+});

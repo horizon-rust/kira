@@ -1,5 +1,5 @@
 // Measures what the AI moderation check costs (src/features/moderation.js) on real messages: reads the latest messages
-// of the 🌍 languages channels and #general (read-only, Discord REST), groups them as the bot would (per channel,
+// of the 🌍 languages channels and #general-chat (read-only, Discord REST), groups them as the bot would (per channel,
 // AI.modBatchMs apart, AI.modBatchMax at most), runs each batch through the real model call, and prints the cost per
 // message and the verdicts. Nothing is posted, deleted or saved.
 //
@@ -7,6 +7,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { AI, GUILD_ID, LAYOUT } from '../src/config.js';
 import { makeModerator } from '../src/ai.js';
+import { findChannel } from '../src/layout-diff.js';
 
 const want = Number(process.argv[2]) || 50;
 const discord = async (path) => {
@@ -15,8 +16,10 @@ const discord = async (path) => {
   return res.json();
 };
 
-const names = new Set([...LAYOUT.find((g) => g.key === 'languages').channels.map((c) => c.name), 'general']);
-const channels = (await discord(`/guilds/${GUILD_ID}/channels`)).filter((c) => c.type === 0 && names.has(c.name));
+const names = new Set(LAYOUT.find((g) => g.key === 'languages').channels.map((c) => c.name));
+const live = await discord(`/guilds/${GUILD_ID}/channels`);
+const general = findChannel(LAYOUT.find((g) => g.key === 'horizon').channels.find((c) => c.key === 'general'), live, {});
+const channels = live.filter((c) => c.type === 0 && (c.id === general?.id || names.has(c.name)));
 let messages = [];
 for (const c of channels) {
   const list = await discord(`/channels/${c.id}/messages?limit=100`);

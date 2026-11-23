@@ -84,7 +84,7 @@ test('#releases: only the Horizon game and launcher', () => {
 test('the Horizon-only layout: #dev-updates replaces the board channels, the old scope is gone, retired roles are gone', () => {
   const horizon = LAYOUT.find((g) => g.key === 'horizon');
   const keys = horizon.channels.map((c) => c.key);
-  for (const k of ['horizonbugs', 'horizonideas', 'horizonchat', 'showcase']) assert.ok(keys.includes(k), k);
+  for (const k of ['horizonbugs', 'horizonideas', 'general', 'showcase']) assert.ok(keys.includes(k), k);
   const start = LAYOUT.find((g) => g.key === 'start');
   assert.equal(start.channels.find((c) => c.key === 'releases').readonly, true);
   assert.ok(!LAYOUT.some((g) => g.channels.some((c) => ['horizoninfo', 'officialserver', 'introductions'].includes(c.key))), 'the download and the server are in #start-here now');

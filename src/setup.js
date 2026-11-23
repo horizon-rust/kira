@@ -10,7 +10,7 @@ import {
   Client, GatewayIntentBits, ChannelType, PermissionFlagsBits as P, Routes,
   GuildVerificationLevel, GuildExplicitContentFilter, GuildDefaultMessageNotifications,
 } from 'discord.js';
-import { TEAMS, GUILD_ID, OWNER_ID, SERVER, ROLES, RETIRED_ROLES, LAYOUT, RETIRED, REPLACED, RULES, HOWTO, CHANNEL_MODS } from './config.js';
+import { TEAMS, GUILD_ID, OWNER_ID, SERVER, ROLES, RETIRED_ROLES, LAYOUT, RETIRED, REPLACED, RULES, HOWTO, GENERAL_CHAT_ID, PINNED_GENERAL_CHAT_ID, UNMANAGED_CHANNEL_IDS, channelBinding } from './config.js';
 import { screeningBody, screeningUpToDate } from './screening.js';
 import { applyAutomod } from './automod.js';
 import { overwrites as permissionOverwrites } from './permissions.js';
@@ -18,7 +18,7 @@ import { load, save, claim } from './store.js';
 import { unique, isCopy, ensureThread } from './adopt.js';
 import { howToPost } from './texts.js';
 import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine } from './layout-diff.js';
-import { TYPES, channelData, onboardingBody, textPosts, forumGuides } from './setup-steps.js';
+import { TYPES, channelData, hasOnboarding, onboardingBody, textPosts, forumGuides } from './setup-steps.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -71,9 +71,9 @@ async function ensureRoles(guild) {
   save();
 }
 
-const overwrites = (guild, spec, staffCategory) => permissionOverwrites(
+const overwrites = (guild, spec, staffCategory, existing) => permissionOverwrites(
   { everyone: guild.roles.everyone.id, mod: state.roles.mod, kira: guild.members.me.id, owner: OWNER_ID, roles: state.roles }, spec, staffCategory,
-  CHANNEL_MODS[spec.key]);
+  { existing });
 // The 🔒 Quarantined role (src/features/modcases.js): its deny on an existing channel is kept when LAYOUT is applied.
 const quarantineId = () => state.roles?.quarantined || state.ownRoles?.quarantined || TEAMS.quarantinedRole;
 const existingOverwrites = (ch) => [...(ch?.permissionOverwrites?.cache.values() ?? [])];
@@ -84,7 +84,7 @@ async function replaced(guild) {
   if (!APPLY) return; // deleting channels is a change to what exists
   const dir = fileURLToPath(new URL(`../scratch/replaced-channels-${new Date().toISOString().slice(0, 10)}/`, import.meta.url));
   for (const { key, name, by } of REPLACED) {
-    const ch = guild.channels.cache.get(state.channels[key]) ?? unique([...guild.channels.cache.filter((c) => c.name === name && c.isTextBased() && !c.isVoiceBased()).values()], `channel #${name}`);
+    const ch = guild.channels.cache.get(channelBinding(state.channels, key)) ?? unique([...guild.channels.cache.filter((c) => c.id !== GENERAL_CHAT_ID && !UNMANAGED_CHANNEL_IDS.has(c.id) && c.name === name && c.isTextBased() && !c.isVoiceBased()).values()], `channel #${name}`);
     if (ch) {
       const n = await exportChannel(ch, name, dir);
       log('exported', `#${name}:`, n, 'messages →', dir);
@@ -100,7 +100,7 @@ async function replaced(guild) {
 async function ensureChannels(guild, community) {
   const bitrate = guild.maximumBitrate; // 128 kbps with the server's boosts
   for (const key of RETIRED) {
-    const ch = guild.channels.cache.get(state.channels[key]);
+    const ch = guild.channels.cache.get(channelBinding(state.channels, key));
     if (ch && !APPLY) continue; // deleting channels is a change to what exists
     if (ch) {
       const humans = ch.isTextBased() && !ch.isVoiceBased() ? (await ch.messages.fetch({ limit: 50 })).filter((m) => !m.author.bot).size : ch.members?.size ?? 0;
@@ -129,13 +129,14 @@ async function ensureChannels(guild, community) {
       if (!community && spec.type === 'forum') continue;
       const type = !community && spec.type === 'announcement' ? ChannelType.GuildText : wanted;
       if (spec.was && !state.channels[spec.key] && state.channels[spec.was]) { state.channels[spec.key] = state.channels[spec.was]; delete state.channels[spec.was]; delete state.messages['howto:' + spec.was]; }
-      // By the ID in state, else the one in LAYOUT, else by name (the same kind, not a member's temporary room).
+      // By the ID in state, else the one in LAYOUT, else by name. Horizon's #general-chat uses its pinned ID.
       // An existing channel is never touched unless APPLY; a missing one is made in its category.
       // Announcement channels may stand where LAYOUT says text (and the other way round), when Community was off at the time.
       let ch = findChannel(spec, guild.channels.cache.values(), state, { type, skip: (c) => !!state.rooms?.[c.id] });
       if (ch && !state.channels[spec.key]) log('channel found', spec.name);
       if (ch && leaveAlone(spec, ch, { apply: APPLY, madeHere })) { state.channels[spec.key] = ch.id; save(); continue; }
-      const data = channelData({ spec, cat, ch, state, overwrites: overwrites(guild, spec, group.staff), existing: existingOverwrites(ch), quarantine: quarantineId(), bitrate });
+      const existing = ch ? existingOverwrites(ch) : undefined;
+      const data = channelData({ spec, cat, ch, state, overwrites: overwrites(guild, spec, group.staff, existing), existing, quarantine: quarantineId(), bitrate });
       if (ch && ch.type !== type) await ch.setType(type);
       if (ch) await ch.edit(data);
       else { ch = await guild.channels.create({ ...data, type }); madeHere.add(ch.id); log('channel created', spec.name); }
@@ -287,14 +288,13 @@ const automod = (guild) => applyAutomod(guild, { modlog: state.channels.modlog, 
 
 async function onboarding(guild) {
   // An Onboarding that already has questions is Ludovic's now: replaced only with --apply-layout --yes.
-  if (!APPLY) {
-    const current = await client.rest.get(Routes.guildOnboarding(guild.id)).catch(() => null);
-    if (current?.prompts?.length) return log('onboarding: left as it is');
-  }
+  const current = await client.rest.get(Routes.guildOnboarding(guild.id));
+  if (!APPLY && hasOnboarding(current)) return log('onboarding: left as it is');
   let n = 0;
   const id = () => String(((BigInt(Date.now()) - 1420070400000n) << 22n) + BigInt(n++));
-  await client.rest.put(Routes.guildOnboarding(guild.id), { body: onboardingBody(state, id) });
-  log('onboarding: 2 questions');
+  const body = onboardingBody(state, id, current);
+  await client.rest.put(Routes.guildOnboarding(guild.id), { body });
+  log('onboarding:', body.prompts.length, 'questions');
 }
 
 // The Server Guide (Discord's "home" for newcomers): a welcome from Ludovic, first steps, useful channels.
@@ -312,7 +312,7 @@ async function serverGuide(guild) {
     new_member_actions: [
       action('rules', 0, 'Read the rules', 'Kira enforces them, day and night', '📜'),
       action('welcome', 0, 'Get Horizon, pick your roles', 'The download, the official server, pings for news and releases', '🌅'),
-      action('horizonchat', 1, 'Say hi in #horizon-chat', 'Talk about Horizon', '💬'),
+      action('general', 1, 'Say hi in #general-chat', 'Talk about Horizon or hang out', '💬'),
     ],
     // Resource pages must be channels only staff post in.
     resource_channels: [
@@ -366,9 +366,9 @@ async function dryRun(guild) {
   const roles = await client.rest.get(Routes.guildRoles(guild.id));
   const bitrate = guild.maximumBitrate;
   const ids = { everyone: guild.roles.everyone.id, mod: state.roles.mod, kira: guild.members.me.id, owner: OWNER_ID, roles: state.roles };
-  const wantedOverwrites = (spec, group, kind) => kind === 'category'
+  const wantedOverwrites = (spec, group, kind, existing) => kind === 'category'
     ? (group.staff ? permissionOverwrites(ids, { staff: true }, undefined) : [])
-    : permissionOverwrites(ids, spec, group.staff, CHANNEL_MODS[spec.key]);
+    : permissionOverwrites(ids, spec, group.staff, { existing });
   const lines = [...layoutDiff({ layout: LAYOUT, live, state, wantedOverwrites, bitrate, quarantine: quarantineId() }), ...rolesDiff({ roles: ROLES, live: roles, state })];
   for (const l of lines) console.log('~', l);
   console.log(lines.length ? `${lines.length} change(s) to channels and roles.` : 'Channels and roles already match LAYOUT.');
@@ -392,6 +392,9 @@ async function run() {
     await guild.channels.fetch();
     await guild.roles.fetch();
     if (options.mode === 'diff') { await guild.members.fetchMe(); return await dryRun(guild); }
+    if (PINNED_GENERAL_CHAT_ID && !guild.channels.cache.has(PINNED_GENERAL_CHAT_ID)) {
+      throw new Error(`#general-chat is missing (${PINNED_GENERAL_CHAT_ID}); setup stopped before writes`);
+    }
     await ensureRoles(guild);
     await ensureChannels(guild, guild.features.includes('COMMUNITY'));
     // Community settings (verification level, @everyone's permissions, icon…): set once, when Community is turned on.
