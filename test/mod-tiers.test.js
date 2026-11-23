@@ -421,6 +421,29 @@ test('the pinned Staff log keeps its existing read-only access while its parent 
   assert.equal((await plan('mod-tiers-undo', ctx)).ops.length, 0, 'archived staff-log is protected again');
 });
 
+test('a synced Staff log blocks parent migration and undo even when a separate role can see the log', async () => {
+  const allow = bits(P.ViewChannel, P.ReadMessageHistory), deny = bits(P.SendMessages);
+  const acl = [ow(G, '0', bits(P.ViewChannel)), ow(TEAM, VIEW_SEND), ow('600', bits(P.ViewChannel)), ow(LEGACY, allow, deny)];
+  const category = { id: '1559242416345718784', name: 'Staff', type: 4, permission_overwrites: acl };
+  const log = { id: '1569665379112853547', name: 'staff-log', type: 0, parent_id: category.id, permission_overwrites: structuredClone(acl) };
+  const state = { ...freshState(), channels: { 'cat:staff': category.id } };
+  const rest = mockRest([category, log]);
+  const ctx = ctxOf(rest, state);
+
+  const p = await plan('mod-tiers', ctx);
+  assert.deepEqual(p.ops.map((o) => o.channel), [log.id, log.id, log.id]);
+  assert.ok(p.ops.every((o) => o.body.deny === bits(P.SendMessages, P.SendMessagesInThreads)));
+  assert.match(p.notes.join('\n'), /category Staff.*staff-log.*in it is protected/);
+
+  category.permission_overwrites.push(ow(SMOD, allow, deny));
+  log.permission_overwrites.push(ow(SMOD, allow, deny));
+  state.modTiers = { records: { [kit.recordKey(category.id, SMOD)]: { status: 'written', allow, deny } } };
+  const u = await plan('mod-tiers-undo', ctx);
+  assert.deepEqual(u.ops, []);
+  assert.match(u.notes.join('\n'), /category Staff.*staff-log.*in it is protected/);
+  assert.deepEqual(rest.writes, []);
+});
+
 test('AutoMod migration patches only existing legacy exemptions and retains every other rule field', async () => {
   const rule = { id: '601', name: 'a disabled filter', enabled: false, exempt_roles: [LEGACY, TEAM, SMOD], exempt_channels: ['901'], actions: [{ type: 1 }] };
   const unchanged = { id: '602', name: 'unrelated rule', enabled: true, exempt_roles: [TEAM] };

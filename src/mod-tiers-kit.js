@@ -145,7 +145,9 @@ export function protection(ch, scope) {
     if (privateByDefault && !seers.length) return 'private by guild permissions, with no explicit viewer outside the moderator roles';
   }
   if (Number(ch.type) === 4) {
-    const child = channels.find((c) => String(c.parent_id ?? c.parentId) === id && protection(c, scope));
+    // The audit log's grants must use its dedicated read-only path, including when it syncs with its category.
+    const child = channels.find((c) => String(c.parent_id ?? c.parentId) === id &&
+      ((guildId === HORIZON_GUILD_ID && c.id === STAFF_LOG) || protection(c, scope)));
     if (child) return `${where(child)} in it is protected`;
   }
   return null;
