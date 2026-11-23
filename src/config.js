@@ -470,8 +470,6 @@ export const ONE_OFFS = [
   // Posted once /agent connect is open (KIRA_AGENT_ISSUANCE=on); `editable`: edited in place at each start,
   // so a new endpoint (KIRA_MCP_URL) or text reaches the existing messages. `pin`: pinned where it's posted.
   { key: 'agents-live', channel: 'announcements', when: 'agents', editable: true, content: 'Contributors: your AI coding agent can now work with Horizon\'s board.', embed: AGENT_GUIDE },
-  // In #contributors since 2026-11-22 (it was in horizon-info, archived): a new key, so it is posted there once.
-  { key: 'agents-contributors', channel: 'contributors', when: 'agents', editable: true, pin: true, content: '', embed: AGENT_GUIDE },
 ];
 
 // The official server's market and economy (src/features/smp.js): the pages the SMP mod POSTs once a minute with
@@ -871,7 +869,7 @@ export const WELCOME = {
     '• An idea: a post in #suggestions; it goes to the suggestion queue. What you made in Horizon: #showcase.',
     '• Chat: #general-chat for Horizon and anything else, your language in Languages. Voice: join **➕ ・Create A Room** for your own channel.',
     '• News: #announcements · new versions: #releases · what changed: #dev-updates · the roadmap and the kanban: ' + LINKS.hub + ' (`/roadmap` here).',
-    '• Contributing: #contributors. Pick a good first task on the hub, `/claim` it before you start, and open your pull request with "Fixes #<number>". Coding with an AI agent? `/agent connect` gives it the board (the how-to is pinned in #contributors).',
+    '• Contributing: #contributors. Pick a good first task on the hub, `/claim` it before you start, and open your pull request with "Fixes #<number>". Coding with an AI agent? `/agent connect` gives it the board.',
     '• Want to help run the server? `/apply` for 🤝 Support or 🛡️ Mod. Questions: #faq, or mention Kira. A mod: DM Kira.',
     '',
     '**Support Horizon**: every way to help pay for it is in #sponsors.',
