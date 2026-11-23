@@ -8,6 +8,9 @@ import { PermissionFlagsBits as P } from 'discord.js';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-teams-')), 'state.json');
 const { OWNER_ID, TEAMS, ORG } = await import('../src/config.js');
+// The live server has no team role now (hexforge-horizons was deleted, 2026-11-23): the feature takes its teams from
+// TEAMS.list, so the tests give it one before it loads.
+TEAMS.list.push({ key: 'hexforge', name: 'hexforge-horizons', role: '1567230973094002818', managers: ['1308764088444260455'] });
 const core = await import('../src/core.js');
 const t = await import('../src/features/teamroles.js');
 const kit = await import('../src/team-roles-kit.js');
@@ -61,9 +64,7 @@ const reset = () => {
   t._test.limiter.prune(Date.now() + 10 * 3_600_000);
 };
 
-test('the config: hexforge-horizons, managed by azetech; Senior Mods, the Chief of Mods and Ludovic are the staff (not Mods of the first rank)', () => {
-  const hex = TEAMS.list.find((x) => x.key === 'hexforge');
-  assert.deepEqual(hex, { key: 'hexforge', name: 'hexforge-horizons', role: HEX, managers: [AZETECH] });
+test('the config: Senior Mods, the Chief of Mods and Ludovic are the staff (not Mods of the first rank)', () => {
   assert.deepEqual(TEAMS.staffRoles, ['1574263940219928696', '1566825954792181864', '1559251767860920370']);
   assert.equal(TEAMS.quarantinedRole, QUARANTINED);
   assert.equal(t.commands[0].toJSON().default_member_permissions ?? null, null, 'everyone sees /team; Kira decides who may use it');

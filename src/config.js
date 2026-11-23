@@ -212,7 +212,7 @@ export const LAYOUT = [
         topic: 'Help with Horizon: it won\'t start, it runs slowly, the launcher, sign-in, multiplayer. One post per problem, with the template. Kira gives a first answer, 🤝 Support helps.',
         tags: [['🚀', 'launcher'], ['⛔', "can't start"], ['⚡', 'performance'], ['👤', 'account'], ['🌐', 'multiplayer'], ['❓', 'other'], ['✅', 'solved', true]],
         guide: 'Something not working? Ask here: Horizon or the launcher won\'t start or install, it runs slowly, sign-in fails, you can\'t join a server. **One problem per post**, and **search first**: someone may have had the same one. Title: the problem in a few words ("Black screen after Play on Windows 11"). Pick a tag. Kira may give a first answer from the FAQ and Horizon\'s docs; then a 🤝 Support member or a mod helps you. Only you and 🤝 Support write in your post. Solved? Type `/done` in it. A bug you can make happen again, with the steps, goes in #bugs instead.',
-        template: '**What\'s wrong:**\n**What I tried:**\n**Game build / launcher version:** the Nightly next to the instance in the launcher / the launcher\'s version, bottom left\n**OS, CPU, GPU:**\n**Log:** attach latest.log (launcher → Open logs folder)\n+ a screenshot if you have one',
+        template: '**What\'s wrong:**\n**What I tried:**\n**Game build / launcher version:** the Nightly next to the instance in the launcher / the launcher\'s version, bottom left\n**OS, CPU, GPU:**\n**Log:** attach latest.log (launcher → Open logs folder)\n**Official Horizon builds only:** release, Nightly, or main. Fork builds are not supported here.\n+ a screenshot if you have one',
         // Lag or low FPS (2026-11-22): its own template, in the same post check (it starts with "What's wrong" and has the
         // system line). Shown after the main one in the guide, the how-to post and the forum's post guidelines.
         templates: [['Lag or low FPS? Use this one, and tag it ⚡ performance', '**What\'s wrong:** lag or low FPS\n**Where it lags:** menu / loading a world / in the world\n**FPS:** the F3 number, or "unplayable"\n**Settings:** render distance, fullscreen or window, any shader or resource pack\n**Game build / launcher version:**\n**OS, CPU, GPU, RAM:**\n**Laptop on battery, or two GPUs?**\n+ latest.log']],
@@ -224,7 +224,7 @@ export const LAYOUT = [
         topic: 'Reproducible bugs in the game or the launcher: something that goes wrong every time you do the same thing. One bug per post, with the template. Can\'t start or play, or need help? #support. Search first: if it\'s already reported, add your details in that post.',
         tags: [['💥', 'crash'], ['🖼️', 'rendering'], ['🎮', 'gameplay'], ['🌍', 'world gen'], ['⚡', 'performance'], ['🔊', 'sound'], ['🖥️', 'install / launch'], ['🔍', 'confirmed', true], ['🔁', 'duplicate', true], ['✅', 'fixed', true], ['📝', 'via /report', true]],
         guide: 'For **bugs you can make happen again** in the game or the launcher, with the steps. Horizon won\'t start, runs slowly, sign-in fails, or you\'re not sure it\'s a bug? Ask in #support: posts here that are requests for help are pointed there. One bug per post. **Search first**: if someone already reported it, reply in their post instead. Update first: the launcher installs the newest Nightly by itself, and many bugs are already fixed there. Title: what\'s broken, in a few words ("Water renders black on AMD"). Pick a tag. Kira checks that the template is filled in; posts without it are closed after an hour. Each post becomes a GitHub issue, and you are pinged here when it is answered or fixed. `/report` (anywhere) opens a form that makes the post for you.',
-        template: '**What I did:** the steps that make it happen, one per line\n**What happened:**\n**What I expected:**\n**Does it happen every time?**\n**Game build / launcher version:** as the game shows it (Nightly <date> · <commit>) / the launcher\'s version, bottom left\n**OS, CPU, GPU:**\n+ a screenshot, a video or the log file if you have one',
+        template: '**What I did:** the steps that make it happen, one per line\n**What happened:**\n**What I expected:**\n**Does it happen every time?**\n**Game build / launcher version:** as the game shows it (Nightly <date> · <commit>) / the launcher\'s version, bottom left\n**OS, CPU, GPU:**\n**Log:** attach latest.log (launcher → Open logs folder)\n**Official Horizon builds only:** release, Nightly, or main. Fork builds are not triaged here.\n+ a screenshot or a video if you have one',
         check: { min: 80, needs: [['What I did', /what i did|steps/i], ['What happened', /what happened|happen/i], ['What I expected', /expect/i], ['OS, CPU, GPU', /\b(os|windows|linux|mac|macos|gpu|nvidia|amd|intel|radeon|geforce)\b/i]] },
       },
       {
@@ -258,13 +258,6 @@ export const LAYOUT = [
     ],
   },
   {
-    // Empty since 2026-11-22 (#server-chat moved to Community, join-server archived); kept live, so `keep`: setup records
-    // it and never makes, edits, moves or deletes it.
-    key: 'smp', category: 'Official server', aka: ['HORIZONSMP', 'Horizon Official Server'], keep: true,
-    channels: [
-    ],
-  },
-  {
     // Ludovic, 2026-10-28 ("rethink the architecture"): the contributors and the Team get a place of their own, apart
     // from the players' channels (horizon-parity agent-state/discord-arch-1.md).
     key: 'contributing', category: 'Development', aka: ['🛠️ contributing', '🛠️ CONTRIBUTORS'],
@@ -275,12 +268,6 @@ export const LAYOUT = [
       { key: 'updates', id: '1563944017610408096', name: '📰・dev-updates', aka: ['📰│updates', '📰・updates', 'updates'], type: 'text', readonly: true, topic: 'What changed in Horizon: merged work grouped by roadmap item, releases, the weekly summary, and the board at a glance. The full kanban and roadmap: playhorizon.dev/hub. Talk about it in #general-chat.' },
       // members: only these roles (and Kira, Ludovic) see it, write and open threads (src/permissions.js).
       { key: 'horizonteam', name: '🌌・horizon-team', type: 'text', members: ['team'], topic: 'Horizon Team only: the maintainers and the core contributors.' },
-    ],
-  },
-  {
-    // Empty since 2026-11-22 (its channels moved to Development); kept live: a `keep` group, like Official server.
-    key: 'topics', category: 'Topics', keep: true,
-    channels: [
     ],
   },
   {
@@ -702,9 +689,9 @@ export const ELECTIONS = {
     stafflog: (process.env.KIRA_STAFF_LOG_CHANNEL ?? '').trim() || '1566489494721396801', // #mod-actions until #staff-log exists
   },
   // The theme groups (GOVERNANCE.md 6.1): the role members pick, the group's channel, the labels that count as its
-  // area on GitHub, and the helper role its lead gives (free action, `/grant`).
+  // area on GitHub.
   groups: {
-    modding: { name: 'Modding', role: '1559242163957534747', channel: '1566806648712855683', labels: ['mods'], helper: '1569334141508653157' },
+    modding: { name: 'Modding', role: '1559242163957534747', channel: '1566806648712855683', labels: ['mods'] },
     rendering: { name: 'Shaders and rendering', role: '1569448253664137410', channel: '1569448276602781766', labels: ['rendering'] },
     performance: { name: 'Performance', role: '1569448254993862817', channel: '1569448278322315415', labels: ['perf'] },
     launcher: { name: 'Launcher', role: '1569448256658743427', channel: '1569448279681278035', labels: ['launcher'] },
@@ -723,7 +710,6 @@ export const ELECTIONS = {
   // council may give any of them too.
   grants: {
     support: { role: '1565697648269205699', label: '🤝 Support', by: 'seniormods' }, // not a Mod (owner, 2026-11-23)
-    'modding-team': { role: '1569334141508653157', label: '🧩 Horizon Modding Team', by: 'lead-modding' },
   },
   searchPaceMs: 2_200, // between two GitHub searches (30 a minute)
 };
@@ -786,7 +772,6 @@ export const SPONSORS = {
 // Mods and 👑 ludovic run it on any team role. A role that carries a permission (`DANGEROUS` in the kit) is refused.
 export const TEAMS = {
   list: [
-    { key: 'hexforge', name: 'hexforge-horizons', role: '1567230973094002818', managers: ['1308764088444260455'] }, // azetech
   ],
   staffRoles: [MOD_TIERS.roles.seniormod, MOD_TIERS.roles.chiefmod, ORG.roles.owner], // not Mod (owner, 2026-11-23)
   quarantinedRole: '1566489487654002763', // 🔒 Quarantined, when state.roles doesn't have it
