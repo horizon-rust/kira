@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { safeError } from './safe-error.js';
 import { Routes, ChannelType } from 'discord.js';
-import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, UNMANAGED_CHANNEL_IDS } from './config.js';
+import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, UNMANAGED_CHANNEL_IDS, ARCHIVE_CATEGORY_ID } from './config.js';
 import * as gk from './governance-kit.js';
 import * as ageKit from './age-kit.js';
 import * as contributorKit from './contributor-kit.js';
@@ -452,7 +452,7 @@ const shownOrBody = (b) => (b.message ? { name: b.name, m: shown(b.message) } : 
 
 // ── plan and apply ─────────────────────────────────────────────────────────────
 // ── mod-tiers ──────────────────────────────────────────────────────────────────
-// The retired 🛡️ Mod's channel overwrites, copied to the moderator tiers (src/mod-tiers-kit.js planTransition), on every
+// The retired 🛡️ Mod (legacy)'s channel overwrites, copied to the moderator tiers (src/mod-tiers-kit.js planTransition), on every
 // channel and category of the live server, LAYOUT's or not. One overwrite per write; the retired role's own overwrite,
 // @everyone and every other role or member stay as they are. Never on #council, #horizon-team, the retired Team-only
 // channels, or a channel only the Team or the council see. What each write put there is kept in Kira's state
@@ -461,9 +461,11 @@ function transitionScope(ctx, live) {
   const { channels: resolved } = resolveChannels(ctx, live);
   const staffGroup = LAYOUT.find((g) => g.staff);
   const staff = new Set([resolved['cat:' + staffGroup?.key], ...(staffGroup?.channels ?? []).map((c) => resolved[c.key])].filter(Boolean).map(String));
+  // Never: #council and #council-votes, #horizon-team (whether Senior Mods and the Chief get these is the council's vote),
+  // the retired channels and the Archive category with everything in it.
   const excluded = new Set([
-    ...UNMANAGED_CHANNEL_IDS,
-    ctx.state.channels?.council || GOVERNANCE.channels.council,
+    ...UNMANAGED_CHANNEL_IDS, ARCHIVE_CATEGORY_ID,
+    ctx.state.channels?.council || GOVERNANCE.channels.council, ctx.state.channels?.polls || GOVERNANCE.channels.polls,
     ctx.state.channels?.horizonteam, ELECTIONS.channels.team, resolved.horizonteam,
   ].filter(Boolean).map(String));
   const teamish = [ctx.state.roles?.team || GOVERNANCE.roles.team, ctx.state.roles?.council || GOVERNANCE.roles.council].filter(Boolean).map(String);

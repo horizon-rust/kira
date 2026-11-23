@@ -42,7 +42,7 @@ test('a member without the role reads and reacts but cannot write, open threads 
   for (const perm of [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads]) assert.equal(can([], perm, ow), false, String(perm));
 });
 
-test('with 🛠️ Contributor, or as a Senior Mod or the Chief, a member writes, opens threads and writes in them; a Junior Mod reads', () => {
+test('with 🛠️ Contributor, or as a Senior Mod or the Chief, a member writes, opens threads and writes in them; a Mod reads', () => {
   const ow = overwrites(ids, spec, false);
   for (const roles of [['CONTRIB'], ['SMOD'], ['CHIEF'], ['CONTRIB', 'JMOD']]) {
     for (const perm of [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads]) assert.equal(can(roles, perm, ow), true, `${roles} ${perm}`);
@@ -88,7 +88,7 @@ test('the moderator tiers (owner, 2026-11-23): bound by id, the live permissions
   const [junior, senior, chief, team] = ['juniormod', 'seniormod', 'chiefmod', 'team'].map(role);
   assert.equal(role('mod'), undefined, 'the retired role is not defined');
   for (const r of [junior, senior, chief]) assert.equal(r.bind, true, `${r.key} is found by its pinned id only`);
-  assert.deepEqual([junior, senior, chief].map((r) => r.name), ['🛡️ Junior Mod', '🛡️ Senior Mod', '🛡️ Chief of Mods']);
+  assert.deepEqual([junior, senior, chief].map((r) => r.name), ['🛡️ Mod', '🛡️ Senior Mod', '🛡️ Chief of Mods']);
   assert.deepEqual([...junior.permissions].sort(), ['ManageMessages', 'ManageThreads', 'ModerateMembers', 'ViewAuditLog']);
   for (const p of ['KickMembers', 'BanMembers', 'ManageChannels', 'ManageRoles', 'ManageNicknames', 'MentionEveryone', 'Administrator']) assert.ok(!junior.permissions.includes(p), `junior: no ${p}`);
   assert.deepEqual([...chief.permissions].sort(), [...senior.permissions].sort(), "the Chief has a Senior Mod's permissions");
@@ -103,7 +103,7 @@ test('the moderator tiers (owner, 2026-11-23): bound by id, the live permissions
   assert.equal(can([], P.ViewChannel, ow), false);
 });
 
-test('new read-only channels have posting exceptions for Kira, the configured owner, the Team, the Senior Mods and the Chief (not Junior Mods)', () => {
+test('new read-only channels have posting exceptions for Kira, the configured owner, the Team, the Senior Mods and the Chief (not Mods of the first rank)', () => {
   const readonly = specs.filter((c) => c.readonly);
   assert.ok(readonly.some((c) => c.key === 'rules') && readonly.some((c) => c.key === 'announcements'));
   for (const spec of readonly) {

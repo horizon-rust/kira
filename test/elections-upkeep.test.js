@@ -104,9 +104,9 @@ test('nominations with nobody nominated end quietly: no decision, the seat stays
   await el.sweepSeats(NOW);
 });
 
-test('/grant: a Senior Mod or the Chief gives Support (not a Junior Mod), the Modding lead its helper role, others cannot; each is one #staff-log line', async () => {
+test('/grant: a Senior Mod or the Chief gives Support (not a Mod), the Modding lead its helper role, others cannot; each is one #staff-log line', async () => {
   assert.match(await el.grant(T1, { role: 'support', member: A }, NOW), /Only a Senior Mod or the Chief of Mods/);
-  assert.match(await el.grant(M1, { role: 'support', member: A }, NOW), /Only a Senior Mod or the Chief of Mods/, 'a Junior Mod does not give roles');
+  assert.match(await el.grant(M1, { role: 'support', member: A }, NOW), /Only a Senior Mod or the Chief of Mods/, 'a Mod does not give roles');
   assert.match(await el.grant(CHIEF, { role: 'support', member: A }, NOW), /Done: gave 🤝 Support/);
   assert.ok(members.get(A).set.has(SUPPORT));
   assert.match(lastIn(LOG).content, new RegExp(`<@${CHIEF}> gave 🤝 Support to <@${A}>`));
@@ -125,7 +125,7 @@ test('hand-made changes of a watched role go to #staff-log with who did it; grou
   members.get(PLAIN).set.add(R.juniormod);
   audit.push({ targetId: PLAIN, executorId: CHIEF, changes: [{ key: '$add', new: [{ id: R.juniormod }] }] });
   const lines = await el.onMemberUpdate(was, snap(members.get(PLAIN)), NOW);
-  assert.deepEqual(lines, [`<@${CHIEF}> gave 🛡️ Junior Mod to <@${PLAIN}> by hand.`]);
+  assert.deepEqual(lines, [`<@${CHIEF}> gave 🛡️ Mod to <@${PLAIN}> by hand.`]);
   assert.equal(core.state.elections.roleSince[`mod:${PLAIN}`], NOW);
   const g = snap(members.get(B));
   members.get(B).set.add(ELECTIONS.groups.ui.role);

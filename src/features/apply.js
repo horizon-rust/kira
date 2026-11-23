@@ -7,8 +7,8 @@ import { APPLY, APPLICATIONS, GUILD_ID } from '../config.js';
 import { client, state, modlog } from '../core.js';
 import { tierIds } from '../mod-tiers-kit.js';
 
-// The role an application gives: a Mod application, 🛡️ Junior Mod by its pinned id (owner, 2026-11-23), never the
-// retired 🛡️ Mod.
+// The role an application gives: a Mod application, 🛡️ Mod by its pinned id (owner, 2026-11-23), never the
+// retired 🛡️ Mod (legacy).
 const roleOf = (role) => (role === 'mod' ? tierIds(state.roles, GUILD_ID).juniormod : state.roles[role]);
 import { rateLimiter } from '../agents.js';
 import { APPLY_ROLES, CLOSED_ROLES, canApply, issueApplyLink, setDiscordSide } from '../staff-hooks.js';

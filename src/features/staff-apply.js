@@ -21,7 +21,7 @@ import { failures } from '../staff-http.js';
 import { setStaffSide, decide, dm, revokeRole } from '../staff-hooks.js';
 import * as votes from '../application-votes.js';
 
-// 'mod': the three moderator tiers (owner, 2026-11-23; src/mod-tiers-kit.js), never the retired 🛡️ Mod.
+// 'mod': the three moderator tiers (owner, 2026-11-23; src/mod-tiers-kit.js), never the retired 🛡️ Mod (legacy).
 const ROLE_IDS = { team: '1564768999655481485' };
 const roleIdsOf = (key) => (key === 'mod' ? allTierIds(state.roles, GUILD_ID) : [state.roles[key] || ROLE_IDS[key]].filter(Boolean));
 const gh = makeGitHub({ token: githubToken() });

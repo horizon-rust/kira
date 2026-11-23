@@ -16,7 +16,7 @@ import { teamRoutes } from './staff-team.js';
 import { statsRoutes } from './staff-stats.js';
 
 // The roles' ids by key; setup's ids win, these are the server's as of 2026-10-30. The mod dashboard: any of the three
-// moderator tiers (owner, 2026-11-23; src/mod-tiers-kit.js), never the retired 🛡️ Mod.
+// moderator tiers (owner, 2026-11-23; src/mod-tiers-kit.js), never the retired 🛡️ Mod (legacy).
 const ROLE_IDS = { team: '1564768999655481485' };
 const roleIdsOf = (key) => (key === 'mod' ? allTierIds(state.roles, GUILD_ID) : [state.roles[key] || ROLE_IDS[key]].filter(Boolean));
 export const SITE = (process.env.STAFF_SITE_URL || LINKS.horizonSite).replace(/\/+$/, '');

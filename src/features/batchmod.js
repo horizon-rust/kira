@@ -101,7 +101,7 @@ function snap(msg) {
 export async function onMessage(msg) {
   if (BATCH.mode === 'off' || msg.guildId !== GUILD_ID) return false;
   const n = isStaff(msg.member) && staffChannel(msg.channelId) ? kit.parseUndo(msg.content) : null;
-  if (n) { await msg.reply({ content: await undo(n, msg.author.id), allowedMentions: { parse: [] } }).catch(() => {}); return true; }
+  if (n) { await msg.reply({ content: await undo(n, msg.author.id, { senior: isSeniorStaff(msg.member) }), allowedMentions: { parse: [] } }).catch(() => {}); return true; }
   observe(msg);
   return false;
 }
@@ -441,12 +441,14 @@ async function autoAct(inc, meta) {
 }
 
 // `undo case #N` (or the Undo button): N is the flag's case or the action's own case.
-export async function undo(n, by) {
+// `senior`: the one undoing it is not a first-rank-only Mod, who may lift a timeout but not a quarantine (owner, 2026-11-23).
+export async function undo(n, by, { senior = true } = {}) {
   const cases = mc().cases;
   const c = cases[n]?.batch ? cases[n] : Object.values(cases).find((x) => x.batch?.actionCase === n);
   if (!c?.batch?.auto) return `Case #${n} is not one of Kira's automatic actions.`;
   if (c.batch.undone) return `Case #${c.n} was undone already.`;
   const ac = cases[c.batch.actionCase];
+  if (ac?.action === 'quarantine' && !senior) return 'Lifting a quarantine needs a Senior Mod, the Chief of Mods or the Horizon Team.';
   let error = null;
   try {
     if (ac?.action === 'timeout') {
@@ -481,7 +483,7 @@ async function onInteraction(i) {
   const c = mc().cases[Number(num)];
   if (!isStaff(i.member)) return i.reply(ephemeral("Only the mods decide on Kira's flags."));
   if (!c?.batch) return i.reply(ephemeral('No such case.'));
-  if (verb === 'undo') return i.reply(ephemeral(await undo(c.n, i.user.id)));
+  if (verb === 'undo') return i.reply(ephemeral(await undo(c.n, i.user.id, { senior: isSeniorStaff(i.member) })));
   if (c.batch.decision || deciding.has(c.n)) return i.reply(ephemeral(c.batch.decision ? `Already decided: ${kit.decisionText(c.batch.decision)}` : 'Another mod is deciding it right now.'));
   if (verb === 'set') {
     const options = ['note', 'delete', 'timeout', 'quarantine'].map((v) => ({ label: clip(choiceLabel(v, c.userId), 100), value: v }));

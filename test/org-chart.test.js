@@ -69,7 +69,7 @@ test('governed: the Founder on top with no other role shown, then the council of
     member('4', 'Pressure', ['seniormod', 'chiefmod']),
   ];
   const { tiers } = orgChart({ members, tiers: GOVERNED_TIERS });
-  assert.deepEqual(tiers.map((t) => [t.post, t.people.map((p) => p.name)]), [['Founder', ['Ludo']], ['Council', ['Kacper']], ['Horizon Team', ['Newbie']], ['Chief of Mods', ['Pressure']], ['Senior Mod', []], ['Junior Mod', []], ['Support', []]]);
+  assert.deepEqual(tiers.map((t) => [t.post, t.people.map((p) => p.name)]), [['Founder', ['Ludo']], ['Council', ['Kacper']], ['Horizon Team', ['Newbie']], ['Chief of Mods', ['Pressure']], ['Senior Mod', []], ['Mod', []], ['Support', []]]);
   assert.equal(orgChart({ members }).tiers[0].post, 'Owner', 'unchanged while governance is off');
   const res = fakeRes();
   route({ read: () => members, tiers: () => GOVERNED_TIERS })({}, res);

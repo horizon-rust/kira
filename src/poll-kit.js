@@ -144,7 +144,7 @@ export function remindersDue(poll, ids, now) {
 // ── Texts ────────────────────────────────────────────────────────────────────
 
 const ROLE_NAMES = {
-  council: '🏛️ Council', team: '🌌 Horizon Team', chiefmod: '🛡️ Chief of Mods', seniormod: '🛡️ Senior Mod', juniormod: '🛡️ Junior Mod', support: '🤝 Support',
+  council: '🏛️ Council', team: '🌌 Horizon Team', chiefmod: '🛡️ Chief of Mods', seniormod: '🛡️ Senior Mod', juniormod: '🛡️ Mod', support: '🤝 Support',
   'lead-modding': '🧭 Modding lead', 'lead-rendering': '🧭 Rendering lead', 'lead-performance': '🧭 Performance lead', 'lead-launcher': '🧭 Launcher lead',
   'lead-server': '🧭 Server lead', 'lead-translations': '🧭 Translations lead', 'lead-website': '🧭 Website lead', 'lead-parity': '🧭 Parity lead', 'lead-ui': '🧭 UI lead',
 };

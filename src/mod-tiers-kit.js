@@ -1,10 +1,10 @@
-// The moderator tiers (owner, 2026-11-23): the one 🛡️ Mod role became 🛡️ Junior Mod, 🛡️ Senior Mod and 🛡️ Chief of
-// Mods, and the old role is retired. No Discord connection here, so it is all testable:
+// The moderator tiers (owner, 2026-11-23): 🛡️ Mod (the first rank, key juniormod), 🛡️ Senior Mod and 🛡️ Chief of
+// Mods replace the old 🛡️ Mod role (MOD_TIERS.legacy, its own id), which is retired. No Discord connection here, so it is all testable:
 // - which role ids are the tiers (pinned by id on Horizon's server: never found by name, never made by Kira);
 // - who is a junior-only moderator (refused the senior actions, whatever Kira herself could do as Administrator);
 // - /kira-setup step:mod-tiers, which copies each channel's overwrite of the retired role to the tiers, and its undo.
 import { PermissionFlagsBits as P } from 'discord.js';
-import { HORIZON_GUILD_ID, MOD_TIERS } from './config.js';
+import { HORIZON_GUILD_ID, MOD_TIERS, GOVERNANCE } from './config.js';
 
 export const TIER_KEYS = ['juniormod', 'seniormod', 'chiefmod'];
 export const SENIOR_KEYS = ['seniormod', 'chiefmod'];
@@ -27,12 +27,15 @@ export const seniorTierIds = (roles, guildId) => SENIOR_KEYS.map((k) => tierIds(
 const roleIdsOf = (m) => (Array.isArray(m) ? m : m?.roles?.cache ? [...m.roles.cache.keys()] : Array.isArray(m?.roles) ? m.roles : []).map(String);
 const can = (m, flag) => !!m?.permissions?.has?.(flag);
 
-// Junior-only: holds 🛡️ Junior Mod and cannot ban by Discord's own permissions (so not a Senior, the Chief, the Team or
-// an admin as well). Such a member does the day-to-day (warnings, messages, threads, timeouts, timeout appeals) and is
-// refused everything else Kira would do for them.
+// Junior-only: holds the first-rank 🛡️ Mod and none of 🛡️ Senior Mod, 🛡️ Chief of Mods, 🌌 Horizon Team or 🏛️ Council,
+// and cannot ban by Discord's own permissions (nor is an admin). Such a member does the day-to-day (warnings, messages,
+// threads, timeouts, timeout appeals) and is refused everything else Kira would do for them.
 export function isJuniorOnly(member, roles, guildId) {
-  const { juniormod } = tierIds(roles, guildId);
-  return !!juniormod && roleIdsOf(member).includes(juniormod) && !can(member, P.BanMembers) && !can(member, P.Administrator);
+  const { juniormod, seniormod, chiefmod } = tierIds(roles, guildId);
+  const held = roleIdsOf(member);
+  if (!juniormod || !held.includes(juniormod)) return false;
+  const higher = [seniormod, chiefmod, roles?.team || GOVERNANCE.roles.team, roles?.council || GOVERNANCE.roles.council].filter(Boolean).map(String);
+  return !higher.some((id) => held.includes(id)) && !can(member, P.BanMembers) && !can(member, P.Administrator);
 }
 
 // ── /kira-setup step:mod-tiers ─────────────────────────────────────────────────
@@ -63,14 +66,17 @@ export function tierOverwrite(tier, legacy, ch, guildId) {
   const extra = allow & ~ALLOW[tier];
   if (extra) return { want: null, refused: `the old overwrite allows ${names(extra)}, which ${tier} does not get on a channel`, note: null };
   let a = allow, note = null;
-  const everyone = ow(ch, guildId);
-  const readonly = !!everyone && (big(everyone.deny) & P.SendMessages) !== 0n;
+  // A public read-only channel: members see it but can't post. In a hidden channel (staff, #appeal, a language chat)
+  // the old overwrite is copied as it is: no tier gets more of a private room than the old role had.
+  const everyone = big(ow(ch, guildId)?.deny);
+  const readonly = (everyone & P.SendMessages) !== 0n && (everyone & P.ViewChannel) === 0n;
   if (tier === 'juniormod' && readonly && (a & POSTING)) {
-    // Owner, 2026-11-23: a Junior Mod does not post where members can't.
-    note = `${where(ch)}: Junior Mod does not get posting (${names(a & POSTING)}) in a read-only channel`;
+    // Owner, 2026-11-23: a first-rank Mod does not post where members can't.
+    note = `${where(ch)}: the first-rank Mod does not get posting (${names(a & POSTING)}) in a read-only channel`;
     a &= ~POSTING;
   }
-  if (tier !== 'juniormod' && (a & (P.ViewChannel | P.SendMessages))) a |= SEND & ~deny; // Senior and Chief post where they see
+  // Owner, 2026-11-23: a Senior Mod and the Chief post in the read-only channels they see (as LAYOUT gives them).
+  if (tier !== 'juniormod' && readonly) a |= SEND & ~deny;
   return { want: a || deny ? { allow: String(a), deny: String(deny) } : null, refused: null, note };
 }
 
@@ -86,7 +92,7 @@ export function planTransition({ channels, guildId, tiers, legacy = MOD_TIERS.le
   for (const ch of [...channels].sort((x, y) => (x.position ?? 0) - (y.position ?? 0) || String(x.id).localeCompare(String(y.id)))) {
     const old = ow(ch, legacy);
     if (!old || (!big(old.allow) && !big(old.deny))) continue;
-    if (excluded.has(String(ch.id)) || (ch.parent_id && excluded.has(String(ch.parent_id)))) { notes.push(`${where(ch)}: left alone (council, Team or archive)`); continue; }
+    if (excluded.has(String(ch.id)) || (ch.parent_id && excluded.has(String(ch.parent_id)))) { notes.push(`${where(ch)}: left alone (council, Team, archive or a retired channel)`); continue; }
     const everyone = ow(ch, guildId);
     const hidden = !!everyone && (big(everyone.deny) & P.ViewChannel) !== 0n;
     if (hidden && !staff.has(String(ch.id))) {
@@ -136,7 +142,8 @@ export function drift(o, ch) {
   if (!ch) return 'the channel is gone';
   if (o.do === 'tierOverwrite') {
     if (!same(pair(ow(ch, MOD_TIERS.legacy)), o.expect.legacy)) return "the old role's overwrite changed since the plan";
-    if (ow(ch, o.role)) return `${o.tier} has an overwrite there now`;
+    const now = ow(ch, o.role);
+    if (now && !same(pair(now), o.body)) return `${o.tier} has another overwrite there now`;
     return null;
   }
   if (o.do === 'dropTierOverwrite') return same(pair(ow(ch, o.role)), o.written) ? null : 'the overwrite changed since the plan';

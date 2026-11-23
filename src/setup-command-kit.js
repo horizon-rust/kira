@@ -8,7 +8,7 @@ export const CONFIRM_MS = 5 * 60_000;
 // (GOVERNANCE.md): `seats` and `role-definitions`. 🔧 Server Manager and 🏛️ Council for the rest.
 export const WHO = {
   texts: ['servermanager', 'council'], onboarding: ['servermanager', 'council'], layout: ['servermanager', 'council'], seats: ['council'], 'role-definitions': ['council'],
-  // The moderator tiers (owner, 2026-11-23): their permissions, and the retired 🛡️ Mod's channel overwrites. The council's.
+  // The moderator tiers (owner, 2026-11-23): their permissions, and the retired 🛡️ Mod (legacy)'s channel overwrites. The council's.
   'mod-tier-roles': ['council'], 'mod-tiers': ['council'], 'mod-tiers-undo': ['council'],
 };
 export const ROLE_NAMES = { servermanager: '🔧 Server Manager', council: '🏛️ Council' };

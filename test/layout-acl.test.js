@@ -10,7 +10,7 @@ import { channelData, onboardingBody } from '../src/setup-steps.js';
 // Synthetic channels and posting exceptions. The production role bindings and masks come from the recovered ACL diff.
 const id = (n) => String(800000000000000000n + BigInt(n));
 const KIRA = id(1), OWNER = id(2), POSTER = id(3), LIMITED = id(4), QUARANTINE = id(5);
-// The moderator tiers by their pinned ids (owner, 2026-11-23); the retired 🛡️ Mod gets nothing from the layout.
+// The moderator tiers by their pinned ids (owner, 2026-11-23); the retired 🛡️ Mod (legacy) gets nothing from the layout.
 const JMOD = '1574263454804746270', SMOD = '1574263940219928696', TEAM = '1564768999655481485', CHIEF = '1566825954792181864';
 const SENIOR_POST = String(2048n | 274877906944n); // Send Messages and Send Messages in Threads
 const LEAD = '1569448246449930300', CONTRIBUTOR = '1559242162733056051';

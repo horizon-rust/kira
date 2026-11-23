@@ -1,4 +1,4 @@
-// The moderator tiers (owner, 2026-11-23): 🛡️ Junior Mod, 🛡️ Senior Mod and 🛡️ Chief of Mods replace the retired
+// The moderator tiers (owner, 2026-11-23): 🛡️ Mod, 🛡️ Senior Mod and 🛡️ Chief of Mods replace the retired
 // 🛡️ Mod. Pinned ids, the junior-only refusals, /kira-setup step:mod-tiers and its undo, the retired binding's removal.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,7 @@ process.env.KIRA_STATE = join(dir, 'state.json');
 // A state written before 2026-11-23: it still binds the retired role.
 writeFileSync(process.env.KIRA_STATE, JSON.stringify({ roles: { mod: '1559242168864997537', team: '1564768999655481485' } }));
 
-const { HORIZON_GUILD_ID, MOD_TIERS, GOVERNANCE, ELECTIONS, UNMANAGED_CHANNEL_IDS, AGE, TEAMS, ORG } = await import('../src/config.js');
+const { HORIZON_GUILD_ID, MOD_TIERS, GOVERNANCE, ELECTIONS, UNMANAGED_CHANNEL_IDS, ARCHIVE_CATEGORY_ID, AGE, TEAMS, ORG } = await import('../src/config.js');
 const kit = await import('../src/mod-tiers-kit.js');
 const store = await import('../src/store.js');
 const { plan, apply, STEPS } = await import('../src/setup-plan.js');
@@ -47,17 +47,19 @@ test('the retired binding is dropped when Kira reads, reloads and saves her stat
   assert.equal(JSON.parse(readFileSync(process.env.KIRA_STATE, 'utf8')).roles.mod, undefined, 'and the file loses it');
 });
 
-test('a junior-only moderator: holds 🛡️ Junior Mod and cannot ban; a Senior, the Chief, the Team or an admin is not', () => {
+test('a junior-only moderator: holds 🛡️ Mod and cannot ban; a Senior, the Chief, the Team or an admin is not', () => {
   const m = (roles, perms = []) => ({ roles: { cache: new Map(roles.map((r) => [r, {}])) }, permissions: new PermissionsBitField(perms) });
   const junior = [P.ManageMessages, P.ModerateMembers, P.ManageThreads, P.ViewAuditLog];
   assert.equal(kit.isJuniorOnly(m([JMOD], junior), {}, G), true);
-  assert.equal(kit.isJuniorOnly(m([JMOD, TEAM], [...junior, P.BanMembers]), {}, G), false, 'also on the Team');
+  assert.equal(kit.isJuniorOnly(m([JMOD, TEAM], junior), {}, G), false, 'also on the Team, by the role (whatever its permissions)');
+  assert.equal(kit.isJuniorOnly(m([JMOD, COUNCIL], junior), {}, G), false, 'also on the council');
+  assert.equal(kit.isJuniorOnly(m([JMOD, SMOD], junior), {}, G), false, 'also a Senior Mod');
   assert.equal(kit.isJuniorOnly(m([JMOD], [...junior, P.Administrator]), {}, G), false);
   assert.equal(kit.isJuniorOnly(m([SMOD], [...junior, P.BanMembers]), {}, G), false);
   assert.equal(kit.isJuniorOnly(m([LEGACY], junior), {}, G), false, 'the retired role is no tier (its own Discord permissions still apply)');
 });
 
-test('appeals: a Junior Mod decides the appeals of timeouts only', () => {
+test('appeals: a Mod decides the appeals of timeouts only', () => {
   const c = (action) => ({ n: 1, action, by: 'x' });
   assert.equal(decideRefusal(c('timeout'), 'me', { isMod: true, junior: true }), null);
   for (const a of ['quarantine', 'ban', 'kick']) assert.match(decideRefusal(c(a), 'me', { isMod: true, junior: true }), /timeout appeals only/, a);
@@ -77,8 +79,10 @@ const live = () => [
   // never touched: #council, #horizon-team, the retired Team-only channels and a channel only the Team sees
   { id: GOVERNANCE.channels.council, name: 'council', type: 0, position: 4, permission_overwrites: [ow(G, '0', bits(P.ViewChannel)), ow(LEGACY, VIEW_SEND), ow(COUNCIL, VIEW_SEND)] },
   { id: ELECTIONS.channels.team, name: 'horizon-team', type: 0, position: 5, permission_overwrites: [ow(LEGACY, bits(P.ViewChannel))] },
-  { id: [...UNMANAGED_CHANNEL_IDS][1], name: 'Archive', type: 4, position: 6, permission_overwrites: [ow(LEGACY, bits(P.ViewChannel))] },
-  { id: '905', name: 'in-archive', type: 0, parent_id: [...UNMANAGED_CHANNEL_IDS][1], position: 7, permission_overwrites: [ow(LEGACY, bits(P.ViewChannel))] },
+  { id: ARCHIVE_CATEGORY_ID, name: 'Archive', type: 4, position: 6, permission_overwrites: [ow(LEGACY, bits(P.ViewChannel))] },
+  { id: '905', name: 'in-archive', type: 0, parent_id: ARCHIVE_CATEGORY_ID, position: 7, permission_overwrites: [ow(LEGACY, bits(P.ViewChannel))] },
+  { id: GOVERNANCE.channels.polls, name: 'council-votes', type: 0, position: 7, permission_overwrites: [ow(LEGACY, bits(P.ViewChannel))] },
+  { id: [...UNMANAGED_CHANNEL_IDS][0], name: 'horizon-chat', type: 0, position: 7, permission_overwrites: [ow(LEGACY, bits(P.ViewChannel))] },
   { id: '906', name: 'team-only', type: 0, position: 8, permission_overwrites: [ow(G, '0', bits(P.ViewChannel)), ow(TEAM, bits(P.ViewChannel)), ow(LEGACY, '0', bits(P.SendMessages))] },
   // an old grant beyond any tier: Manage Webhooks; and a tier that already has its own, different overwrite
   { id: '907', name: 'hooks', type: 0, position: 9, permission_overwrites: [ow(LEGACY, bits(P.ViewChannel, P.ManageWebhooks))] },
@@ -121,24 +125,20 @@ test('the steps are the council\'s alone', () => {
   for (const s of ['mod-tier-roles', 'mod-tiers', 'mod-tiers-undo']) { assert.ok(STEPS.includes(s)); assert.deepEqual(WHO[s], ['council'], s); }
 });
 
-test('mod-tiers: the old role\'s overwrites go to the tiers, one overwrite per write; Junior Mod no posting where members can\'t; exclusions and conflicts are notes', async () => {
+test('mod-tiers: the old role\'s overwrites go to the tiers, one overwrite per write; Mod no posting where members can\'t; exclusions and conflicts are notes', async () => {
   const channels = live();
   const p = await plan('mod-tiers', ctxOf(mockRest(channels), freshState()));
   const by = Object.fromEntries(p.ops.map((o) => [`${o.channel}:${o.tier}`, o.body]));
-  // the staff category and channel: all three tiers see and write, as the old role did (Senior and Chief also in threads)
-  for (const ch of ['901', '902']) {
-    assert.deepEqual(by[`${ch}:juniormod`], { type: 0, allow: VIEW_SEND, deny: '0' }, ch);
-    for (const t of ['seniormod', 'chiefmod']) assert.deepEqual(by[`${ch}:${t}`], { type: 0, allow: bits(P.ViewChannel, P.SendMessages, P.SendMessagesInThreads), deny: '0' }, `${ch} ${t}`);
-  }
-  // read-only: no posting for Junior Mod (nothing left to write), Senior and Chief post and post in threads
+  // the staff category and channel (hidden): all three tiers get exactly what the old role had
+  for (const ch of ['901', '902']) for (const t of ['juniormod', 'seniormod', 'chiefmod']) assert.deepEqual(by[`${ch}:${t}`], { type: 0, allow: VIEW_SEND, deny: '0' }, `${ch} ${t}`);
+  // read-only: no posting for Mod (nothing left to write), Senior and Chief post and post in threads
   assert.equal(by['903:juniormod'], undefined);
   for (const t of ['seniormod', 'chiefmod']) assert.deepEqual(by[`903:${t}`], { type: 0, allow: bits(P.SendMessages, P.SendMessagesInThreads), deny: '0' });
-  assert.ok(p.notes.some((n) => /server-chat.*Junior Mod does not get posting/.test(n)));
-  // a language chat outside LAYOUT: all three see it; Senior and Chief may post there
-  assert.deepEqual(by['904:juniormod'], { type: 0, allow: bits(P.ViewChannel), deny: '0' });
-  assert.deepEqual(by['904:seniormod'], { type: 0, allow: bits(P.ViewChannel, P.SendMessages, P.SendMessagesInThreads), deny: '0' });
+  assert.ok(p.notes.some((n) => /server-chat.*Mod does not get posting/.test(n)));
+  // a hidden language chat outside LAYOUT: all three see it, exactly as the old role did; nothing more in a private room
+  for (const t of ['juniormod', 'seniormod', 'chiefmod']) assert.deepEqual(by[`904:${t}`], { type: 0, allow: bits(P.ViewChannel), deny: '0' }, t);
   // nothing on the excluded channels, the Team-only one, the beyond-tier grant, or over a tier's own overwrite
-  for (const ch of [GOVERNANCE.channels.council, ELECTIONS.channels.team, ...UNMANAGED_CHANNEL_IDS, '905', '906', '907', '909']) assert.ok(!p.ops.some((o) => o.channel === ch), ch);
+  for (const ch of [GOVERNANCE.channels.council, GOVERNANCE.channels.polls, ELECTIONS.channels.team, ARCHIVE_CATEGORY_ID, ...UNMANAGED_CHANNEL_IDS, '905', '906', '907', '909']) assert.ok(!p.ops.some((o) => o.channel === ch), ch);
   assert.ok(!p.ops.some((o) => o.channel === '908' && o.tier === 'seniormod'));
   assert.ok(p.ops.some((o) => o.channel === '908' && o.tier === 'juniormod'), 'the other tiers on that channel still get theirs');
   for (const re of [/council.*left alone/, /horizon-team.*left alone/, /in-archive.*left alone/, /team-only.*only the Team or the council/, /hooks.*ManageWebhooks/, /pinned-by-hand.*seniormod already has a different overwrite/]) assert.ok(p.notes.some((n) => re.test(n)), String(re));
@@ -167,7 +167,7 @@ test('mod-tiers apply: PUT per overwrite, recorded; drift refuses; the undo remo
   assert.equal((await plan('mod-tiers', ctxOf(rest, state))).ops.length, 0);
   // someone changed one tier overwrite by hand: the undo leaves that one, removes the rest
   const hand = channels.find((c) => c.id === '904').permission_overwrites.find((o) => o.id === SMOD);
-  hand.allow = bits(P.ViewChannel);
+  hand.allow = bits(P.ViewChannel, P.SendMessages);
   const u = await plan('mod-tiers-undo', ctxOf(rest, state));
   assert.ok(u.notes.some((n) => /deutsch.*changed since Kira wrote it/.test(n)));
   assert.ok(u.ops.every((o) => o.kind === 'delete' && o.do === 'dropTierOverwrite'));
@@ -180,7 +180,7 @@ test('mod-tiers apply: PUT per overwrite, recorded; drift refuses; the undo remo
 
 test('mod-tier-roles: only the tiers, only their permissions; Team, Founder and the rest are not in the plan', async () => {
   const roles = [
-    { id: JMOD, name: '🛡️ Junior Mod', permissions: bits(P.ManageMessages), position: 5 },
+    { id: JMOD, name: '🛡️ Mod', permissions: bits(P.ManageMessages), position: 5 },
     { id: SMOD, name: '🛡️ Senior Mod', permissions: '0', position: 6 },
     { id: TEAM, name: '🌌 Horizon Team', permissions: '0', color: 1, position: 7 },
     { id: '1559251767860920370', name: '👑 Founder', permissions: '0', position: 8 },
@@ -193,7 +193,7 @@ test('mod-tier-roles: only the tiers, only their permissions; Team, Founder and 
   assert.ok(!p.ops.some((o) => o.do === 'createRole'));
 });
 
-test('Kira acting as Administrator never stands in for the member: a Junior Mod is refused kick, ban, unban, lock, slowmode and quarantine', async () => {
+test('Kira acting as Administrator never stands in for the member: a Mod is refused kick, ban, unban, lock, slowmode and quarantine', async () => {
   const { handlers: moderation } = await import('../src/features/moderation.js');
   const { handlers: cases } = await import('../src/features/modcases.js');
   const junior = [P.ManageMessages, P.ModerateMembers, P.ManageThreads, P.ViewAuditLog];
@@ -218,4 +218,50 @@ test('Kira acting as Administrator never stands in for the member: a Junior Mod 
   widened.member.permissions = new PermissionsBitField(junior);
   await moderation.kick(widened);
   assert.match(widened.said.at(-1), /Only a Senior Mod/);
+});
+
+test('mod-tiers and the layout agree: on LAYOUT\'s channels, what the step copies from the old role is what `layout` wants for each tier', async () => {
+  const { LAYOUT } = await import('../src/config.js');
+  const { overwrites } = await import('../src/permissions.js');
+  const spec = (key) => LAYOUT.flatMap((g) => g.channels.map((c) => ({ c, g }))).find((x) => x.c.key === key);
+  // the old role's overwrite as the layout gave it before 2026-11-23, per kind of channel
+  const OLD = {
+    modlog: bits(P.ViewChannel, P.SendMessages), appeal: bits(P.ViewChannel), dutch: bits(P.ViewChannel),
+    serverchat: bits(P.SendMessages), contributors: bits(P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads),
+  };
+  const roles = { team: TEAM, dutch: '1569411969872699393', quarantined: '5' };
+  for (const [key, allow] of Object.entries(OLD)) {
+    const { c, g } = spec(key);
+    const wanted = overwrites({ everyone: G, kira: '1', owner: '2', roles }, c, g.staff);
+    const ch = { id: '1', name: key, type: 0, permission_overwrites: [...wanted.filter((o) => o.id === G).map((o) => ({ id: G, type: 0, allow: bits(...(o.allow ?? [])), deny: bits(...(o.deny ?? [])) })), ow(LEGACY, allow)] };
+    for (const [tier, id] of Object.entries(MOD_TIERS.roles)) {
+      const layoutWants = wanted.find((o) => o.id === id);
+      const want = layoutWants ? { allow: bits(...(layoutWants.allow ?? [])), deny: bits(...(layoutWants.deny ?? [])) } : null;
+      const got = kit.tierOverwrite(tier, { allow, deny: '0' }, ch, G).want;
+      assert.deepEqual(got, want, `${key} ${tier}`);
+    }
+  }
+});
+
+test('mod-tiers apply: a tier overwrite that already equals the plan (a synced category copied it) is fine, and recorded', async () => {
+  const channels = live();
+  const rest = mockRest(channels);
+  const state = freshState();
+  const p = await plan('mod-tiers', ctxOf(rest, state));
+  const o = p.ops.find((x) => x.channel === '902' && x.tier === 'juniormod');
+  channels.find((c) => c.id === '902').permission_overwrites.push({ id: JMOD, type: 0, ...o.body, type: 0 });
+  const out = await apply(p, ctxOf(rest, state));
+  assert.equal(out.failed, null, JSON.stringify(out.failed));
+  assert.ok(state.modTiers.written[`902:${JMOD}`]);
+});
+
+test('batch undo: a first-rank Mod lifts a timeout but not a quarantine', async () => {
+  const batch = await import('../src/features/batchmod.js');
+  const { state } = await import('../src/core.js');
+  state.modcases ??= { cases: {}, appeals: {}, quarantined: {}, seq: 0 };
+  const cases = (state.modcases.cases ??= {});
+  cases[90] = { n: 90, userId: 'u', action: 'flag', batch: { auto: true, actionCase: 91, category: 'spam' } };
+  cases[91] = { n: 91, userId: 'u', action: 'quarantine' };
+  assert.match(await batch.undo(90, 'junior', { senior: false }), /needs a Senior Mod/);
+  assert.equal(cases[90].batch.undone, undefined, 'nothing undone');
 });

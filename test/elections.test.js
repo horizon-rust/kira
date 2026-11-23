@@ -132,7 +132,7 @@ test('a mod election: posted in #mod-chat with the ping, turnout not names, the 
   assert.equal(members.get(CAND).log[0][2], `Election ${d.id}`);
   const result = sent.find(([c, x]) => c === MODS && /Passed/.test(x.content))[1];
   assert.equal(result.components[0].components[0].label, 'Veto (council)');
-  assert.match(lastSent(GOVERNANCE.channels.polls).content, new RegExp(`<@${CAND}> elected 🛡️ Junior Mod`));
+  assert.match(lastSent(GOVERNANCE.channels.polls).content, new RegExp(`<@${CAND}> elected 🛡️ Mod`));
   assert.equal(publicView(decisions()).find((x) => x.type === 'election').ballots, null, 'no ballots in public');
 });
 

@@ -76,7 +76,7 @@ test('/apply: refusals in words, from the staff side\'s reasons; closed when the
   hooks.setStaffSide({ canApply: async () => ({ ok: false, why: 'cooldown', retryAt }), issueApplyLink: async () => assert.fail('not asked') });
   const cool = slash('mod');
   await feature.handlers.apply(cool);
-  assert.equal(cool.said[0].content, `You can apply for 🛡️ Junior Mod again from <t:${retryAt / 1000}:D>.`);
+  assert.equal(cool.said[0].content, `You can apply for 🛡️ Mod again from <t:${retryAt / 1000}:D>.`);
   assert.match(kit.refusal('open', 'support'), /still waiting/);
   assert.match(kit.refusal('has-role', 'team'), /already have 🌌 Horizon Team/);
 });

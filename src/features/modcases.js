@@ -378,7 +378,7 @@ async function onWaitingButton(i) {
   const a = mc.appeals[i.customId.split(':')[2]];
   const c = a && mc.cases[a.case];
   if (!a || !c) return i.reply(ephemeral('That appeal is gone.'));
-  if (c.action === 'mcban' ? !kit.MC_OPS.includes(i.user.id) : !isStaff(i.member) || (decider(i).junior && c.action !== 'timeout')) return i.reply(ephemeral('Only the mods (the ops, for Minecraft; a Junior Mod, timeouts only).'));
+  if (c.action === 'mcban' ? !kit.MC_OPS.includes(i.user.id) : !isStaff(i.member) || (decider(i).junior && c.action !== 'timeout')) return i.reply(ephemeral('Only the mods (the ops, for Minecraft; a Mod, timeouts only).'));
   try { kit.setWaiting(a, a.status !== 'waiting'); } catch (e) { if (e.expose) return i.reply(ephemeral(e.message)); throw e; }
   save();
   await i.update({ components: [decisionRow(c, a)] });

@@ -288,7 +288,7 @@ export function decideRefusal(c, deciderId, { isMod = false, junior = false } = 
   if (c.action === 'mcban') {
     if (!MC_OPS.includes(deciderId)) return 'Minecraft appeals are decided by the server\'s ops.';
   } else if (!isMod) return 'Only the mods decide appeals.';
-  else if (junior && c.action !== 'timeout') return 'A Junior Mod decides timeout appeals only: a Senior Mod or the Chief of Mods decides this one.';
+  else if (junior && c.action !== 'timeout') return 'A Mod decides timeout appeals only: a Senior Mod or the Chief of Mods decides this one.';
   if (c.by && c.by !== KIRA && c.by === deciderId) return `You acted on case #${c.n}: another mod decides its appeal.`;
   return null;
 }

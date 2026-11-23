@@ -61,7 +61,7 @@ const reset = () => {
   t._test.limiter.prune(Date.now() + 10 * 3_600_000);
 };
 
-test('the config: hexforge-horizons, managed by azetech; Senior Mods, the Chief of Mods and Ludovic are the staff (not Junior Mods)', () => {
+test('the config: hexforge-horizons, managed by azetech; Senior Mods, the Chief of Mods and Ludovic are the staff (not Mods of the first rank)', () => {
   const hex = TEAMS.list.find((x) => x.key === 'hexforge');
   assert.deepEqual(hex, { key: 'hexforge', name: 'hexforge-horizons', role: HEX, managers: [AZETECH] });
   assert.deepEqual(TEAMS.staffRoles, ['1574263940219928696', '1566825954792181864', '1559251767860920370']);
@@ -128,7 +128,7 @@ test('a manager reaches only their own team; the staff reach every team', () => 
     assert.match(pick(id, null, r).why, /Pick the team: `hexforge`, `other`/, id);
   }
   assert.match(pick('stranger', 'hexforge', [ORG.roles.support]).why, /don't manage/);
-  assert.match(pick('junior', 'hexforge', [ORG.roles.juniormod]).why, /don't manage/, 'a Junior Mod gives no team role');
+  assert.match(pick('junior', 'hexforge', [ORG.roles.juniormod]).why, /don't manage/, 'a Mod gives no team role');
 });
 
 test('mods run it on any team role through the command', async () => {

@@ -11,10 +11,10 @@ const { OWNER_ID } = await import('../src/config.js');
 const { openStaffStore } = await import('../src/staff-store.js');
 const { counters, series } = await import('../src/staff-counters.js');
 
-test('the Team role opens /staff/team, any moderator tier /staff/mod (never the retired 🛡️ Mod), Ludovic both', () => {
+test('the Team role opens /staff/team, any moderator tier /staff/mod (never the retired 🛡️ Mod (legacy)), Ludovic both', () => {
   assert.deepEqual(dashboardsFor('5', ['1564768999655481485']), ['team']);
   for (const tier of ['1574263454804746270', '1574263940219928696', '1566825954792181864']) assert.deepEqual(dashboardsFor('5', [tier]), ['mod'], tier);
-  assert.deepEqual(dashboardsFor('5', ['1559242168864997537']), [], 'the retired 🛡️ Mod opens nothing');
+  assert.deepEqual(dashboardsFor('5', ['1559242168864997537']), [], 'the retired 🛡️ Mod (legacy) opens nothing');
   assert.deepEqual(dashboardsFor('5', ['1574263454804746270', '1564768999655481485']), ['team', 'mod']);
   assert.deepEqual(dashboardsFor('5', ['123']), []);
   assert.deepEqual(dashboardsFor(OWNER_ID, []), ['team', 'mod']);

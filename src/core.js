@@ -45,7 +45,7 @@ export const isStaff = (member) => !!member?.permissions?.has(P.ManageMessages);
 // bans, quarantines, appeals other than a timeout's, Kira's own switches). Kira acting as Administrator never stands in
 // for the member's own rank.
 export const isSeniorStaff = (member) => isStaff(member) && !isJuniorOnly(member, state.roles, GUILD_ID);
-// The moderator tiers' role ids, for pings and exemptions (never the retired 🛡️ Mod).
+// The moderator tiers' role ids, for pings and exemptions (never the retired 🛡️ Mod (legacy)).
 export const modRoleIds = () => allTierIds(state.roles, GUILD_ID);
 export const modPing = () => modRoleIds().map((id) => `<@&${id}>`).join(' ');
 export const clip = (s, n = 1000) => ((s ?? '').length > n ? s.slice(0, n - 1) + '…' : s) || '*(no text)*';

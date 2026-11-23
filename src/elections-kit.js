@@ -3,7 +3,7 @@
 // Kira can measure, quorum, the count (a single candidate, an approval ballot, a run-off), when a result is locked,
 // the 30-day cooldown, the cap on open elections, the veto window, the seats and the monthly reminders.
 //
-// A body is a set of voters: 'mods' (🛡️ Junior Mod, 🛡️ Senior Mod and 🛡️ Chief of Mods), 'team' (🌌 Horizon Team), 'op' (the mods and the
+// A body is a set of voters: 'mods' (🛡️ Mod, 🛡️ Senior Mod and 🛡️ Chief of Mods), 'team' (🌌 Horizon Team), 'op' (the mods and the
 // 🧭 Server lead), or 'group:<key>' (the group's active members and the Team). The council votes by poll, not here.
 
 export const HOUR = 3_600_000;
@@ -27,8 +27,8 @@ export const RULES = {
 // starters: who may start it ('mods', 'team', 'council', 'lead' = the group's current lead, 'lead-server').
 // seats: how many may hold it (null: no limit). threshold: 'simple' | 'two-thirds'.
 export const POSTS = {
-  // Post 'mod' (its key stays for the decisions log): an elected moderator starts as 🛡️ Junior Mod (owner, 2026-11-23).
-  mod: { label: '🛡️ Junior Mod', role: 'juniormod', body: () => 'mods', threshold: 'simple', starters: ['mods', 'council'], seats: null },
+  // Post 'mod' (its key stays for the decisions log): an elected moderator starts as 🛡️ Mod (owner, 2026-11-23).
+  mod: { label: '🛡️ Mod', role: 'juniormod', body: () => 'mods', threshold: 'simple', starters: ['mods', 'council'], seats: null },
   chiefmod: { label: '🛡️ Chief of Mods', role: 'chiefmod', body: () => 'mods', threshold: 'simple', starters: ['mods', 'council'], seats: 1 },
   op: { label: 'Official server operator', role: null, body: () => 'op', threshold: 'simple', starters: ['lead-server', 'chiefmod', 'council'], seats: null },
   lead: { label: '🧭 Group lead', role: (g) => `lead-${g}`, body: (g) => `group:${g}`, threshold: 'simple', starters: ['lead', 'team', 'council'], seats: 1, group: true },
@@ -47,7 +47,7 @@ export function kindsOf(roleIds, ids, { council = false } = {}) {
   const has = (k) => !!ids[k] && roleIds.has(ids[k]);
   const out = new Set();
   if (has('juniormod') || has('seniormod') || has('chiefmod')) out.add('mods');
-  if (has('seniormod') || has('chiefmod')) out.add('seniormods'); // what a Junior Mod doesn't do (owner, 2026-11-23)
+  if (has('seniormod') || has('chiefmod')) out.add('seniormods'); // what a Mod doesn't do (owner, 2026-11-23)
   if (has('chiefmod')) out.add('chiefmod');
   if (has('team')) out.add('team');
   if (council) out.add('council');

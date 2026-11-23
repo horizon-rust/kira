@@ -18,7 +18,7 @@ const ephemeral = (content, extra = {}) => ({ content, flags: MessageFlags.Ephem
 
 export const isDeclared = (id) => kit.isDeclared(age().declared, id);
 // Whether giving `roleKey` needs a declaration first (always false while the switch is off).
-// 'mod' (an application, an election's post): 🛡️ Junior Mod, which it now gives.
+// 'mod' (an application, an election's post): 🛡️ Mod, which it now gives.
 export const required = (roleKey) => enabled() && AGE.roles.includes(roleKey === 'mod' ? 'juniormod' : roleKey);
 
 export const commands = enabled() ? [

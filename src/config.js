@@ -95,13 +95,13 @@ export const ROLES = [
   // recolours or moves it; `/kira-setup step:role-definitions` (the council) may only bring its permissions back to
   // these, which are the live ones of 2026-11-23.
   {
-    key: 'juniormod', bind: true, name: '🛡️ Junior Mod',
+    key: 'juniormod', bind: true, name: '🛡️ Mod',
     about: 'moderators for the day-to-day: warnings, deleting messages, threads, timeouts and timeout appeals. Kicks, bans and quarantines go to a Senior Mod or the Chief of Mods.',
     permissions: ['ViewAuditLog', 'ModerateMembers', 'ManageMessages', 'ManageThreads'],
   },
   {
     key: 'seniormod', bind: true, name: '🛡️ Senior Mod',
-    about: 'moderators who also kick and ban, and take what a Junior Mod escalates.',
+    about: 'moderators who also kick and ban, and take what a Mod escalates.',
     permissions: ['ViewAuditLog', 'ManageNicknames', 'KickMembers', 'BanMembers', 'ModerateMembers', 'ManageMessages', 'BypassSlowmode', 'ManageThreads', 'MuteMembers', 'DeafenMembers', 'MoveMembers', 'UseEmbeddedActivities', 'UseExternalApps', 'ManageChannels', 'ManageRoles'],
   },
   // Ludovic, 2026-11-02: pointofpressure leads the mods. The owner, 2026-11-23: a Senior Mod's permissions.
@@ -125,7 +125,7 @@ export const ROLES = [
 // (renamed by nobody) until it can go without taking something away from someone.
 export const RETIRED_ROLES = ['videos', 'beatmaker', 'rapper', 'singer', 'youtuber', 'editor', 'designer'];
 
-// The moderator tiers' role ids on Horizon's server (src/mod-tiers-kit.js). `legacy`: the retired 🛡️ Mod. Kira never
+// The moderator tiers' role ids on Horizon's server (src/mod-tiers-kit.js). `legacy`: the retired 🛡️ Mod (legacy). Kira never
 // binds, makes, gives, pings or exempts it, and never deletes it either: a person does, by hand. Setup only forgets
 // its old binding (state.roles.mod); /kira-setup step:mod-tiers copies its channel overwrites to the tiers.
 export const MOD_TIERS = {
@@ -160,6 +160,8 @@ export const PINNED_GENERAL_CHAT_ID = GUILD_ID === HORIZON_GUILD_ID ? GENERAL_CH
 export const FORMER_HORIZON_CHAT_ID = '1559242412121919620';
 // These channels keep their history and are managed outside Kira's layout.
 export const UNMANAGED_CHANNEL_IDS = new Set([FORMER_HORIZON_CHAT_ID, '1559251825683730614']);
+// The Archive category (2026-11-22): its channels are read-only history. /kira-setup step:mod-tiers never touches it.
+export const ARCHIVE_CATEGORY_ID = '1573935978421293157';
 
 export const isRetiredChannel = (ch) => UNMANAGED_CHANNEL_IDS.has(ch?.id) || UNMANAGED_CHANNEL_IDS.has(ch?.parentId);
 
@@ -582,8 +584,8 @@ export const APPLY = {
   perHour: 3, // links asked for per member an hour (each one voids the one before)
   roles: {
     support: { label: '🤝 Support', intro: 'Start in #support: you can answer in every post there, tag posts ✅ solved and close them (`/done` works on any post). Kira gives a first answer on new posts; yours is the one that counts.' },
-    // An accepted Mod application gives 🛡️ Junior Mod (owner, 2026-11-23; src/features/apply.js).
-    mod: { label: '🛡️ Junior Mod', intro: 'Start in #mod-chat: you can warn and time out members, delete messages and manage threads, and #mod-log, #reports and #mod-mail are open to you. Kicks, bans and quarantines go to a Senior Mod or the Chief of Mods.' },
+    // An accepted Mod application gives 🛡️ Mod (owner, 2026-11-23; src/features/apply.js).
+    mod: { label: '🛡️ Mod', intro: 'Start in #mod-chat: you can warn and time out members, delete messages and manage threads, and #mod-log, #reports and #mod-mail are open to you. Kicks, bans and quarantines go to a Senior Mod or the Chief of Mods.' },
     team: { label: '🌌 Horizon Team', intro: 'Start in #horizon-team. Only the Discord role was given: access to the GitHub organisation or its teams is set up by Ludovic by hand, and he has been told.' },
   },
 };
@@ -719,7 +721,7 @@ export const ELECTIONS = {
   // Free actions: who gives which role through `/grant` (GOVERNANCE.md 2.1). by: 'mods' or 'lead-<group>'; the
   // council may give any of them too.
   grants: {
-    support: { role: '1565697648269205699', label: '🤝 Support', by: 'seniormods' }, // not a Junior Mod (owner, 2026-11-23)
+    support: { role: '1565697648269205699', label: '🤝 Support', by: 'seniormods' }, // not a Mod (owner, 2026-11-23)
     'modding-team': { role: '1569334141508653157', label: '🧩 Horizon Modding Team', by: 'lead-modding' },
   },
   searchPaceMs: 2_200, // between two GitHub searches (30 a minute)
@@ -786,7 +788,7 @@ export const TEAMS = {
   list: [
     { key: 'hexforge', name: 'hexforge-horizons', role: '1567230973094002818', managers: ['1308764088444260455'] }, // azetech
   ],
-  staffRoles: [MOD_TIERS.roles.seniormod, MOD_TIERS.roles.chiefmod, ORG.roles.owner], // not Junior Mod (owner, 2026-11-23)
+  staffRoles: [MOD_TIERS.roles.seniormod, MOD_TIERS.roles.chiefmod, ORG.roles.owner], // not Mod (owner, 2026-11-23)
   quarantinedRole: '1566489487654002763', // 🔒 Quarantined, when state.roles doesn't have it
   perHour: 30,                            // changes per member an hour
 };

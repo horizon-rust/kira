@@ -343,8 +343,11 @@ test('rolesDiff: a moderator tier is found by its pinned id only; only its permi
   // a role with its name but another id is never adopted; a missing tier is never made
   assert.deepEqual(rolesOps({ roles: [junior], live: [{ ...live[0], id: '999', name: junior.name }], state: { roles: { juniormod: '999' } } }), []);
   assert.deepEqual(rolesOps({ roles: [junior], live: [], state: { roles: {} } }), []);
-  // the retired 🛡️ Mod is not in ROLES: nothing compares, makes or renames it
-  assert.equal(ROLES.some((r) => r.key === 'mod' || r.name === '🛡️ Mod'), false);
+  // the retired role (its own id) is not in ROLES: nothing compares, makes or renames it. The name 🛡️ Mod now belongs to
+  // the first rank, which is bound by id: a role named so under another id (the retired one) is never taken for it.
+  assert.equal(ROLES.some((r) => r.key === 'mod'), false);
+  assert.deepEqual(ROLES.filter((r) => r.name === '🛡️ Mod').map((r) => [r.key, r.bind]), [['juniormod', true]]);
+  assert.deepEqual(rolesOps({ roles: [junior], live: [{ ...live[0], id: '1559242168864997537', name: '🛡️ Mod' }], state: { roles: { juniormod: '1559242168864997537' } } }), []);
 });
 
 test('texts: mentions resolve by the name without its decoration and by the names a channel had', () => {

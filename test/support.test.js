@@ -56,7 +56,7 @@ test('the forum: in Horizon after general chat, before #bugs, a template, a solv
   for (const t of ['launcher', "can't start", 'performance', 'account', 'multiplayer', 'other']) assert.ok(spec.tags.some(([, name]) => name === t), t);
   assert.ok(!Object.keys(GITHUB.forums).includes('horizonsupport'), 'support posts never become issues');
   const roles = ROLES.map((r) => r.key);
-  assert.ok(roles.indexOf('support') < roles.indexOf('juniormod'), '🤝 Support sits below 🛡️ Junior Mod');
+  assert.ok(roles.indexOf('support') < roles.indexOf('juniormod'), '🤝 Support sits below 🛡️ Mod');
   assert.equal(ROLES.find((r) => r.key === 'support').permissions, undefined, 'no server-wide permission');
 });
 
