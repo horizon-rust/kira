@@ -82,8 +82,9 @@ function checkRoleIds(ctx, keys, what) {
   const bad = keys.map((k) => [k, ctx.state.roles?.[k] && otherClaim(claims, k, ctx.state.roles[k])]).filter(([, o]) => o);
   if (bad.length) throw new Refused(`${bad.map(([k, o]) => `binding for role ${k} points at ${o}`).join('; ')}: ${what} not planned`);
 }
-// A channel Kira's state binds to a layout key, by setup (`channels`) or found by name (`ownChannels`).
-const isBound = (state, id) => [state.channels, state.ownChannels].some((m) => Object.values(m ?? {}).includes(id));
+// A channel Kira's state binds to an active layout key (retired keys `horizonchat` / `ludovic` are ignored), by setup (`channels`) or found by name (`ownChannels`).
+const RETIRED_STATE_KEYS = new Set(['horizonchat', 'ludovic']);
+const isBound = (state, id) => [state.channels, state.ownChannels].some((m) => Object.entries(m ?? {}).some(([k, v]) => !RETIRED_STATE_KEYS.has(k) && v === id));
 
 async function planLayout(ctx) {
   checkRoleIds(ctx, Object.keys(ctx.state.roles ?? {}), 'the layout (its permission overwrites name these roles)');

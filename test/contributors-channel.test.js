@@ -27,9 +27,11 @@ function can(roles, perm, ow) {
   return allowed;
 }
 
-test('#contributors leads Development (then #modding, #dev-updates, #horizon-team, #kira-handoffs), with its topic, and is a default channel', () => {
+test('#contributors leads Development (then #modding, #dev-updates), with private Team channels in Team, and is a default channel', () => {
   const contributing = LAYOUT.find((g) => g.key === 'contributing').channels.map((c) => c.key);
-  assert.deepEqual(contributing, ['contributors', 'modding', 'updates', 'horizonteam', 'kirahandoffs']);
+  assert.deepEqual(contributing, ['contributors', 'modding', 'updates']);
+  const team = LAYOUT.find((g) => g.key === 'team').channels.map((c) => c.key);
+  assert.deepEqual(team, ['horizonteam', 'kirahandoffs']);
   assert.equal(spec.type, 'text');
   assert.deepEqual(spec.writers, ['contributor', 'team']);
   assert.equal(spec.topic, "Where Horizon's contributors talk. Everyone can read. To write: have a merged PR, then `/link-github` + `/verify-github`.");

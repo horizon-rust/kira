@@ -11,8 +11,9 @@ import { channelData, onboardingBody } from '../src/setup-steps.js';
 const id = (n) => String(800000000000000000n + BigInt(n));
 const KIRA = id(1), OWNER = id(2), POSTER = id(3), LIMITED = id(4), QUARANTINE = id(5);
 // The moderator tiers by their pinned ids (owner, 2026-11-23); the retired 🛡️ Mod (legacy) gets nothing from the layout.
-const JMOD = '1574263454804746270', SMOD = '1574263940219928696', TEAM = '1564768999655481485', CHIEF = '1566825954792181864';
+const JMOD = '1574263454804746270', SMOD = '1574263940219928696', TEAM = '1564768999655481485', CHIEF = '1566825954792181864', COUNCIL = '1569448235008004291';
 const SENIOR_POST = String(2048n | 274877906944n); // Send Messages and Send Messages in Threads
+const ANNOUNCE_POST = String(2048n | 8192n | 131072n); // Send Messages, Manage Messages, Mention Everyone
 const LEAD = '1569448246449930300', CONTRIBUTOR = '1559242162733056051';
 const LANGUAGE = {
   russian: '1569411948641001522', portuguese: '1569411949983305819', spanish: '1569411951111569443',
@@ -66,7 +67,9 @@ test('both layout planners preserve the recovered language and posting ACLs and 
   exact.dutch.push(member(CHANNEL_MODS.dutch[0], '2251816993562624'));
   const readonly = ['welcome', 'rules', 'faq', 'announcements', 'releases', 'halloffame', 'updates', 'serverchat'];
   for (const key of readonly) {
-    exact[key] = [role(everyone, '0', '377957124096'), role(TEAM, '2048'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), quarantine];
+    exact[key] = key === 'announcements'
+      ? [role(everyone, '0', '377957124096'), role(TEAM, ANNOUNCE_POST), role(COUNCIL, ANNOUNCE_POST), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), quarantine]
+      : [role(everyone, '0', '377957124096'), role(TEAM, '2048'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), quarantine];
     if (key !== 'serverchat') exact[key].push(bot, member(POSTER, '2048'), member(LIMITED, '0', '2048'));
   }
   const recorded = { ...exact,
@@ -120,7 +123,7 @@ test('CLI channel data keeps existing read-only member overwrites from the Disco
   const data = channelData({ spec, cat: { id: id(30) }, state: { channels: {} }, existing, quarantine: QUARANTINE,
     overwrites: overwrites(ids, spec, false, { existing }),
   });
-  assert.deepEqual(restOverwrites(data.permissionOverwrites), [role(everyone, '0', '377957124096'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), role(TEAM, '2048'), member(POSTER, '2048', '16384'), quarantine]);
+  assert.deepEqual(restOverwrites(data.permissionOverwrites), [role(everyone, '0', '377957124096'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), role(TEAM, ANNOUNCE_POST), role(COUNCIL, ANNOUNCE_POST), member(POSTER, '2048', '16384'), quarantine]);
 });
 
 test('a copy keeps its own New videos ping option', () => {
@@ -166,6 +169,10 @@ test('step layout: the locked voice channel 🎙️ ludovic is in the plan as a 
   const renamed = await plan('layout', ctx);
   assert.ok(!renamed.ops.some((o) => o.kind === 'delete') && renamed.notes.some((n) => /not deleted/.test(n)));
   live.find((c) => c.id === VOICE).name = '🎙️ ludovic';
+  // Retired state key (`ludovic`) does not block deleting the channel; an active layout key still blocks it.
+  state.channels.ludovic = VOICE;
+  assert.equal((await plan('layout', ctx)).ops.filter((o) => o.kind === 'delete').length, 1);
+  delete state.channels.ludovic;
   state.channels.something = VOICE;
   assert.ok(!(await plan('layout', ctx)).ops.some((o) => o.kind === 'delete'));
   delete state.channels.something;

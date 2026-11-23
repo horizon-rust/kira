@@ -28,7 +28,7 @@ const live1101 = JSON.parse(readFileSync(new URL('./fixtures/live-channels-2026-
 const specs = LAYOUT.flatMap((g) => g.channels);
 const spec = (key) => specs.find((c) => c.key === key);
 const group = (key) => LAYOUT.find((g) => g.key === key);
-const NEW_CHANNELS = [];
+const NEW_CHANNELS = ['create category Team'];
 // Made after 2026-11-01 (#modding, the mod-case channels, the two translation channels).
 const SKIPPED = ['appeal', 'joinleave', 'kirahandoffs', 'modactions', 'modding', 'modflags', 'translations', 'translationteams'];
 // Recorded, never moved or edited: outside their group's category (no-text) or managed by hand.
@@ -104,13 +104,12 @@ test('setup.js refuses a bad command line before it touches anything', () => {
   }
 });
 
-test('LAYOUT changes the 2026-11-22 v3 fixture by retyping #start-here, renaming the general chat and moving #kira-handoffs (2026-11-23) to Development', () => {
+test('LAYOUT changes the 2026-11-22 v3 fixture by retyping #start-here, renaming the general chat and creating Team (2026-11-23)', () => {
   const state = { channels: {}, roles: {} };
-  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), ['retype #👋・start-here: announcement → text', 'rename #💬・general → "💬・general-chat"', 'move #kira-handoffs to Development']);
+  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), ['retype #👋・start-here: announcement → text', 'rename #💬・general → "💬・general-chat"', 'create category Team']);
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /overwrites|topic of #(🚫・no-text|🌐・translation-teams)/.test(l)));
-  assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /category/.test(l)), 'no category to make, rename or reorder');
-  assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => / order /.test(l)), 'categories and channels in the live order');
-  // …found by name alone, with an empty state: only the channels added since would be created
+  assert.ok(layoutDiff({ layout: LAYOUT, live, state }).includes('category order differs'), 'Voice moved up above Development');
+  // …found by name alone, with an empty state: only the new Team category would be created
   assert.deepEqual(layoutDiff({ layout: LAYOUT, live, state }).filter((l) => l.startsWith('create')), NEW_CHANNELS);
 });
 
@@ -131,7 +130,7 @@ test('the names and types the live server has today', () => {
   assert.equal(name('honeypot'), '🚫・no-text');
   assert.equal(name('serverchat'), '🎮・server-chat');
   assert.equal(spec('welcome').type, 'text');
-  assert.deepEqual(LAYOUT.map((g) => g.category), ['Start here', 'Horizon', 'Community', 'Development', 'Languages', 'Voice', 'Staff']);
+  assert.deepEqual(LAYOUT.map((g) => g.category), ['Start here', 'Horizon', 'Community', 'Voice', 'Development', 'Languages', 'Team', 'Staff']);
   // gone from the public layout (2026-11-22): setup neither makes nor unhides them, and posts nothing there
   for (const key of ['introductions', 'horizoninfo', 'officialserver', 'gaming', 'horizonchat', 'ludovic']) assert.ok(!spec(key), key);
   // ids recorded from the live server
@@ -181,7 +180,7 @@ test('every channel of 2026-11-01 is still found by name alone (its old names ar
   }
   // SKIPPED: made after 2026-11-01, or not live
   assert.deepEqual(skipped.sort(), SKIPPED);
-  for (const g of LAYOUT.filter((g) => !g.keep)) {
+  for (const g of LAYOUT.filter((g) => !g.keep && g.key !== 'team')) {
     const then = findCategory(g, live1101, { channels: {} }), now = findCategory(g, live, { channels: {} });
     assert.ok(then && now, g.key);
     assert.equal(then.id, now.id, g.key);
@@ -263,13 +262,13 @@ test('keep categories (a kept, empty category such as Official server or Topics)
   const layout = [...LAYOUT, { key: 'smp', category: 'Official server', keep: true, channels: [] }, { key: 'topics', category: 'Topics', keep: true, channels: [] }];
   const state = { channels: {}, roles: {} };
   const gone = live.filter((c) => !['1566158354420736030', '1573936465371598878'].includes(c.id));
-  assert.ok(!layoutDiff({ layout, live: gone, state }).some((l) => /category/.test(l)), 'missing: not made');
+  assert.ok(!layoutDiff({ layout, live: gone, state }).some((l) => /Official server|Topics/.test(l)), 'missing kept categories: not made');
   const odd = structuredClone(live).map((c) => ({ ...c, permission_overwrites: [] }));
   Object.assign(odd.find((c) => c.id === '1573936465371598878'), { name: 'topics-old', position: 99 });
   Object.assign(odd.find((c) => c.id === '1566158354420736030'), { position: 0 });
   const wanted = (s, g, kind) => (kind === 'category' ? [{ id: GUILD_ID, type: 0, allow: '0', deny: '1024' }] : []);
   const lines = layoutDiff({ layout, live: odd, state, wantedOverwrites: wanted });
-  assert.ok(!lines.some((l) => /Topics|topics-old|Official server|category order/.test(l)), lines.join('\n'));
+  assert.ok(!lines.some((l) => /Topics|topics-old|Official server/.test(l)), lines.join('\n'));
   assert.ok(lines.some((l) => /^category Community: permission overwrites differ/.test(l)), 'other categories still compared');
   // setup.js: a keep group only records its category, and order() leaves its position alone
   const src = readFileSync(new URL('../src/setup.js', import.meta.url), 'utf8');
@@ -341,12 +340,20 @@ test('layoutDiff: topics (with their #mentions) and permission overwrites are co
   assert.deepEqual(overwriteLines([{ id: '1', type: 1, allow: '2048', deny: '0' }]), ['member:1 +2048 -0']);
 });
 
-test('rolesDiff: names, colours, hoist and permissions', () => {
+test('rolesDiff: names, colours, hoist and permissions (preserves Boost gradients)', () => {
   const roles = [{ id: 'r1', name: '🧪 Horizon Tester', color: 0, hoist: false, mentionable: false, permissions: '8' }];
   const lines = rolesDiff({ roles: ROLES.filter((r) => r.key === 'tester'), live: roles, state: { roles: { tester: 'r1' } } });
   assert.ok(lines.some((l) => /^permissions of role/.test(l)));
   assert.ok(lines.some((l) => /^colour of role/.test(l)));
   assert.ok(rolesDiff({ roles: ROLES.filter((r) => r.key === 'tester'), live: [], state: { roles: {} } })[0].startsWith('create role'));
+  // Boost Gradient / Holographic roles keep their colours rather than getting reset to a flat solid hex.
+  const teamSpec = ROLES.find((r) => r.key === 'team');
+  const bits = (names) => String(names.reduce((a, n) => a | PermissionFlagsBits[n], 0n));
+  const gradientTeam = { id: 'rt', name: teamSpec.name, color: 0x9e6bff, colors: { primary_color: 0x9e6bff, secondary_color: 0x9fc1ff, tertiary_color: null }, hoist: true, mentionable: false, permissions: bits(teamSpec.permissions) };
+  assert.deepEqual(rolesOps({ roles: [teamSpec], live: [gradientTeam], state: { roles: { team: 'rt' } } }), []);
+  const ownerSpec = ROLES.find((r) => r.key === 'owner');
+  const holoOwner = { id: 'ro', name: ownerSpec.name, color: 0xa9c9ff, colors: { primary_color: 0xa9c9ff, secondary_color: 0xffbbec, tertiary_color: 0xffc3a0 }, hoist: true, mentionable: false, permissions: '0' };
+  assert.deepEqual(rolesOps({ roles: [ownerSpec], live: [holoOwner], state: { roles: { owner: 'ro' } } }), []);
 });
 
 test('rolesDiff: a moderator tier is found by its pinned id only; only its permissions are compared; never made, renamed or recoloured', () => {

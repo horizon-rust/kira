@@ -342,7 +342,7 @@ async function serverGuide(guild) {
     enabled: true,
     welcome_message: {
       author_ids: [client.user?.id ?? OWNER_ID],
-      message: 'Welcome to Horizon! We’re building a community-led rewrite of Minecraft: Java Edition in Rust. Use the Resource Pages below to download Horizon, read the rules, and pick your roles — then come say hi in #general-chat. Unofficial fan project, not affiliated with Mojang or Microsoft.',
+      message: "Welcome to Horizon! We’re building a community-led rewrite of Minecraft: Java Edition in Rust. Use the Resource Pages below to download Horizon, read the rules, and pick your roles — then come say hi in #general-chat. Unofficial fan project, not affiliated with Mojang or Microsoft.",
     },
     new_member_actions: [
       action('showcase', 0, 'Check out player builds in #showcase', 'Screenshots, clips, builds, and mods made in Horizon', '🖼️'),
@@ -355,7 +355,6 @@ async function serverGuide(guild) {
       res('rules', 'Rules', 'Server rules and moderation guidelines', '📜'),
       res('faq', 'FAQ', 'Downloading, bug reports, contributing, and mods', '📋'),
       res('sponsors', 'Sponsors', 'Support Horizon on Open Collective and Sculk Hosting', '💚'),
-      res('releases', 'Releases', 'Game releases and changelogs', '📦'),
     ],
   };
   try {
