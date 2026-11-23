@@ -322,3 +322,26 @@ test('undo: every automatic action in #mod-log has an Undo button; a mod lifts t
     core.client.channels.cache.set('fr', { messages: { delete: async (id) => { deleted.push(id); } } });
   }
 });
+
+test('a queued removal sends no warning if its channel becomes private while deletion is pending', async () => {
+  const { promise: entered, resolve: start } = Promise.withResolvers();
+  const { promise: deleted, resolve: finish } = Promise.withResolvers();
+  const msg = message('bonjour je suis dans le chat avec vous', { channel: FORMER_HORIZON_CHAT_ID });
+  let visible = true;
+  core.client.channels.cache.set(msg.channelId, { guild: { roles: { everyone: {} } }, permissionsFor: () => ({ has: () => visible }) });
+  msg.delete = () => { start(); return deleted; };
+  verdicts = () => [{ verdict: 'remove', category: 'spam', rule: 1, reason: 'Spam', english: '', language: 'fr' }];
+  try {
+    await mod.moderate(msg);
+    const pending = mod._test.flushAll();
+    await entered;
+    visible = false;
+    finish();
+    await pending;
+    assert.equal(sent.length, 0);
+    assert.equal(logs.length, 0);
+  } finally {
+    finish();
+    core.client.channels.cache.delete(msg.channelId);
+  }
+});

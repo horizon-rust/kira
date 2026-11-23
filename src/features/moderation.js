@@ -251,11 +251,12 @@ export async function undo(i) {
   return null;
 }
 
-async function remove(msg, note, log, { strike = null } = {}) {
+async function remove(msg, note, log, { strike = null, parentId = msg.channel?.parentId } = {}) {
   await msg.delete().catch(() => {});
+  if (!canReviewChannel(msg.channelId, parentId)) return true;
   if (note) {
     const n = await msg.channel.send({ content: `<@${msg.author.id}> ${note}`, allowedMentions: { users: [msg.author.id] } }).catch(() => null);
-    if (n) setTimeout(() => n.delete().catch(() => {}), 12_000).unref?.();
+    if (n) setTimeout(() => { if (canReviewChannel(msg.channelId, parentId)) n.delete().catch(() => {}); }, 12_000).unref?.();
   }
   // Dangerous files are never restored; every other removal can be undone from #mod-log.
   const row = log && !msg.attachments.size ? undoable({ user: msg.author.id, tag: msg.author.tag, messages: [msg], strike }) : [];
@@ -491,7 +492,8 @@ async function aiAct({ msg, scope, parentId }, v, call) {
   }
   const lang = AI_NOTES[v.language] ? v.language : LANG_OF[scope] ?? 'en';
   batch.drop(msg.id); // removed: the batch lane won't read it again
-  await remove(msg, linkify(AI_NOTES[lang](v.rule), state));
+  await remove(msg, linkify(AI_NOTES[lang](v.rule), state), undefined, { parentId });
+  if (!canReviewChannel(msg.channelId, parentId)) return;
   // Repeat offenders: from the second removal in a day, the spam timeout ladder.
   const day = Date.now() - 864e5;
   const removals = [...(state.aiRemovals[msg.author.id] ?? []).filter((t) => t > day), Date.now()];
