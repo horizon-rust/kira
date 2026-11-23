@@ -47,16 +47,37 @@ test('the retired binding is dropped when Kira reads, reloads and saves her stat
   assert.equal(JSON.parse(readFileSync(process.env.KIRA_STATE, 'utf8')).roles.mod, undefined, 'and the file loses it');
 });
 
-test('a junior-only moderator: holds 🛡️ Mod and cannot ban; a Senior, the Chief, the Team or an admin is not', () => {
-  const m = (roles, perms = []) => ({ roles: { cache: new Map(roles.map((r) => [r, {}])) }, permissions: new PermissionsBitField(perms) });
+test('review 1: the senior gate is positive by role; the retired role, the first rank and a Discord permission never pass it', async () => {
+  const { isSeniorStaff, isStaff } = await import('../src/core.js');
+  const OWNER = (await import('../src/config.js')).OWNER_ID;
+  const m = (roles, perms = [], { guild = G, id = '5' } = {}) => ({ id, guild: { id: guild }, roles: { cache: new Map(roles.map((r) => [r, {}])) }, permissions: new PermissionsBitField(perms) });
   const junior = [P.ManageMessages, P.ModerateMembers, P.ManageThreads, P.ViewAuditLog];
-  assert.equal(kit.isJuniorOnly(m([JMOD], junior), {}, G), true);
-  assert.equal(kit.isJuniorOnly(m([JMOD, TEAM], junior), {}, G), false, 'also on the Team, by the role (whatever its permissions)');
-  assert.equal(kit.isJuniorOnly(m([JMOD, COUNCIL], junior), {}, G), false, 'also on the council');
-  assert.equal(kit.isJuniorOnly(m([JMOD, SMOD], junior), {}, G), false, 'also a Senior Mod');
-  assert.equal(kit.isJuniorOnly(m([JMOD], [...junior, P.Administrator]), {}, G), false);
-  assert.equal(kit.isJuniorOnly(m([SMOD], [...junior, P.BanMembers]), {}, G), false);
-  assert.equal(kit.isJuniorOnly(m([LEGACY], junior), {}, G), false, 'the retired role is no tier (its own Discord permissions still apply)');
+  const legacyPerms = [...junior, P.KickMembers, P.BanMembers, P.ManageChannels, P.ManageRoles];
+  const opts = { roles: {}, guildId: G, ownerId: OWNER };
+  // during the coexistence, and after the retired role is removed
+  assert.equal(kit.isSenior(m([LEGACY], legacyPerms), opts), false, 'the retired role alone, with every permission it had');
+  assert.equal(kit.isSenior(m([JMOD, LEGACY], legacyPerms), opts), false, 'a Mod who still holds the retired role (and its Ban Members)');
+  assert.equal(kit.isSenior(m([JMOD], junior), opts), false, 'a Mod after the retired role is gone');
+  assert.equal(kit.isSenior(m([JMOD], [...junior, P.BanMembers, P.Administrator]), opts), false, 'Ban Members or Administrator from anywhere else');
+  // a higher role, alone or with the first rank or the retired one
+  for (const r of [SMOD, CHIEF, TEAM, COUNCIL]) {
+    assert.equal(kit.isSenior(m([r]), opts), true, r);
+    assert.equal(kit.isSenior(m([JMOD, LEGACY, r], junior), opts), true, `${r} with the Mod and the retired role`);
+  }
+  assert.equal(kit.isSenior(m([], [], { id: OWNER }), opts), true, 'the configured owner');
+  // on another server: nothing, whatever the roles
+  for (const r of [SMOD, CHIEF, TEAM, COUNCIL]) assert.equal(kit.isSenior(m([r], legacyPerms, { guild: '999' }), opts), false, `${r} elsewhere`);
+  assert.equal(kit.isSenior(m([], [], { id: OWNER, guild: '999' }), opts), false, 'the owner elsewhere');
+  assert.equal(kit.isSenior(m([SMOD], [], { guild: null }), opts), false, 'no server at all');
+  // a copy of Kira: setup's state; never the retired id, even if the state names it
+  const copy = { roles: { seniormod: '11', team: LEGACY }, guildId: '42' };
+  assert.equal(kit.isSenior(m(['11'], [], { guild: '42' }), copy), true);
+  assert.equal(kit.isSenior(m([LEGACY], [], { guild: '42' }), copy), false);
+  // core: staff (Manage Messages) and senior by role, both
+  assert.equal(isSeniorStaff(m([SMOD], junior)), true);
+  assert.equal(isSeniorStaff(m([SMOD], [])), false, 'a Senior Mod role without Manage Messages is not staff');
+  for (const roles of [[LEGACY], [JMOD, LEGACY], [JMOD]]) assert.equal(isSeniorStaff(m(roles, legacyPerms)), false, String(roles));
+  assert.equal(isStaff(m([JMOD], junior)), true, 'a Mod keeps the day-to-day');
 });
 
 test('appeals: a Mod decides the appeals of timeouts only', () => {

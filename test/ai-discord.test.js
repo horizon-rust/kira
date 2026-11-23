@@ -147,7 +147,7 @@ test('no sources yet: no model call, passed to the team', async () => {
 test('/kira-ai: Ludovic and the mods only; off stops every answer at once, on brings them back', async () => {
   const replies = [];
   const interaction = (user, staff, action) => ({
-    user: { id: user }, member: { permissions: { has: () => staff } },
+    user: { id: user }, member: { permissions: { has: () => staff }, guild: { id: '1559227979002028052' }, roles: { cache: new Map(staff ? [['1574263940219928696', {}]] : []) } },
     options: { getString: () => action }, reply: async (p) => { replies.push(p); return p; },
   });
   await f.handlers['kira-ai'](interaction('random', false, 'off'));

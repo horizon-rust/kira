@@ -5,7 +5,7 @@
 // after 14 days without activity, with a DM a few days before. /move: maintainers place a card.
 import { SlashCommandBuilder, MessageFlags, MessageType } from 'discord.js';
 import { WORK, GITHUB, HUB } from '../config.js';
-import { client, state, save, channel, isStaff, isSeniorStaff } from '../core.js';
+import { client, state, save, channel, isSeniorStaff } from '../core.js';
 import { dataFile } from '../store.js';
 import { makeGitHub } from '../github.js';
 import { githubToken } from '../github-app.js';
@@ -77,12 +77,12 @@ export async function claim(user, member, n) {
     return `#${n} is still yours: the ${WORK.expireDays} days start again.`;
   }
   const holders = wk.heldOnGitHub(issue, loginOf(user.id));
-  if (holders.length && !isStaff(member)) return `#${n} is assigned to **${holders.join(', ')}** on GitHub: someone is on it. Pick another, or ask in the issue.`;
-  if (issue.labels.some((l) => l.name === WORK.label) && !isStaff(member)) return `#${n} already has the **${WORK.label}** label on GitHub: someone is on it. Ask in #general-chat.`;
+  if (holders.length && !isSeniorStaff(member)) return `#${n} is assigned to **${holders.join(', ')}** on GitHub: someone is on it. Pick another, or ask in the issue.`;
+  if (issue.labels.some((l) => l.name === WORK.label) && !isSeniorStaff(member)) return `#${n} already has the **${WORK.label}** label on GitHub: someone is on it. Ask in #general-chat.`;
   const wait = wk.cooldownLeft(work.githubAt?.[n], Date.now(), WORK.claimCooldownMs);
   if (wait) return `#${n} was claimed or unclaimed a moment ago: try again in ${Math.ceil(wait / 60_000)} min.`;
   // Per member, across issues (N1): a few claims at once, and a pause between two claims or unclaims.
-  if (!isStaff(member)) {
+  if (!isSeniorStaff(member)) {
     // An issue an open pull request already fixes doesn't count: a review can take days (rdbtCVS, 2026-10-30).
     const fixed = new Set((raw?.pulls ?? []).filter((p) => p.state === 'open').flatMap((p) => board.fixesIn(`${p.title}\n${p.body ?? ''}`)));
     const held = Object.entries(work.claims).filter(([k, c]) => c.user === user.id && !fixed.has(Number(k))).length;
@@ -126,10 +126,10 @@ async function release(n, why) {
 export async function unclaim(user, member, n) {
   const entry = work.claims[n];
   if (!entry || entry.releasing) return `#${n} isn't claimed on Discord.`;
-  if (entry.user !== user.id && !isStaff(member)) return `#${n} is claimed by **${entry.who}**: only they (or a mod) can unclaim it.`;
+  if (entry.user !== user.id && !isSeniorStaff(member)) return `#${n} is claimed by **${entry.who}**: only they (or a Senior Mod, the Chief of Mods or the Team) can unclaim it.`;
   const wait = wk.cooldownLeft(work.githubAt?.[n], Date.now(), WORK.claimCooldownMs);
   if (wait) return `#${n} was claimed a moment ago: you can unclaim it in ${Math.ceil(wait / 60_000)} min.`;
-  const pause = isStaff(member) ? 0 : wk.cooldownLeft(work.memberGithubAt?.[user.id], Date.now(), WORK.memberCooldownMs);
+  const pause = isSeniorStaff(member) ? 0 : wk.cooldownLeft(work.memberGithubAt?.[user.id], Date.now(), WORK.memberCooldownMs);
   if (pause) return `You claimed or unclaimed an issue a moment ago: try again in ${Math.ceil(pause / 1000)} s.`;
   // Marked before the first await, like claims (F2): a second unclaim in parallel finds nothing to release.
   entry.releasing = true;
@@ -424,7 +424,7 @@ export const handlers = {
     const card = board.find(snapshot, ref);
     if (!card) return i.reply(ephemeral(`#${n} isn't on the board (open issues and pull requests, and what closed in the last ${WORK.mergedDays} days).`));
     const mine = card.claim?.discordId === i.user.id;
-    if (!isStaff(i.member) && !mine) return i.reply(ephemeral('Only maintainers move cards (and you, on a card you claimed).'));
+    if (!isSeniorStaff(i.member) && !mine) return i.reply(ephemeral('Only maintainers move cards (and you, on a card you claimed).'));
     let result;
     try {
       result = board.move(work, snapshot, ref, i.options.getString('column'), nameOf(i.member, i.user));

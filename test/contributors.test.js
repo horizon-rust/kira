@@ -17,7 +17,7 @@ wb._test.setGitHub({ get: async (p) => ({ login: decodeURIComponent(p.split('/')
 const link = async (userId, username, { credit = null, member = null, staff = false } = {}) => {
   const out = [];
   await wb.handlers['link-github']({
-    user: { id: userId }, member: { permissions: { has: () => staff } },
+    user: { id: userId }, member: { permissions: { has: () => staff }, guild: { id: '1559227979002028052' }, roles: { cache: new Map(staff ? [['1574263940219928696', {}]] : []) } },
     options: { getUser: () => (member ? { id: member } : null), getString: () => username, getBoolean: () => credit },
     deferReply: async () => {}, editReply: async (m) => out.push(m.content), reply: async (m) => out.push(m.content),
   });

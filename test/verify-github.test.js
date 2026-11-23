@@ -58,7 +58,7 @@ work.links ??= {};
 const run = async (userId, { check = false, target = null, staff = false } = {}) => {
   const out = [];
   await c.handlers['verify-github']({
-    user: { id: userId }, member: { permissions: { has: () => staff } },
+    user: { id: userId }, member: { permissions: { has: () => staff }, guild: { id: '1559227979002028052' }, roles: { cache: new Map(staff ? [['1574263940219928696', {}]] : []) } },
     options: { getUser: () => (target ? { id: target } : null), getBoolean: () => check },
     deferReply: async () => {}, editReply: async (m) => out.push(m.content),
   });

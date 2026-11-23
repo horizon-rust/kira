@@ -39,7 +39,7 @@ work.verified = { kac: 'kacpherek', rdbt: 'rdbtCVS', rando: 'rando-gh' };
 const run = async (userId, sub, opts = {}, { staff = false } = {}) => {
   const out = [];
   await t.handlers.gh({
-    user: { id: userId }, member: { permissions: { has: () => staff } },
+    user: { id: userId }, member: { permissions: { has: () => staff }, guild: { id: '1559227979002028052' }, roles: { cache: new Map(staff ? [['1574263940219928696', {}]] : []) } },
     options: { getSubcommand: () => sub, getInteger: (k) => opts[k] ?? null, getString: (k) => opts[k] ?? null },
     deferReply: async () => {}, editReply: async (m) => out.push(m.content),
   });

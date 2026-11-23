@@ -1,7 +1,7 @@
 // What every feature module shares: the client, the state, channel lookup, the mod log.
 import { Client, GatewayIntentBits, Partials, EmbedBuilder, PermissionFlagsBits as P } from 'discord.js';
-import { channelBinding, GUILD_ID, UNMANAGED_CHANNEL_IDS } from './config.js';
-import { allTierIds, isJuniorOnly } from './mod-tiers-kit.js';
+import { channelBinding, GUILD_ID, OWNER_ID, UNMANAGED_CHANNEL_IDS } from './config.js';
+import { allTierIds, isSenior } from './mod-tiers-kit.js';
 import { load, save } from './store.js';
 
 export const state = load();
@@ -41,10 +41,11 @@ export function canReviewChannel(id, parentId) {
 }
 
 export const isStaff = (member) => !!member?.permissions?.has(P.ManageMessages);
-// The staff minus the junior-only moderators (src/mod-tiers-kit.js): for what Kira does beyond the day-to-day (kicks,
-// bans, quarantines, appeals other than a timeout's, Kira's own switches). Kira acting as Administrator never stands in
-// for the member's own rank.
-export const isSeniorStaff = (member) => isStaff(member) && !isJuniorOnly(member, state.roles, GUILD_ID);
+// For what Kira does beyond a 🛡️ Mod's day-to-day (kicks, bans, quarantines, appeals other than a timeout's, the work
+// board's overrides, Kira's own switches): staff on Kira's server who hold 🛡️ Senior Mod, 🛡️ Chief of Mods, 🌌 Horizon
+// Team or 🏛️ Council, or the configured owner (src/mod-tiers-kit.js isSenior). Positive by role: the retired 🛡️ Mod
+// (legacy), Ban Members or Administrator never stand in for it, nor does Kira acting as Administrator.
+export const isSeniorStaff = (member) => isStaff(member) && isSenior(member, { roles: state.roles, guildId: GUILD_ID, ownerId: OWNER_ID });
 // The moderator tiers' role ids, for pings and exemptions (never the retired 🛡️ Mod (legacy)).
 export const modRoleIds = () => allTierIds(state.roles, GUILD_ID);
 export const modPing = () => modRoleIds().map((id) => `<@&${id}>`).join(' ');

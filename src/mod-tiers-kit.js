@@ -1,7 +1,7 @@
 // The moderator tiers (owner, 2026-11-23): 🛡️ Mod (the first rank, key juniormod), 🛡️ Senior Mod and 🛡️ Chief of
 // Mods replace the old 🛡️ Mod role (MOD_TIERS.legacy, its own id), which is retired. No Discord connection here, so it is all testable:
 // - which role ids are the tiers (pinned by id on Horizon's server: never found by name, never made by Kira);
-// - who is a junior-only moderator (refused the senior actions, whatever Kira herself could do as Administrator);
+// - who may do what a 🛡️ Mod doesn't (isSenior: by role, never by a Discord permission or by Kira's own Administrator);
 // - /kira-setup step:mod-tiers, which copies each channel's overwrite of the retired role to the tiers, and its undo.
 import { PermissionFlagsBits as P } from 'discord.js';
 import { HORIZON_GUILD_ID, MOD_TIERS, GOVERNANCE } from './config.js';
@@ -25,17 +25,26 @@ export const seniorTierIds = (roles, guildId) => SENIOR_KEYS.map((k) => tierIds(
 
 // A member's role ids (discord.js member, REST member or a list).
 const roleIdsOf = (m) => (Array.isArray(m) ? m : m?.roles?.cache ? [...m.roles.cache.keys()] : Array.isArray(m?.roles) ? m.roles : []).map(String);
-const can = (m, flag) => !!m?.permissions?.has?.(flag);
 
-// Junior-only: holds the first-rank 🛡️ Mod and none of 🛡️ Senior Mod, 🛡️ Chief of Mods, 🌌 Horizon Team or 🏛️ Council,
-// and cannot ban by Discord's own permissions (nor is an admin). Such a member does the day-to-day (warnings, messages,
-// threads, timeouts, timeout appeals) and is refused everything else Kira would do for them.
-export function isJuniorOnly(member, roles, guildId) {
-  const { juniormod, seniormod, chiefmod } = tierIds(roles, guildId);
+// The roles that unlock what a 🛡️ Mod doesn't do: 🛡️ Senior Mod, 🛡️ Chief of Mods, 🌌 Horizon Team, 🏛️ Council. Pinned
+// ids on Horizon's server, setup's state on a copy of Kira; never the retired role.
+export function seniorIds(roles = {}, guildId = HORIZON_GUILD_ID) {
+  const pinned = guildId === HORIZON_GUILD_ID;
+  const team = pinned ? GOVERNANCE.roles.team : roles?.team;
+  const council = pinned ? GOVERNANCE.roles.council : roles?.council;
+  return [...seniorTierIds(roles, guildId), team, council].filter((id) => id && String(id) !== MOD_TIERS.legacy).map(String);
+}
+
+// Whether a member may do what a 🛡️ Mod doesn't (bans, kicks, quarantines, work-board overrides, …): a member of Kira's
+// server holding one of seniorIds, or the configured owner. Positive by role: the retired role, the first rank, a Discord
+// permission (Ban Members, Administrator) or being the server's owner on Discord never count on their own. The action's
+// own Discord permission is checked by the caller, on top.
+export function isSenior(member, { roles, guildId, ownerId } = {}) {
+  const at = member?.guild?.id ?? member?.guildId ?? member?.guild_id;
+  if (!member || !guildId || String(at) !== String(guildId)) return false;
+  if (ownerId && String(member.id ?? member.user?.id) === String(ownerId)) return true;
   const held = roleIdsOf(member);
-  if (!juniormod || !held.includes(juniormod)) return false;
-  const higher = [seniormod, chiefmod, roles?.team || GOVERNANCE.roles.team, roles?.council || GOVERNANCE.roles.council].filter(Boolean).map(String);
-  return !higher.some((id) => held.includes(id)) && !can(member, P.BanMembers) && !can(member, P.Administrator);
+  return seniorIds(roles, guildId).some((id) => held.includes(id));
 }
 
 // ── /kira-setup step:mod-tiers ─────────────────────────────────────────────────
