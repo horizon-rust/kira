@@ -2,6 +2,20 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
 import { COLOR, LAYOUT, ROLES, HOWTO, recruitmentText, FAQ, FAQ_MORE, LINKS, WELCOME, RULES, RULES_FOOTER, OFFICIAL_SERVER, HORIZON, channelBinding } from './config.js';
 
+export const ANNOUNCEMENT_TEXT = {
+  staffOnly: 'Only senior staff can draft announcements here.',
+  chooseChannel: 'Choose an announcement channel.',
+  pingDenied: 'Horizon Team and Council can ping Big News in #announcements.',
+  unavailable: 'This channel or ping is unavailable with your current permissions.',
+  expired: 'This draft is expired, used, or belongs to another person.',
+  discarded: 'Announcement discarded.',
+  stale: 'The channel, permissions, or ping role changed. Start a new draft.',
+  uncertain: 'Could not verify the result. Check the destination before trying again.',
+  bodyRequired: (limit) => `Enter a message of up to ${limit.toLocaleString('en-US')} characters.`,
+  preview: (channel, pings) => `Private preview · ${channel} · Ping: ${pings ? 'Big News' : 'nobody'}\nConfirm within 5 minutes.`,
+  posted: (url) => `[Announcement posted](${url}).`,
+};
+
 // Texts can name a channel with or without its decoration, or by its old names (`aka`).
 export const plain = (name) => name.split(/[│・]/).pop();
 export const handles = (spec) => [...new Set([spec.name, plain(spec.name), ...(spec.aka ?? [])])];
