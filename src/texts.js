@@ -148,6 +148,22 @@ export function missingMessage(spec, missing, userId, state = {}) {
   };
 }
 
+// What Kira says when a #support or #bugs post mentions a third-party fork.
+export function forkMessage(spec, forkName, userId) {
+  return {
+    content: `<@${userId}>`,
+    embeds: [new EmbedBuilder().setColor(0xffb020).setTitle('🚧 Official Horizon builds only')
+      .setDescription([
+        `This post mentions **${forkName}**, which is a third-party fork rather than an official Horizon build.`,
+        '',
+        `**#${plain(spec.name)}** only covers official Horizon builds from playhorizon.dev (release, Nightly, or \`horizon-rust/horizon\` \`main\`). Please ask for help or report bugs for **${forkName}** in its own server or issue tracker.`,
+        '',
+        'Using an official Horizon build instead? Reply confirming **official** (with your official Nightly/commit) and I\'ll clear this notice. Otherwise, this post will be closed in an hour.',
+      ].join('\n'))],
+    allowedMentions: { users: [userId] },
+  };
+}
+
 // /help (only the asker sees it): a short tour of the server, then what Kira does, by topic. Channels are written as
 // #names; linkify() makes them mentions for Discord, the server guide keeps them as text.
 export const HELP_TITLE = "👋 I'm Kira, Horizon's front desk";

@@ -2,15 +2,18 @@
 // and closes the post if it's still missing after the grace period. /done closes your own post with
 // the forum's "done" tag (solved, taken, found, filled…).
 import { SlashCommandBuilder, ChannelType, MessageFlags } from 'discord.js';
-import { GUILD_ID, LAYOUT, MOD } from '../config.js';
+import { GUILD_ID, LAYOUT, MOD, FORKS } from '../config.js';
 import { client, state, save, isStaff, modlog } from '../core.js';
-import { missingMessage, howToLink, plain } from '../texts.js';
+import { missingMessage, forkMessage, howToLink, plain } from '../texts.js';
 import { isOwnPost } from '../adopt.js';
 
-state.formatChecks ??= {}; // threadId → { forum, owner, at, notice }
+state.formatChecks ??= {}; // threadId → { forum, owner, at, notice, missing? }
+state.forkChecks ??= {}; // threadId → { forum, owner, at, notice, fork }
 const forums = LAYOUT.flatMap((g) => g.channels).filter((c) => c.type === 'forum');
 const forumOf = (parentId) => forums.find((f) => state.channels[f.key] === parentId);
 const LINK = /https?:\/\/\S+/i;
+const OFFICIAL_CONFIRM = /\bofficial\b|\bnightly\s+\d{4}-\d{2}-\d{2}\b/i;
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // A member of one of the forum's `helpers` roles (🤝 Support in #support): closes posts there like a mod.
 export const isHelper = (spec, member) => !!spec?.helpers?.some((k) => state.roles[k] && member?.roles?.cache?.has(state.roles[k]));
 
@@ -18,6 +21,20 @@ export const isHelper = (spec, member) => !!spec?.helpers?.some((k) => state.rol
 const okHooks = [];
 export const onTemplateOk = (fn) => okHooks.push(fn);
 const passed = (thread, starter) => { for (const fn of okHooks) Promise.resolve().then(() => fn(thread, starter)).catch(console.error); };
+
+// Whether a post in #support or #bugs names a known third-party fork. Returns the fork's display name or null.
+export function matchedFork(spec, msg, forks = FORKS) {
+  if (!spec || !forks?.forums?.includes(spec.key) || !forks?.names?.length) return null;
+  const text = `${msg.channel?.name ?? ''}\n${msg.content ?? ''}`;
+  for (const name of forks.names) {
+    if (new RegExp(`\\b${escapeRe(name)}\\b`, 'i').test(text)) return name;
+  }
+  return null;
+}
+
+// Whether the poster explicitly confirmed an official Horizon build in a follow-up reply.
+export const confirmedOfficialReply = (starter, replies) =>
+  replies.some((m) => m.id !== starter.id && m.author?.id === starter.author.id && OFFICIAL_CONFIRM.test(m.content ?? ''));
 
 // What a post is missing, as the template's labels.
 export function missing(spec, msg) {
@@ -60,25 +77,74 @@ async function inspect(thread) {
   if (!starter || starter.author.bot) return;
   const member = await thread.guild.members.fetch(starter.author.id).catch(() => null);
   if (isStaff(member)) return passed(thread, starter);
+  const fork = matchedFork(spec, starter);
+  if (fork) {
+    const notice = await thread.send(forkMessage(spec, fork, starter.author.id));
+    state.forkChecks[thread.id] = { forum: spec.key, owner: starter.author.id, at: Date.now(), notice: notice.id, fork };
+    save();
+    return;
+  }
   const gaps = missing(spec, starter);
   if (!gaps.length) return passed(thread, starter);
   const notice = await thread.send(missingMessage(spec, gaps, starter.author.id, state));
-  state.formatChecks[thread.id] = { forum: spec.key, owner: starter.author.id, at: Date.now(), notice: notice.id };
+  state.formatChecks[thread.id] = { forum: spec.key, owner: starter.author.id, at: Date.now(), notice: notice.id, missing: gaps };
   save();
 }
 
-// Whether a post follows its template now (false while Kira is waiting for it to be fixed).
+// Whether a post follows its template now (false while Kira is waiting for it to be fixed or cleared as official).
 export async function followsTemplate(thread) {
   const spec = forumOf(thread.parentId);
-  if (!spec || state.formatChecks[thread.id] || thread.locked || isOwnPost(thread, client.user?.id)) return false;
+  if (!spec || state.formatChecks[thread.id] || state.forkChecks[thread.id] || thread.locked || isOwnPost(thread, client.user?.id)) return false;
   const starter = await thread.fetchStarterMessage().catch(() => null);
   if (!starter || starter.author.bot) return false;
   const member = await thread.guild.members.fetch(starter.author.id).catch(() => null);
-  return isStaff(member) || !missing(spec, starter).length ? starter : false;
+  if (isStaff(member)) return starter;
+  if (matchedFork(spec, starter)) {
+    const fetched = await thread.messages.fetch({ limit: 100 }).catch(() => null);
+    const replies = fetched ? [...fetched.values()] : [];
+    if (!confirmedOfficialReply(starter, replies) && !answeredByTeam(spec, starter, replies)) return false;
+  }
+  return !missing(spec, starter).length ? starter : false;
 }
 
-// Re-checks the posts that were missing something: fixed → the notice goes; too late → closed.
-async function sweep() {
+// Re-checks posts awaiting template completion or official-build confirmation:
+// fixed → notice removed; partially fixed → notice edited in place; too late → closed.
+let sweeping = false;
+let resweep = false;
+export async function sweep(now = Date.now()) {
+  if (sweeping) { resweep = true; return; }
+  sweeping = true;
+  try {
+    for (const [threadId, c] of Object.entries(state.forkChecks)) {
+    const thread = await client.channels.fetch(threadId).catch(() => null);
+    const spec = forums.find((f) => f.key === c.forum);
+    if (!thread || !spec) { delete state.forkChecks[threadId]; continue; }
+    const starter = await thread.fetchStarterMessage().catch(() => null);
+    if (!starter) { delete state.forkChecks[threadId]; continue; }
+    const fetched = await thread.messages.fetch({ limit: 100 }).catch(() => null);
+    if (!fetched) continue;
+    const replies = [...fetched.values()];
+    if (answeredByTeam(spec, starter, replies)) { delete state.forkChecks[threadId]; continue; }
+    if (!matchedFork(spec, starter) || confirmedOfficialReply(starter, replies)) {
+      await thread.messages.delete(c.notice).catch(() => {});
+      delete state.forkChecks[threadId];
+      const post = withReplies(starter, replies);
+      const gaps = missing(spec, post);
+      if (!gaps.length) {
+        await thread.send('✅ Confirmed official Horizon build — your post is open.').then((m) => setTimeout(() => m.delete().catch(() => {}), 30_000).unref?.()).catch(() => {});
+        passed(thread, post);
+      } else {
+        const notice = await thread.send(missingMessage(spec, gaps, c.owner, state));
+        state.formatChecks[threadId] = { forum: spec.key, owner: c.owner, at: now, notice: notice.id, missing: gaps };
+      }
+    } else if (now - c.at > MOD.formatGraceMs) {
+      await thread.send(`🔒 Closed: #${plain(spec.name)} is for official Horizon builds only, not third-party forks like **${c.fork}**. Please use **${c.fork}**'s own server or issue tracker.`).catch(() => {});
+      await thread.setLocked(true).catch(() => {});
+      await thread.setArchived(true).catch(() => {});
+      await modlog('🚧 Post closed (third-party fork)', `<#${threadId}> by <@${c.owner}> in <#${thread.parentId}> (${c.fork})`);
+      delete state.forkChecks[threadId];
+    }
+  }
   for (const [threadId, c] of Object.entries(state.formatChecks)) {
     const thread = await client.channels.fetch(threadId).catch(() => null);
     const spec = forums.find((f) => f.key === c.forum);
@@ -90,20 +156,34 @@ async function sweep() {
     const replies = [...fetched.values()];
     if (answeredByTeam(spec, starter, replies)) { delete state.formatChecks[threadId]; continue; }
     const post = withReplies(starter, replies);
-    if (!missing(spec, post).length) {
+    const gaps = missing(spec, post);
+    if (!gaps.length) {
       await thread.messages.delete(c.notice).catch(() => {});
-      await thread.send('✅ Thanks, your post follows the template now.').then((m) => setTimeout(() => m.delete().catch(() => {}), 30_000)).catch(() => {});
       delete state.formatChecks[threadId];
+      const fork = !confirmedOfficialReply(starter, replies) ? matchedFork(spec, post) : null;
+      if (fork) {
+        const notice = await thread.send(forkMessage(spec, fork, c.owner));
+        state.forkChecks[threadId] = { forum: spec.key, owner: c.owner, at: now, notice: notice.id, fork };
+        continue;
+      }
+      await thread.send('✅ Thanks, your post follows the template now.').then((m) => setTimeout(() => m.delete().catch(() => {}), 30_000).unref?.()).catch(() => {});
       passed(thread, post);
-    } else if (Date.now() - c.at > MOD.formatGraceMs) {
+    } else if (now - c.at > MOD.formatGraceMs) {
       await thread.send(`🔒 Closed: the template wasn't filled in. <@${c.owner}>, you can post again following ${howToLink(spec, state)} at the top of the forum.`).catch(() => {});
       await thread.setLocked(true).catch(() => {});
       await thread.setArchived(true).catch(() => {});
       await modlog('📝 Post closed (no template)', `<#${threadId}> by <@${c.owner}> in <#${thread.parentId}>`);
       delete state.formatChecks[threadId];
+    } else if (gaps.join('\0') !== (c.missing ?? []).join('\0')) {
+      const edited = await thread.messages.edit(c.notice, missingMessage(spec, gaps, c.owner, state)).catch(() => null);
+      if (edited) c.missing = gaps;
     }
   }
   save();
+  } finally {
+    sweeping = false;
+    if (resweep) { resweep = false; await sweep(); }
+  }
 }
 
 export const commands = [
@@ -135,8 +215,13 @@ export function setup() {
   });
   // An edit to the first message of a post: check it again right away.
   client.on('messageUpdate', async (before, after) => {
-    if (after.guildId !== GUILD_ID || !state.formatChecks[after.channelId] || after.id !== after.channelId) return;
+    if (after.guildId !== GUILD_ID || (!state.formatChecks[after.channelId] && !state.forkChecks[after.channelId]) || after.id !== after.channelId) return;
     await sweep().catch(console.error);
   });
-  setInterval(() => sweep().catch(console.error), 60_000);
+  // A follow-up reply from a member in a tracked post (filling in fields or confirming official): re-check right away.
+  client.on('messageCreate', async (msg) => {
+    if (msg.author?.bot || msg.guildId !== GUILD_ID || (!state.formatChecks[msg.channelId] && !state.forkChecks[msg.channelId])) return;
+    await sweep().catch(console.error);
+  });
+  setInterval(() => sweep().catch(console.error), 60_000).unref?.();
 }
