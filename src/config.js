@@ -86,7 +86,7 @@ export const ROLES = [
   { key: 'booster', managed: 'premium_subscriber', name: '💎 Booster', color: 0xf47fff, hoist: true, about: 'given by Discord to members who boost the server.' },
   { key: 'tester', name: '🧪 Horizon Tester', color: 0xffd166, hoist: true, about: 'given by the staff by hand.' },
   // Given by Ludovic by hand. 💚 Sponsor: who sponsors Horizon (Sculk Hosting's owner, 2026-10-27).
-  { key: 'sponsor', name: '💚 Sponsor', color: 0x2ecc40, hoist: true, about: 'for sponsors of Horizon on GitHub: `/sponsor github:<you>`. Every way to support Horizon is in #sponsors.' },
+  { key: 'sponsor', name: '💚 Sponsor', color: 0x2ecc40, hoist: true, about: 'for those who support Horizon on its Open Collective: DM Kira and the mods give it. Every way to support Horizon is in #sponsors.' },
   // Ludovic, 2026-10-30: members who help players in #support. No permission of its own: it answers anywhere in
   // that forum and manages its posts (the solved tag, closing) there only (`helpers` in LAYOUT). Council recruits helpers directly by default.
   { key: 'support', name: '🤝 Support', color: 0x1abc9c, hoist: true, label: 'Support', about: 'members who help players in #support: they answer every post there and mark it solved. The mods give it.' },
@@ -195,8 +195,9 @@ export const LAYOUT = [
       { key: 'ludovicvideos', id: '1563700249724461168', name: 'ludovic-videos', keep: true, type: 'announcement', readonly: true, topic: 'Ludovic\'s new YouTube videos, posted by Kira as they come out.' },
       // Back in Start here, last (2026-11-22 evening).
       // In 👋 start here (Team, 2026-10-28). Ludovic, 2026-10-28: one channel for every way to support him: the Sculk affiliate link, his GitHub Sponsors (also the
-      // org-wide Sponsor button) and, later, a crypto address.
-      { key: 'sponsors', name: '💚・sponsors', aka: ['support-horizon'], type: 'text', readonly: true, topic: 'Every way to support Horizon: Sculk server hosting (affiliate link), GitHub Sponsors, and crypto (Bitcoin, Solana, Ethereum and EVM chains).' },
+      // org-wide Sponsor button) and, later, a crypto address. Since 2026-11-23 Open Collective is the only funding channel (Ludovic):
+      // GitHub Sponsors and crypto are gone; the Sculk affiliate link stays.
+      { key: 'sponsors', name: '💚・sponsors', aka: ['support-horizon'], type: 'text', readonly: true, topic: 'Every way to support Horizon: its Open Collective (opencollective.com/horizonrust, every income and expense public) and Sculk server hosting (affiliate link).' },
     ],
   },
   {
@@ -767,17 +768,11 @@ export const SITE = {
   },
 };
 
-// 💚 Sponsor for GitHub sponsors of GITHUB.maintainer (src/features/sponsors.js, src/sponsor-kit.js). Ludovic,
-// 2026-10-28: any sponsor gets it, one-time ones included. /sponsor proves the account is the member's (a code in its
-// bio or a public gist, like /verify-github) and asks GitHub's isSponsoredBy; a daily check takes the role back from
-// the members Kira gave it to once GitHub stops reporting them. Private sponsorships read false: the mods use
-// /sponsor-grant. A role given by hand (or held before /sponsor) is never taken away by Kira.
+// 💚 Sponsor for Open Collective contributors (src/features/sponsors.js): the mods give it by hand with /sponsor-grant
+// after checking opencollective.com/horizonrust; Kira never takes it back. Ludovic, 2026-11-23: Open Collective is the
+// only funding channel, so the GitHub Sponsors check (/sponsor) is gone.
 export const SPONSORS = {
   role: 'sponsor',
-  codeTtlMs: 30 * 60_000,
-  perHour: 6,                     // /sponsor and Verify presses per member an hour (each reads GitHub)
-  recheckEveryMs: 24 * 60 * 60_000,
-  paceMs: 1_000,                  // between two GitHub checks in the daily recheck
 };
 
 // Team roles (src/features/teamroles.js, src/team-roles-kit.js): a team's leader gives and takes back their team's
