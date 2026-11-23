@@ -332,7 +332,7 @@ async function onboarding(guild) {
   log('onboarding:', body.prompts.length, 'questions');
 }
 
-// The Server Guide (Discord's "home" for newcomers): a welcome from Ludovic, first steps, useful channels.
+// The Server Guide (Discord's "home" for newcomers): project welcome, starter tasks, and Resource Pages.
 async function serverGuide(guild) {
   if (!APPLY) return;
   const c = state.channels;
@@ -341,20 +341,21 @@ async function serverGuide(guild) {
   const body = {
     enabled: true,
     welcome_message: {
-      author_ids: [OWNER_ID],
-      message: "Welcome to Horizon! I'm Ludovic: Horizon is Minecraft Java Edition rewritten in Rust, built with AI agents and contributors. Get it at playhorizon.dev, play on play.playhorizon.dev, /report bugs, ideas go in #suggestions, see the work at playhorizon.dev/hub. Not affiliated with Mojang or Microsoft.",
+      author_ids: [client.user?.id ?? OWNER_ID],
+      message: 'Welcome to Horizon! We’re building a community-led rewrite of Minecraft: Java Edition in Rust. Use the Resource Pages below to download Horizon, read the rules, and pick your roles — then come say hi in #general-chat. Unofficial fan project, not affiliated with Mojang or Microsoft.',
     },
     new_member_actions: [
-      action('rules', 0, 'Read the rules', 'Kira enforces them, day and night', '📜'),
-      action('welcome', 0, 'Get Horizon, pick your roles', 'The download, the official server, pings for news and releases', '🌅'),
+      action('showcase', 0, 'Check out player builds in #showcase', 'Screenshots, clips, builds, and mods made in Horizon', '🖼️'),
+      action('horizonideas', 0, 'Browse or vote on ideas in #suggestions', 'Upvote ideas or share your own', '💡'),
       action('general', 1, 'Say hi in #general-chat', 'Talk about Horizon or hang out', '💬'),
     ],
-    // Resource pages must be channels only staff post in.
+    // Resource pages must be regular read-only text channels (not announcement channels).
     resource_channels: [
-      res('welcome', 'Play on the official server', 'Horizon, the download, play.playhorizon.dev, the disclaimer', '🎮'),
-      res('faq', 'FAQ', 'Downloading, bug reports, contributing, the mods', '❓'),
-      res('releases', 'Releases', 'Every new version and launcher', '📦'),
-      res('updates', 'Updates', 'What got merged, releases, the week, the board at a glance', '🗞️'),
+      res('welcome', 'Start Here', 'Download Horizon, join play.playhorizon.dev, and pick your roles', '👋'),
+      res('rules', 'Rules', 'Server rules and moderation guidelines', '📜'),
+      res('faq', 'FAQ', 'Downloading, bug reports, contributing, and mods', '📋'),
+      res('sponsors', 'Sponsors', 'Support Horizon on Open Collective and Sculk Hosting', '💚'),
+      res('releases', 'Releases', 'Game releases and changelogs', '📦'),
     ],
   };
   try {

@@ -187,7 +187,8 @@ export const LAYOUT = [
   {
     key: 'start', category: 'Start here', aka: ['👋 start here', 'PLAYHORIZON.DEV', 'Horizon Info'],
     channels: [
-      { key: 'welcome', id: '1559242376747286549', name: '👋・start-here', aka: ['welcome', '🔔・ping-roles', 'ping-roles'], type: 'announcement', readonly: true, topic: 'Start here: what Horizon is, where everything is, how to play on the official server, and your roles (buttons below).' },
+      // Text (not announcement) so it works as a Server Guide Resource Page (2026-11-23).
+      { key: 'welcome', id: '1559242376747286549', name: '👋・start-here', aka: ['welcome', '🔔・ping-roles', 'ping-roles'], type: 'text', readonly: true, topic: 'Start here: what Horizon is, where everything is, how to play on the official server, and your roles (buttons below).' },
       { key: 'rules', name: '📜・rules', type: 'text', readonly: true, topic: 'The rules. Kira enforces them, day and night.' },
       { key: 'faq', name: '📋・faq', type: 'text', readonly: true, topic: 'Every question you might have, answered: downloading Horizon, posting a bug, contributing, roles, the mods.' },
       { key: 'announcements', name: '📢・announcements', aka: ['📢│announcements'], type: 'announcement', readonly: true, topic: 'Big Horizon news. Pick the 📣 Big news role to get pinged.' },

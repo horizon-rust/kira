@@ -104,9 +104,9 @@ test('setup.js refuses a bad command line before it touches anything', () => {
   }
 });
 
-test('LAYOUT changes the 2026-11-22 v3 fixture by renaming the general chat and moving #kira-handoffs (2026-11-23) to Development', () => {
+test('LAYOUT changes the 2026-11-22 v3 fixture by retyping #start-here, renaming the general chat and moving #kira-handoffs (2026-11-23) to Development', () => {
   const state = { channels: {}, roles: {} };
-  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), ['rename #💬・general → "💬・general-chat"', 'move #kira-handoffs to Development']);
+  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), ['retype #👋・start-here: announcement → text', 'rename #💬・general → "💬・general-chat"', 'move #kira-handoffs to Development']);
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /overwrites|topic of #(🚫・no-text|🌐・translation-teams)/.test(l)));
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /category/.test(l)), 'no category to make, rename or reorder');
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => / order /.test(l)), 'categories and channels in the live order');
@@ -130,7 +130,7 @@ test('the names and types the live server has today', () => {
   assert.equal(name('sponsors'), '💚・sponsors');
   assert.equal(name('honeypot'), '🚫・no-text');
   assert.equal(name('serverchat'), '🎮・server-chat');
-  assert.equal(spec('welcome').type, 'announcement');
+  assert.equal(spec('welcome').type, 'text');
   assert.deepEqual(LAYOUT.map((g) => g.category), ['Start here', 'Horizon', 'Community', 'Development', 'Languages', 'Voice', 'Staff']);
   // gone from the public layout (2026-11-22): setup neither makes nor unhides them, and posts nothing there
   for (const key of ['introductions', 'horizoninfo', 'officialserver', 'gaming', 'horizonchat', 'ludovic']) assert.ok(!spec(key), key);
