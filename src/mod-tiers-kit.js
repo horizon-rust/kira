@@ -151,6 +151,17 @@ export function protection(ch, scope) {
   return null;
 }
 
+// #staff-log already lets the legacy moderators read it. Copy its exact read-only grant to the ranks, without
+// exempting its parent from protection or treating other private logs as ordinary staff channels.
+const STAFF_LOG = '1569665379112853547', STAFF_CATEGORY = '1559242416345718784';
+const STAFF_LOG_READ_ONLY = { allow: P.ViewChannel | P.ReadMessageHistory, deny: P.SendMessages };
+
+function staffLogScope(ch, scope, overwrite) {
+  if (scope.guildId !== HORIZON_GUILD_ID || ch.id !== STAFF_LOG || ch.parent_id !== STAFF_CATEGORY ||
+      Number(ch.type) !== 0 || !hiddenFrom(ch, scope.guildId) || !same(overwrite, STAFF_LOG_READ_ONLY)) return scope;
+  return { ...scope, staff: new Set([...(scope.staff ?? []), STAFF_LOG]) };
+}
+
 // The plan. `channels`: REST channels (GET /guilds/:id/channels); `everyoneView`: whether @everyone has View Channel on
 // the server; the rest is the scope of protection(). One write per (channel or category, tier), each one overwrite:
 // - where the retired role has an overwrite: the tier gets a copy (tierOverwrite);
@@ -169,7 +180,7 @@ export function planTransition({ channels, guildId, tiers, legacy = MOD_TIERS.le
     const copy = !!old && (big(old.allow) || big(old.deny));
     const send = !copy && readOnly(ch, guildId, everyoneView);
     if (!copy && !send) continue;
-    const why = protection(ch, scope);
+    const why = protection(ch, staffLogScope(ch, scope, old));
     if (why) { notes.push(`${where(ch)}: left alone (${why})`); continue; }
     if (send && !TEXT.has(Number(ch.type))) { notes.push(`${where(ch)}: read-only, but not a text channel: no posting exception`); continue; }
     if (send && special.has(String(ch.id))) { notes.push(`${where(ch)}: read-only, but a room a person decides on (#appeal): no posting exception`); continue; }
@@ -237,7 +248,7 @@ export function planUndo({ channels, records = {}, ...scope }) {
     if (r.status !== 'written') continue;
     const ch = channels.find((c) => String(c.id) === channel);
     if (!ch) { notes.push(`channel ${channel} is gone: nothing to remove (its record stays in Kira's state)`); continue; }
-    const why = protection(ch, { channels, ...scope, skipVoice: true });
+    const why = protection(ch, staffLogScope(ch, { channels, ...scope, skipVoice: true }, r));
     if (why) { notes.push(`${where(ch)}: left alone (${why})`); continue; }
     const child = interruptedChild(ch, role, channels, records, scope.guildId);
     if (child) { notes.push(`${where(ch)}: role ${role} left alone because ${where(child)} is synced and has an interrupted write`); continue; }
