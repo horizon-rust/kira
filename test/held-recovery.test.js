@@ -36,8 +36,8 @@ const member = (mid, roles = [], name = mid) => {
   return m;
 };
 for (const c of [LUDO, KACPER, LEVZZZ, RDBT, ONLINE, DEZER]) member(c, [R.council]);
-for (const c of [M1, M2, M3, M4]) member(c, [R.mod]);
-member(CHIEF, [R.mod, R.chiefmod]);
+for (const c of [M1, M2, M3, M4]) member(c, [R.juniormod]);
+member(CHIEF, [R.seniormod, R.chiefmod]);
 for (const c of [T1, T2, T3, T4]) member(c, [R.team]);
 for (const c of [CAND, CAND2, CAND3, NEWBIE]) member(c, [], `name-${c.slice(-2)}`);
 member(SL, [R['lead-server']]);
@@ -203,7 +203,7 @@ test('an election already in the log is only finished: no second entry or role c
   await el.tick(Date.now());
   assert.equal(core.state.elections.open[e.id], undefined);
   assert.equal(decisions().length, count);
-  assert.equal(members.get(CAND).set.has(R.mod), false);
+  assert.equal(members.get(CAND).set.has(R.juniormod), false);
   assert.match(sent.filter(([c]) => c === MODS).at(-1)[1].content, new RegExp(`Decision \\*\\*${logged.id}\\*\\*\\.\\nRecorded as ${logged.id} before Kira finished closing it: nothing is applied again`));
   assert.match(lastSent(GOVERNANCE.channels.polls).content, new RegExp(`Election \\*\\*${logged.id}\\*\\* \\(${e.id}\\): <@${CAND}> elected`));
 }));

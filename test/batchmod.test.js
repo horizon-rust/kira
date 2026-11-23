@@ -400,8 +400,8 @@ test('CSAM suspicion: one alert pinging the mods and the Team, ids and times onl
   answer = (win) => [incident({ category: 'csam', rule: 'Keep it SFW', messages: [win.fresh[0]], confidence: 0.8, quotes: ['[text that suggests it]'] })];
   await bm._test.closeWindow('c1');
   assert.equal(posted.length, 1);
-  assert.equal(posted[0].content, '<@&MOD> <@&TEAM>');
-  assert.deepEqual(posted[0].allowedMentions.roles, ['MOD', 'TEAM']);
+  assert.equal(posted[0].content, '<@&1574263454804746270> <@&1574263940219928696> <@&1566825954792181864> <@&TEAM>');
+  assert.deepEqual(posted[0].allowedMentions.roles, ['1574263454804746270', '1574263940219928696', '1566825954792181864', 'TEAM']);
   const n = Number(posted[0].components[0].toJSON().components[0].custom_id.split(':')[2]);
   const c = core.state.modcases.cases[n];
   assert.ok(!JSON.stringify(c).includes('suggests') && !JSON.stringify(c).includes('img.png'), 'no text, no file kept');

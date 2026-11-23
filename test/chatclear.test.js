@@ -68,7 +68,7 @@ test('chat cleanup resolves the surviving ID and leaves both retired channels un
   const current = chat(GENERAL_CHAT_ID);
   client.channels.cache.set(current.id, current);
   const interaction = (channel) => ({
-    channel, options: { getInteger: () => null }, user: { id: 'member' },
+    channel, options: { getInteger: () => null }, user: { id: 'member' }, memberPermissions: { has: () => true },
     reply: async (p) => p.content, editReply: async (s) => s,
   });
   for (const id of UNMANAGED_CHANNEL_IDS) {

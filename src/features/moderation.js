@@ -5,7 +5,7 @@ import {
   MessageFlags, GuildVerificationLevel, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
 } from 'discord.js';
 import { GUILD_ID, OWNER_ID, MOD, LAYOUT, AI, RULES, isRetiredChannel, channelBinding } from '../config.js';
-import { client, state, save, channel, canReviewChannel, isStaff, clip, ago, modlog, parseDuration, human, quietDeletes } from '../core.js';
+import { client, state, save, channel, canReviewChannel, isStaff, isSeniorStaff, modPing, modRoleIds, clip, ago, modlog, parseDuration, human, quietDeletes } from '../core.js';
 import { linkify } from '../texts.js';
 import * as kiraAi from './ai.js';
 import * as batch from './batchmod.js';
@@ -71,13 +71,21 @@ async function target(i) {
   return m;
 }
 const dm = (user, text) => user.send(text).catch(() => {});
+// The handler's own check (the command's default permission is only Discord's first filter, which a server can change):
+// the member's own Discord permission for what Kira does for them, and for `senior`, not a junior-only moderator
+// (src/mod-tiers-kit.js). Kira being Administrator never stands in for it. → true when refused (the reply is sent).
+async function refused(i, flag, { senior = false } = {}) {
+  if (i.memberPermissions?.has(flag) && (!senior || isSeniorStaff(i.member))) return false;
+  await i.reply(ephemeral(senior ? 'Only a Senior Mod, the Chief of Mods or the Horizon Team can do this.' : "You don't have the permission for this."));
+  return true;
+}
 
 async function report(i, about, text, message) {
   const embed = new EmbedBuilder().setColor(0xff4d4d).setTitle('🚩 Report')
     .setDescription(`From <@${i.user.id}> about <@${about.id}> (${about.tag})\n\n${clip(text, 1500)}`)
     .setTimestamp();
   if (message) embed.addFields({ name: 'Message', value: `${clip(message.content, 900)}\n[jump](${message.url})` });
-  await channel('reports')?.send({ content: state.roles.mod ? `<@&${state.roles.mod}>` : undefined, embeds: [embed], allowedMentions: { roles: [state.roles.mod] } });
+  await channel('reports')?.send({ content: modPing() || undefined, embeds: [embed], allowedMentions: { roles: modRoleIds() } });
   return i.reply(ephemeral('Sent to the mods. Thanks. Only they see it.'));
 }
 
@@ -86,6 +94,7 @@ export const handlers = {
   'Report to mods': (i) => report(i, i.targetMessage.author, 'Reported this message.', i.targetMessage),
 
   async warn(i) {
+    if (await refused(i, P.ModerateMembers)) return;
     const m = await target(i); if (!m) return;
     const why = i.options.getString('reason');
     (state.warnings[m.id] ??= []).push({ at: Date.now(), by: i.user.id, reason: why });
@@ -107,12 +116,14 @@ export const handlers = {
     return i.reply(ephemeral(`**${user.tag}**: ${activeWarnings(user.id).length} active\n${clip(text, 1800)}`));
   },
   async clearwarnings(i) {
+    if (await refused(i, P.ModerateMembers)) return;
     const user = i.options.getUser('member');
     delete state.warnings[user.id]; save();
     await modlog('🧹 Warnings cleared', `<@${user.id}> by <@${i.user.id}>`);
     return i.reply(ephemeral(`Cleared ${user.tag}'s warnings.`));
   },
   async timeout(i) {
+    if (await refused(i, P.ModerateMembers)) return;
     const m = await target(i); if (!m) return;
     const ms = parseDuration(i.options.getString('duration'));
     if (!ms || ms > 28 * 864e5) return i.reply(ephemeral('Give a duration like 10m, 2h or 3d (28 days at most).'));
@@ -122,6 +133,7 @@ export const handlers = {
     return i.reply(ephemeral(`Timed out <@${m.id}> for ${human(ms)}: the case is in #mod-actions; add evidence there.`));
   },
   async untimeout(i) {
+    if (await refused(i, P.ModerateMembers)) return;
     const m = await i.guild.members.fetch(i.options.getUser('member').id).catch(() => null);
     if (!m) return i.reply(ephemeral("They're not in the server."));
     expect(m.id, 'untimeout', { by: i.user.id, reason: 'ended by a mod' });
@@ -129,6 +141,7 @@ export const handlers = {
     return i.reply(ephemeral(`Timeout ended for <@${m.id}>.`));
   },
   async kick(i) {
+    if (await refused(i, P.KickMembers, { senior: true })) return;
     const m = await target(i); if (!m) return;
     const why = i.options.getString('reason') ?? 'no reason given';
     await dm(m.user, `👢 You've been kicked from **${i.guild.name}**: ${why}`);
@@ -137,6 +150,7 @@ export const handlers = {
     return i.reply(ephemeral(`Kicked ${m.user.tag}.`));
   },
   async ban(i) {
+    if (await refused(i, P.BanMembers, { senior: true })) return;
     const m = await target(i); if (!m) return;
     const why = i.options.getString('reason') ?? 'no reason given';
     await banNotice(m.user, why); // before the ban: afterwards Kira can't reach them (the DM has the appeal link)
@@ -145,12 +159,14 @@ export const handlers = {
     return i.reply(ephemeral(`Banned ${m.user.tag}.`));
   },
   async unban(i) {
+    if (await refused(i, P.BanMembers, { senior: true })) return;
     const id = i.options.getString('user_id').replace(/\D/g, '');
     expect(id, 'unban', { by: i.user.id, reason: 'unbanned by a mod' });
     await i.guild.bans.remove(id, `by ${i.user.tag}`).catch(() => null);
     return i.reply(ephemeral(`Unbanned ${id} (if they were banned).`));
   },
   async purge(i) {
+    if (await refused(i, P.ManageMessages)) return;
     if (isRetiredChannel(i.channel)) return i.reply(ephemeral('This channel is outside chat cleanup.'));
     const count = i.options.getInteger('count');
     const only = i.options.getUser('member');
@@ -162,23 +178,27 @@ export const handlers = {
     return i.editReply(`Deleted ${deleted.size} messages (Discord can't bulk-delete messages older than 14 days).`);
   },
   async slowmode(i) {
+    if (await refused(i, P.ManageChannels, { senior: true })) return;
     const s = i.options.getInteger('seconds');
     await i.channel.setRateLimitPerUser(s, `by ${i.user.tag}`);
     return i.reply(ephemeral(s ? `Slowmode: ${s} s.` : 'Slowmode off.'));
   },
   async lock(i) {
+    if (await refused(i, P.ManageChannels, { senior: true })) return;
     await i.channel.permissionOverwrites.edit(i.guild.roles.everyone, { SendMessages: false, SendMessagesInThreads: false }, { reason: `lock by ${i.user.tag}` });
     await i.channel.send(`🔒 Channel locked by the mods${i.options.getString('reason') ? `: ${i.options.getString('reason')}` : '.'}`);
     await modlog('🔒 Locked', `<#${i.channel.id}> by <@${i.user.id}>`);
     return i.reply(ephemeral('Locked. `/unlock` to open it again.'));
   },
   async unlock(i) {
+    if (await refused(i, P.ManageChannels, { senior: true })) return;
     await i.channel.permissionOverwrites.edit(i.guild.roles.everyone, { SendMessages: null, SendMessagesInThreads: null }, { reason: `unlock by ${i.user.tag}` });
     await i.channel.send('🔓 Channel unlocked.');
     await modlog('🔓 Unlocked', `<#${i.channel.id}> by <@${i.user.id}>`);
     return i.reply(ephemeral('Unlocked.'));
   },
   async raidmode(i) {
+    if (await refused(i, P.ManageGuild, { senior: true })) return;
     const on = i.options.getBoolean('on');
     await setRaidMode(i.guild, on, `by ${i.user.tag}`);
     return i.reply(ephemeral(on ? 'Raid mode on for an hour: a verified phone number to talk, DMs between members paused.' : 'Raid mode off.'));
@@ -303,7 +323,7 @@ async function honeypot(msg) {
   const m = msg.member;
   const exempt = honeypotExempt({
     isBot: !!msg.author?.bot, isStaff: isStaff(m), userId: msg.author?.id, ownerId: OWNER_ID,
-    roleIds: m?.roles?.cache ? [...m.roles.cache.keys()] : [], exemptRoleIds: [state.roles?.mod, state.roles?.team, state.roles?.owner],
+    roleIds: m?.roles?.cache ? [...m.roles.cache.keys()] : [], exemptRoleIds: [...modRoleIds(), state.roles?.team, state.roles?.owner],
   });
   const action = honeypotAction({
     enabled: MOD.honeypot, channelId: msg.channelId, honeypotId: state.channels?.honeypot, exempt,

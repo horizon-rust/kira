@@ -141,7 +141,7 @@ test('a mod verifies someone by hand; others cannot', async () => {
   member('u6');
   member('mod1', { staff: true });
   hub.merged['flo-gh'] = 1;
-  assert.match(await run('u1', { target: 'u6' }), /Only mods/);
+  assert.match(await run('u1', { target: 'u6' }), /Only a Senior Mod, the Chief of Mods or the Team/);
   assert.equal(work.verified?.u6, undefined);
   assert.match(await run('mod1', { target: 'u6', staff: true }), /verified as \*\*flo-gh\*\*/);
   assert.equal(work.verified.u6, 'flo-gh');

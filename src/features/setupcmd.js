@@ -50,6 +50,9 @@ export const commands = [
         { name: 'layout: channels and categories (names, topics, overwrites, order)', value: 'layout' },
         { name: 'seats: who holds 🏛️ Council, from the council registry (council only)', value: 'seats' },
         { name: 'role-definitions: names, colours, permissions of the roles Kira defines (council only)', value: 'role-definitions' },
+        { name: "mod-tier-roles: the moderator tiers' permissions, nothing else (council only)", value: 'mod-tier-roles' },
+        { name: "mod-tiers: copy the retired 🛡️ Mod's channel overwrites to the tiers (council only)", value: 'mod-tiers' },
+        { name: 'mod-tiers-undo: remove the overwrites step mod-tiers wrote (council only)', value: 'mod-tiers-undo' },
       )),
 ];
 

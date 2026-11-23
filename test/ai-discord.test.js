@@ -151,7 +151,7 @@ test('/kira-ai: Ludovic and the mods only; off stops every answer at once, on br
     options: { getString: () => action }, reply: async (p) => { replies.push(p); return p; },
   });
   await f.handlers['kira-ai'](interaction('random', false, 'off'));
-  assert.match(replies.at(-1).content, /Only Ludovic and the mods/);
+  assert.match(replies.at(-1).content, /Only Ludovic, the Senior Mods, the Chief of Mods and the Team/);
   assert.equal(f._test.store.on, true);
 
   await f.handlers['kira-ai'](interaction('mod', true, 'off'));

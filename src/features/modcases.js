@@ -17,7 +17,7 @@ import {
 } from 'discord.js';
 import { randomBytes } from 'node:crypto';
 import { GUILD_ID, OWNER_ID, LAYOUT, LINKS } from '../config.js';
-import { client, state, save, channel, isStaff, clip, modlog, parseDuration } from '../core.js';
+import { client, state, save, channel, isStaff, isSeniorStaff, modPing, modRoleIds, clip, modlog, parseDuration } from '../core.js';
 import { findChannel } from '../layout-diff.js';
 import { overwrites, isTeamArchive } from '../permissions.js';
 import { failures } from '../staff-http.js';
@@ -224,7 +224,7 @@ async function ensure() {
     if (!ch) {
       ch = await g.channels.create({
         name: spec.name, type: ChannelType.GuildText, parent: state.channels['cat:' + group.key] ?? null, topic: spec.topic ?? null,
-        permissionOverwrites: overwrites({ everyone: g.roles.everyone.id, mod: state.roles.mod, kira: g.members.me.id, owner: OWNER_ID, roles: { ...state.roles, quarantined: qid } }, spec, group.staff),
+        permissionOverwrites: overwrites({ everyone: g.roles.everyone.id, kira: g.members.me.id, owner: OWNER_ID, roles: { ...state.roles, quarantined: qid } }, spec, group.staff),
         reason: 'mod cases (additive: made because it was missing)',
       });
       console.log(`mod cases: #${spec.name} made`);
@@ -308,8 +308,8 @@ const LABELS = { uphold: ['Uphold', ButtonStyle.Secondary, '🛑'], ban: ['Uphol
 const decisionRow = (c, a, disabled = false) => new ActionRowBuilder().addComponents(
   ...kit.decisionsFor(c).map((d) => new ButtonBuilder().setCustomId(`appeal:d:${d}:${a.id}`).setLabel(LABELS[d][0]).setStyle(LABELS[d][1]).setEmoji(LABELS[d][2]).setDisabled(disabled)),
   new ButtonBuilder().setCustomId(`appeal:w:${a.id}`).setLabel(a.status === 'waiting' ? 'Open again' : 'Waiting').setStyle(ButtonStyle.Secondary).setEmoji(a.status === 'waiting' ? '🟢' : '🟡').setDisabled(disabled));
-const pingFor = (c) => (c.action === 'mcban' ? kit.MC_OPS.map((id) => `<@${id}>`).join(' ') : state.roles.mod ? `<@&${state.roles.mod}>` : '');
-const mentionsFor = (c) => (c.action === 'mcban' ? { users: kit.MC_OPS } : { roles: [state.roles.mod].filter(Boolean) });
+const pingFor = (c) => (c.action === 'mcban' ? kit.MC_OPS.map((id) => `<@${id}>`).join(' ') : modPing());
+const mentionsFor = (c) => (c.action === 'mcban' ? { users: kit.MC_OPS } : { roles: modRoleIds() });
 
 function answersEmbed(a) {
   const e = new EmbedBuilder().setColor(0x5865f2).setTitle(`⚖️ Appeal (${a.via === 'web' ? 'the website, signed in with Discord' : 'the form on Discord'})`).setTimestamp(a.at);
@@ -335,15 +335,19 @@ async function postAppeal(a, c) {
   await refreshCase(c);
 }
 
+// Who decides an appeal: a mod; a junior-only one, a timeout's only (src/modcase-kit.js decideRefusal).
+const decider = (i) => ({ isMod: isStaff(i.member), junior: isStaff(i.member) && !isSeniorStaff(i.member) });
+const mayBan = (i) => !!i.member?.permissions?.has(P.BanMembers) && isSeniorStaff(i.member);
+
 async function onDecisionButton(i) {
   const [, , decision, id] = i.customId.split(':');
   const a = mc.appeals[id];
   const c = a && mc.cases[a.case];
   if (!a || !c) return i.reply(ephemeral('That appeal is gone.'));
   if (a.status === 'decided') return i.reply(ephemeral('This appeal was decided already.'));
-  const no = kit.decideRefusal(c, i.user.id, { isMod: isStaff(i.member) });
+  const no = kit.decideRefusal(c, i.user.id, decider(i));
   if (no) return i.reply(ephemeral(no));
-  if (decision === 'ban' && !i.member.permissions.has(P.BanMembers)) return i.reply(ephemeral('A ban goes through the Horizon Team: ask one of them to press it.'));
+  if (decision === 'ban' && !mayBan(i)) return i.reply(ephemeral('A ban needs a Senior Mod, the Chief of Mods or the Horizon Team: ask one of them to press it.'));
   const modal = new ModalBuilder().setCustomId(`appeal:dm:${decision}:${id}`).setTitle(`${LABELS[decision][0]}: case #${c.n}`);
   if (decision === 'shorten') modal.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('length').setLabel('New total length (e.g. 2h, 3d)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(20)));
   modal.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('note').setLabel('One-line reason (they read it)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(kit.APPEAL.max.note)));
@@ -355,8 +359,9 @@ async function onDecisionModal(i) {
   const a = mc.appeals[id];
   const c = a && mc.cases[a.case];
   if (!a || !c) return i.reply(ephemeral('That appeal is gone.'));
-  const no = kit.decideRefusal(c, i.user.id, { isMod: isStaff(i.member) });
+  const no = kit.decideRefusal(c, i.user.id, decider(i));
   if (no) return i.reply(ephemeral(no));
+  if (decision === 'ban' && !mayBan(i)) return i.reply(ephemeral('A ban needs a Senior Mod, the Chief of Mods or the Horizon Team: ask one of them to press it.'));
   const get = (k) => { try { return i.fields.getTextInputValue(k); } catch { return ''; } };
   const ms = decision === 'shorten' ? parseDuration(get('length')) : null;
   await i.deferReply({ flags: MessageFlags.Ephemeral });
@@ -373,7 +378,7 @@ async function onWaitingButton(i) {
   const a = mc.appeals[i.customId.split(':')[2]];
   const c = a && mc.cases[a.case];
   if (!a || !c) return i.reply(ephemeral('That appeal is gone.'));
-  if (c.action === 'mcban' ? !kit.MC_OPS.includes(i.user.id) : !isStaff(i.member)) return i.reply(ephemeral('Only the mods (the ops, for Minecraft).'));
+  if (c.action === 'mcban' ? !kit.MC_OPS.includes(i.user.id) : !isStaff(i.member) || (decider(i).junior && c.action !== 'timeout')) return i.reply(ephemeral('Only the mods (the ops, for Minecraft; a Junior Mod, timeouts only).'));
   try { kit.setWaiting(a, a.status !== 'waiting'); } catch (e) { if (e.expose) return i.reply(ephemeral(e.message)); throw e; }
   save();
   await i.update({ components: [decisionRow(c, a)] });
@@ -563,8 +568,14 @@ export const commands = [
     .addIntegerOption((o) => o.setName('number').setDescription('The case number').setRequired(true).setMinValue(1)),
 ];
 
+// /quarantine and /unquarantine change a member's roles through Kira: the member's own Timeout Members, and not a
+// junior-only moderator (owner, 2026-11-23).
+const seniorMod = (i) => !!i.memberPermissions?.has(P.ModerateMembers) && isSeniorStaff(i.member);
+const SENIOR_ONLY = 'Only a Senior Mod, the Chief of Mods or the Horizon Team can do this.';
+
 export const handlers = {
   async quarantine(i) {
+    if (!seniorMod(i)) return i.reply(ephemeral(SENIOR_ONLY));
     const user = i.options.getUser('member');
     const m = await i.guild.members.fetch(user.id).catch(() => null);
     if (!m) return i.reply(ephemeral("They're not in the server."));
@@ -580,6 +591,7 @@ export const handlers = {
     return i.editReply(`Quarantined <@${m.id}>${ms ? ` for ${kit.human(ms)}` : ''}: the case is in #mod-actions${evidence ? '' : '; add evidence there'}.`);
   },
   async unquarantine(i) {
+    if (!seniorMod(i)) return i.reply(ephemeral(SENIOR_ONLY));
     const user = i.options.getUser('member');
     if (!mc.quarantined[user.id]) return i.reply(ephemeral("They're not quarantined."));
     await i.deferReply({ flags: MessageFlags.Ephemeral });

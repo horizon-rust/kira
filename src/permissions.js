@@ -1,9 +1,12 @@
 // Who sees and writes in each kind of channel of LAYOUT (config.js), with no Discord connection so it can be tested.
-// `ids`: { everyone, mod, kira, owner, roles } (the IDs of @everyone, 🛡️ Mod, Kira, Ludovic, and state.roles by key).
+// `ids`: { everyone, kira, owner, roles } (the IDs of @everyone, Kira, Ludovic, and state.roles by key). The moderator
+// tiers come from src/mod-tiers-kit.js: all three see the staff channels, #appeal and the language chats; posting where
+// members can't (read-only, writers, staff-posted forums) is the Senior Mods' and the Chief's (owner, 2026-11-23).
 // `existing`: current channel overwrites, including an empty list when the channel already exists.
 import { PermissionFlagsBits as P, OverwriteType } from 'discord.js';
 import { CHANNEL_MODS, GOVERNANCE, HORIZON_GUILD_ID, LANGUAGE_ROLES, isRetiredChannel } from './config.js';
 import { restOverwrites } from './layout-diff.js';
+import { tierIds } from './mod-tiers-kit.js';
 
 const role = (id, extra) => ({ id, type: OverwriteType.Role, ...extra });
 const leadPermissions = [P.ViewChannel, P.SendMessages, P.ManageMessages, P.ReadMessageHistory, P.MentionEveryone, P.ManageThreads, P.PinMessages];
@@ -20,8 +23,11 @@ export function isTeamArchive(channel) {
 }
 
 export function overwrites(ids, spec, staffCategory, { existing, mods } = {}) {
-  const { everyone, mod, kira, owner, roles = {} } = ids;
+  const { everyone, kira, owner, roles = {} } = ids;
   const horizon = everyone === HORIZON_GUILD_ID;
+  const tier = tierIds(roles, everyone);
+  const tiers = [tier.juniormod, tier.seniormod, tier.chiefmod]; // see
+  const seniors = [tier.seniormod, tier.chiefmod]; // also post where members can't
   const lead = (horizon ? GOVERNANCE.roles : roles)['lead-translations'];
   const ow = [{ id: kira, type: OverwriteType.Member, allow: [P.ViewChannel, P.SendMessages, P.ManageMessages, P.ManageThreads, P.EmbedLinks, P.AddReactions, P.Connect, P.MoveMembers, P.ManageChannels] }];
   if (spec.quarantine) {
@@ -29,15 +35,16 @@ export function overwrites(ids, spec, staffCategory, { existing, mods } = {}) {
     ow.push(
       role(everyone, { deny: [P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads, P.AddReactions] }),
       ...[roles.quarantined].filter(Boolean).map((id) => role(id, { allow: [P.ViewChannel, P.ReadMessageHistory] })),
-      ...[mod, roles.team].filter(Boolean).map((id) => role(id, { allow: [P.ViewChannel] })),
+      ...[...tiers, roles.team].filter(Boolean).map((id) => role(id, { allow: [P.ViewChannel] })),
     );
   } else if (spec.staff || staffCategory) {
     // The staff channels: the mods and the Horizon Team (who moderate too).
-    ow.push(role(everyone, { deny: [P.ViewChannel] }), ...[mod, roles.team].filter(Boolean).map((id) => role(id, { allow: [P.ViewChannel, P.SendMessages] })));
+    ow.push(role(everyone, { deny: [P.ViewChannel] }), ...[...tiers, roles.team].filter(Boolean).map((id) => role(id, { allow: [P.ViewChannel, P.SendMessages] })));
   } else if (spec.readonly) {
     const posting = [
       role(everyone, { deny: [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads] }),
-      ...(spec.staffPost ? [mod, roles.team] : [roles.team]).filter(Boolean).map((id) => role(id, { allow: [P.SendMessages] })),
+      ...seniors.filter(Boolean).map((id) => role(id, { allow: [P.SendMessages, P.SendMessagesInThreads] })),
+      ...[roles.team].filter(Boolean).map((id) => role(id, { allow: [P.SendMessages] })),
     ];
     // The existing member exceptions are decided separately from layout, even if they name a previous owner.
     if (existing) return [...posting, ...restOverwrites(existing).filter((o) => o.type === OverwriteType.Member)];
@@ -50,10 +57,10 @@ export function overwrites(ids, spec, staffCategory, { existing, mods } = {}) {
     // Until a copy binds a local language role, retain its current access. New channels use ordinary public access.
     if (!language && existing) return restOverwrites(existing);
     if (language) {
-      const staff = horizon ? GOVERNANCE.roles : { ...roles, mod };
+      const team = (horizon ? GOVERNANCE.roles : roles).team;
       ow.push(
         role(everyone, { deny: [P.ViewChannel] }),
-        ...[staff.mod, staff.team, staff.chiefmod, language].filter(Boolean).map((id) => role(id, { allow: [P.ViewChannel] })),
+        ...[...tiers, team, language].filter(Boolean).map((id) => role(id, { allow: [P.ViewChannel] })),
       );
       if (lead) ow.push(role(lead, { allow: leadPermissions }));
     }
@@ -69,14 +76,14 @@ export function overwrites(ids, spec, staffCategory, { existing, mods } = {}) {
     // Everyone reads and reacts; only the mods and the roles in `writers` write, open threads and write in them.
     ow.push(
       role(everyone, { deny: [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads] }),
-      ...[mod, ...spec.writers.map((key) => roles[key])].filter(Boolean).map((id) => role(id, { allow: [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads] })),
+      ...[...seniors, ...spec.writers.map((key) => roles[key])].filter(Boolean).map((id) => role(id, { allow: [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads] })),
     );
   } else if (spec.helpers) {
     // A help forum: everyone opens posts and writes in them; these roles also manage its posts (tags, close, lock),
     // in this channel only.
     ow.push(...spec.helpers.map((key) => roles[key]).filter(Boolean).map((id) => role(id, { allow: [P.SendMessagesInThreads, P.ManageThreads] })));
   } else if (spec.posts === 'staff') {
-    ow.push(role(everyone, { deny: [P.SendMessages], allow: [P.SendMessagesInThreads] }), ...[mod, roles.team].filter(Boolean).map((id) => role(id, { allow: [P.SendMessages] })));
+    ow.push(role(everyone, { deny: [P.SendMessages], allow: [P.SendMessagesInThreads] }), ...[...seniors, roles.team].filter(Boolean).map((id) => role(id, { allow: [P.SendMessages] })));
   } else if (spec.locked) {
     // Everyone sees it, nobody joins by themselves: Ludovic (and mods) move people in.
     ow.push(role(everyone, { deny: [P.Connect] }), { id: owner, type: OverwriteType.Member, allow: [P.Connect, P.Speak, P.MoveMembers] });

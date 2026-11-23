@@ -3,7 +3,7 @@
 // post, when the issue is closed or a maintainer comments. Off unless GITHUB_TOKEN is set.
 import { SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags, ChannelType } from 'discord.js';
 import { GITHUB, GUILD_ID, AI } from '../config.js';
-import { client, state, save, isStaff, modlog } from '../core.js';
+import { client, state, save, isStaff, isSeniorStaff, modlog } from '../core.js';
 import { makeGitHub } from '../github.js';
 import { githubToken } from '../github-app.js';
 import { onTemplateOk, followsTemplate } from './forums.js';
@@ -371,7 +371,7 @@ export const commands = enabled ? [
 export const handlers = {
   async issue(i) {
     const thread = i.channel;
-    if (!isStaff(i.member)) return i.reply({ content: 'Only mods can do that.', flags: MessageFlags.Ephemeral });
+    if (!isSeniorStaff(i.member)) return i.reply({ content: 'Only a Senior Mod, the Chief of Mods or the Team can do that.', flags: MessageFlags.Ephemeral });
     if (!thread?.isThread() || thread.parent?.type !== ChannelType.GuildForum) return i.reply({ content: 'Use `/issue` inside a forum post.', flags: MessageFlags.Ephemeral });
     if (isOwnPost(thread, client.user.id)) return i.reply({ content: 'That is one of my own posts, not a report.', flags: MessageFlags.Ephemeral });
     await i.deferReply({ flags: MessageFlags.Ephemeral });

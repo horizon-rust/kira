@@ -7,7 +7,7 @@
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { rateLimiter } from '../agents.js';
 import { CONTRIBUTORS, GITHUB, GUILD_ID, OWNER_ID, ROLES, WORK } from '../config.js';
-import { client, state, save, channel, isStaff, modlog } from '../core.js';
+import { client, state, save, channel, isStaff, isSeniorStaff, modlog } from '../core.js';
 import { makeGitHub } from '../github.js';
 import { githubToken } from '../github-app.js';
 import { linkify } from '../texts.js';
@@ -229,7 +229,7 @@ const GRANTED = {
 const say = (text) => linkify(text, state);
 
 async function verifyByHand(i, target) {
-  if (!isStaff(i.member)) return i.editReply(ephemeral('Only mods verify someone else.'));
+  if (!isSeniorStaff(i.member)) return i.editReply(ephemeral('Only a Senior Mod, the Chief of Mods or the Team verify someone else.'));
   const login = work.links?.[target.id];
   if (!login) return i.editReply(ephemeral('They have not linked GitHub: they run `/link-github <username>` first (or a mod does it with `member:`).'));
   kit.markVerified(work, target.id, login);

@@ -17,6 +17,7 @@ import { overwrites as permissionOverwrites } from './permissions.js';
 import { load, save, claim } from './store.js';
 import { unique, isCopy, ensureThread } from './adopt.js';
 import { howToPost } from './texts.js';
+import { tierIds, allTierIds } from './mod-tiers-kit.js';
 import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine } from './layout-diff.js';
 import { TYPES, channelData, hasOnboarding, onboardingBody, textPosts, forumGuides } from './setup-steps.js';
 import { readFileSync } from 'node:fs';
@@ -47,6 +48,15 @@ async function ensureRoles(guild) {
   }
   save();
   for (const spec of ROLES) {
+    if (spec.bind) {
+      // A moderator tier: by its pinned id only. Never made, renamed or moved; --apply-layout sets its permissions.
+      const id = tierIds(state.roles, guild.id)[spec.key];
+      const role = id && guild.roles.cache.get(id);
+      if (!role) { log('no', spec.name, `role (${id ?? 'no id'}); Kira never makes it`); continue; }
+      if (APPLY) await role.edit({ permissions: spec.permissions.map((p) => P[p]) });
+      state.roles[spec.key] = role.id;
+      continue;
+    }
     let role = guild.roles.cache.get(state.roles[spec.key] ?? state.roles[spec.was]);
     if (spec.managed) role ??= guild.roles.cache.find((r) => r.tags?.premiumSubscriberRole);
     role ??= guild.roles.cache.find((r) => r.name === spec.name);
@@ -59,7 +69,7 @@ async function ensureRoles(guild) {
     if (spec.was) delete state.roles[spec.was];
   }
   // Order: the list is lowest first, with Kira's own role above all of them (so it can moderate everyone).
-  const ordered = ROLES.filter((spec) => state.roles[spec.key]);
+  const ordered = ROLES.filter((spec) => !spec.bind && state.roles[spec.key]);
   if (APPLY) {
     await guild.roles.setPositions([
       ...ordered.map((spec, i) => ({ role: state.roles[spec.key], position: i + 1 })),
@@ -72,7 +82,7 @@ async function ensureRoles(guild) {
 }
 
 const overwrites = (guild, spec, staffCategory, existing) => permissionOverwrites(
-  { everyone: guild.roles.everyone.id, mod: state.roles.mod, kira: guild.members.me.id, owner: OWNER_ID, roles: state.roles }, spec, staffCategory,
+  { everyone: guild.roles.everyone.id, kira: guild.members.me.id, owner: OWNER_ID, roles: state.roles }, spec, staffCategory,
   { existing });
 // The 🔒 Quarantined role (src/features/modcases.js): its deny on an existing channel is kept when LAYOUT is applied.
 const quarantineId = () => state.roles?.quarantined || state.ownRoles?.quarantined || TEAMS.quarantinedRole;
@@ -284,7 +294,7 @@ async function posts(guild) {
 }
 
 // Missing rules are made; existing ones are edited only with APPLY.
-const automod = (guild) => applyAutomod(guild, { modlog: state.channels.modlog, mod: state.roles.mod, team: state.roles.team }, log, { update: APPLY });
+const automod = (guild) => applyAutomod(guild, { modlog: state.channels.modlog, mods: allTierIds(state.roles, guild.id), team: state.roles.team }, log, { update: APPLY });
 
 async function onboarding(guild) {
   // An Onboarding that already has questions is Ludovic's now: replaced only with --apply-layout --yes.
@@ -365,11 +375,11 @@ async function dryRun(guild) {
   const live = await client.rest.get(Routes.guildChannels(guild.id));
   const roles = await client.rest.get(Routes.guildRoles(guild.id));
   const bitrate = guild.maximumBitrate;
-  const ids = { everyone: guild.roles.everyone.id, mod: state.roles.mod, kira: guild.members.me.id, owner: OWNER_ID, roles: state.roles };
+  const ids = { everyone: guild.roles.everyone.id, kira: guild.members.me.id, owner: OWNER_ID, roles: state.roles };
   const wantedOverwrites = (spec, group, kind, existing) => kind === 'category'
     ? (group.staff ? permissionOverwrites(ids, { staff: true }, undefined) : [])
     : permissionOverwrites(ids, spec, group.staff, { existing });
-  const lines = [...layoutDiff({ layout: LAYOUT, live, state, wantedOverwrites, bitrate, quarantine: quarantineId() }), ...rolesDiff({ roles: ROLES, live: roles, state })];
+  const lines = [...layoutDiff({ layout: LAYOUT, live, state, wantedOverwrites, bitrate, quarantine: quarantineId() }), ...rolesDiff({ roles: ROLES, live: roles, state, guildId: guild.id })];
   for (const l of lines) console.log('~', l);
   console.log(lines.length ? `${lines.length} change(s) to channels and roles.` : 'Channels and roles already match LAYOUT.');
   console.log('Also re-applied by --yes: Onboarding questions, server guide, AutoMod rules, rules screening, Community settings, role order, channel order, retired and replaced channels.');

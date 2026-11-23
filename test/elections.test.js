@@ -35,8 +35,8 @@ const member = (mid, roles = [], name = mid) => {
   return m;
 };
 for (const c of [LUDO, KACPER, LEVZZZ, RDBT, ONLINE, DEZER]) member(c, [R.council]);
-for (const c of [M1, M2, M3, M4]) member(c, [R.mod]);
-member(CHIEF, [R.mod, R.chiefmod]);
+for (const c of [M1, M2, M3, M4]) member(c, [R.juniormod]);
+member(CHIEF, [R.seniormod, R.chiefmod]);
 for (const c of [T1, T2, T3, T4]) member(c, [R.team]);
 for (const c of [CAND, CAND2, CAND3, NEWBIE]) member(c, [], `name-${c.slice(-2)}`);
 member(SL, [R['lead-server']]);
@@ -114,7 +114,7 @@ test('a mod election: posted in #mod-chat with the ping, turnout not names, the 
   assert.match(reply, /Election E1 started/);
   const [ch, m] = sent.at(-1);
   assert.equal(ch, MODS);
-  assert.match(m.content, new RegExp(`<@&${R.mod}>`));
+  assert.match(m.content, new RegExp(`<@&${R.juniormod}>`));
   assert.match(m.content, /Who votes: the mods \(5\)/);
   assert.match(m.content, /the Chief of Mods breaks a tie/);
   assert.deepEqual(m.components[0].components.map((b) => b.label), ['Yes', 'No', 'Abstain', 'Decline (candidate)']);
@@ -126,13 +126,13 @@ test('a mod election: posted in #mod-chat with the ping, turnout not names, the 
   assert.doesNotMatch(msgs.get(core.state.elections.open.E1.messageId).content, new RegExp(M2), 'who voted is never shown');
   await press(M3, 'E1', 'yes'); // 3 of 5 Yes: locked
   assert.equal(core.state.elections.open.E1, undefined, 'closed early once locked');
-  assert.ok(members.get(CAND).set.has(R.mod), 'Kira gave the role');
+  assert.ok(members.get(CAND).set.has(R.juniormod), 'Kira gave the role');
   const d = decisions().find((x) => x.type === 'election');
   assert.equal(d.result.passed, true);
   assert.equal(members.get(CAND).log[0][2], `Election ${d.id}`);
   const result = sent.find(([c, x]) => c === MODS && /Passed/.test(x.content))[1];
   assert.equal(result.components[0].components[0].label, 'Veto (council)');
-  assert.match(lastSent(GOVERNANCE.channels.polls).content, new RegExp(`<@${CAND}> elected 🛡️ Mod`));
+  assert.match(lastSent(GOVERNANCE.channels.polls).content, new RegExp(`<@${CAND}> elected 🛡️ Junior Mod`));
   assert.equal(publicView(decisions()).find((x) => x.type === 'election').ballots, null, 'no ballots in public');
 });
 
@@ -145,7 +145,7 @@ test('the veto: council only, a council poll in #council, overturned → Kira ta
   assert.equal(p.channelId, GOVERNANCE.channels.council);
   for (const c of [KACPER, LEVZZZ, RDBT]) await poll.onButton({ customId: `poll:${p.id}:yes`, user: { id: c }, message: msgs.get(p.messageId), reply: async () => {} }, NOW);
   await poll.close(core.state.polls[p.id], NOW + H);
-  assert.equal(members.get(CAND).set.has(R.mod), false, 'undone');
+  assert.equal(members.get(CAND).set.has(R.juniormod), false, 'undone');
   const veto = decisions().find((x) => x.type === 'veto');
   assert.equal(veto.passed, true);
   assert.match(lastSent(MODS).content, /overturned/);

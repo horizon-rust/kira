@@ -8,10 +8,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PermissionFlagsBits } from 'discord.js';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-additive-')), 'state.json');
 const { LAYOUT, ROLES, GUILD_ID, OWNER_ID, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_ID, UNMANAGED_CHANNEL_IDS } = await import('../src/config.js');
-const { parseArgs, findChannel, findCategory, layoutDiff, layoutOps, trustedChannels, rolesDiff, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags, requiresTag } = await import('../src/layout-diff.js');
+const { parseArgs, findChannel, findCategory, layoutDiff, layoutOps, trustedChannels, rolesDiff, rolesOps, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags, requiresTag } = await import('../src/layout-diff.js');
 const { HOWTO } = await import('../src/config.js');
 const { channelData } = await import('../src/setup-steps.js');
 const { linkify, handles, plain, channelTopic } = await import('../src/texts.js');
@@ -323,11 +324,27 @@ test('layoutDiff: topics (with their #mentions) and permission overwrites are co
 });
 
 test('rolesDiff: names, colours, hoist and permissions', () => {
-  const roles = [{ id: 'r1', name: '🛡️ Mod', color: 0, hoist: false, mentionable: false, permissions: '0' }];
-  const lines = rolesDiff({ roles: ROLES.filter((r) => r.key === 'mod'), live: roles, state: { roles: { mod: 'r1' } } });
+  const roles = [{ id: 'r1', name: '🧪 Horizon Tester', color: 0, hoist: false, mentionable: false, permissions: '8' }];
+  const lines = rolesDiff({ roles: ROLES.filter((r) => r.key === 'tester'), live: roles, state: { roles: { tester: 'r1' } } });
   assert.ok(lines.some((l) => /^permissions of role/.test(l)));
   assert.ok(lines.some((l) => /^colour of role/.test(l)));
-  assert.ok(rolesDiff({ roles: ROLES.filter((r) => r.key === 'mod'), live: [], state: { roles: {} } })[0].startsWith('create role'));
+  assert.ok(rolesDiff({ roles: ROLES.filter((r) => r.key === 'tester'), live: [], state: { roles: {} } })[0].startsWith('create role'));
+});
+
+test('rolesDiff: a moderator tier is found by its pinned id only; only its permissions are compared; never made, renamed or recoloured', () => {
+  const junior = ROLES.find((r) => r.key === 'juniormod');
+  const JUNIOR = '1574263454804746270';
+  const bits = (names) => String(names.reduce((a, n) => a | PermissionFlagsBits[n], 0n));
+  // the live role under its pinned id, with another name, colour and one more permission: only the permission line
+  const live = [{ id: JUNIOR, name: 'Junior', color: 5, hoist: false, mentionable: true, permissions: bits([...junior.permissions, 'KickMembers']) }];
+  const ops = rolesOps({ roles: [junior], live, state: { roles: {} } });
+  assert.deepEqual(ops.map((o) => [o.do, o.id, Object.keys(o.body)]), [['patchRole', JUNIOR, ['permissions']]]);
+  assert.match(ops[0].line, /KickMembers removed/);
+  // a role with its name but another id is never adopted; a missing tier is never made
+  assert.deepEqual(rolesOps({ roles: [junior], live: [{ ...live[0], id: '999', name: junior.name }], state: { roles: { juniormod: '999' } } }), []);
+  assert.deepEqual(rolesOps({ roles: [junior], live: [], state: { roles: {} } }), []);
+  // the retired 🛡️ Mod is not in ROLES: nothing compares, makes or renames it
+  assert.equal(ROLES.some((r) => r.key === 'mod' || r.name === '🛡️ Mod'), false);
 });
 
 test('texts: mentions resolve by the name without its decoration and by the names a channel had', () => {
@@ -366,15 +383,15 @@ test('#server-chat: Ludovic has no overwrite of his own there, as on the live se
 });
 
 test('automod: existing rules are left alone unless update is asked; missing ones are made', async () => {
-  const rules = automodRules({ modlog: '1', mod: '2', team: '3' });
+  const rules = automodRules({ modlog: '1', mods: ['2'], team: '3' });
   const calls = { edit: [], create: [] };
   const found = { name: rules[0].name, edit: async (d) => calls.edit.push(d.name) };
   const guild = { autoModerationRules: { fetch: async () => ({ find: (fn) => [found].find(fn) }), create: async (d) => calls.create.push(d.name) } };
-  await applyAutomod(guild, { modlog: '1', mod: '2', team: '3' }, () => {}, { update: false });
+  await applyAutomod(guild, { modlog: '1', mods: ['2'], team: '3' }, () => {}, { update: false });
   assert.deepEqual(calls.edit, []);
   assert.deepEqual(calls.create, rules.slice(1).map((r) => r.name));
   calls.create.length = 0;
-  await applyAutomod(guild, { modlog: '1', mod: '2', team: '3' }, () => {}); // the default (scripts/apply-moderation.js) updates
+  await applyAutomod(guild, { modlog: '1', mods: ['2'], team: '3' }, () => {}); // the default (scripts/apply-moderation.js) updates
   assert.deepEqual(calls.edit, [rules[0].name]);
 });
 

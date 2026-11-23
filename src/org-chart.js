@@ -1,5 +1,5 @@
 // The hub's org chart (playhorizon.dev/hub#people): who runs Horizon, as the Discord server shows it, top to bottom:
-// 👑 ludovic → 🌌 Horizon Team → 🛡️ Chief of Mods → 🛡️ Mod → 🤝 Support. Served as GET /staff.json (src/bot.js):
+// 👑 ludovic → 🌌 Horizon Team → 🛡️ Chief of Mods → 🛡️ Senior Mod → 🛡️ Junior Mod → 🤝 Support. Served as GET /staff.json (src/bot.js):
 // public and read-only, rebuilt from Kira's member cache at most once every TTL_MS, so a role given on Discord shows on
 // the site within minutes, without a redeploy.
 // Only what any member of the server already sees: the name, the username, the avatar (Discord's CDN) and the role.
@@ -14,7 +14,8 @@ export const TIERS = [
   { key: 'owner', role: '👑 ludovic', post: 'Owner' },
   { key: 'team', role: '🌌 Horizon Team', post: 'Horizon Team' },
   { key: 'chiefmod', role: '🛡️ Chief of Mods', post: 'Chief of Mods' },
-  { key: 'mod', role: '🛡️ Mod', post: 'Mod' },
+  { key: 'seniormod', role: '🛡️ Senior Mod', post: 'Senior Mod' },
+  { key: 'juniormod', role: '🛡️ Junior Mod', post: 'Junior Mod' },
   { key: 'support', role: '🤝 Support', post: 'Support' },
 ];
 

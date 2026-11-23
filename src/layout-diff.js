@@ -8,7 +8,8 @@
 // announcement channels, changed bitrates, replaced the Onboarding prompts, added an overwrite and made a second
 // #server-chat). The live server is the truth; LAYOUT follows it.
 import { PermissionsBitField } from 'discord.js';
-import { GENERAL_CHAT_ID, PINNED_GENERAL_CHAT_ID, UNMANAGED_CHANNEL_IDS, channelBinding } from './config.js';
+import { GENERAL_CHAT_ID, GUILD_ID, PINNED_GENERAL_CHAT_ID, UNMANAGED_CHANNEL_IDS, channelBinding } from './config.js';
+import { tierIds } from './mod-tiers-kit.js';
 import { handles, channelTopic } from './texts.js';
 
 // REST channel types.
@@ -248,11 +249,19 @@ export const rolesDiff = (args) => rolesOps(args).map((o) => o.line);
 
 // The same, as operations carrying exactly what /kira-setup step:roles writes: { line, kind, do: 'createRole' |
 // 'patchRole', id, body }. Only the roles in ROLES: never their order, never a retired or hand-made role.
-export function rolesOps({ roles, live, state }) {
+export function rolesOps({ roles, live, state, guildId = GUILD_ID }) {
   const out = [];
   for (const spec of roles) {
-    const role = live.find((r) => r.id === (state.roles?.[spec.key] ?? state.roles?.[spec.was])) ?? (spec.managed ? null : live.find((r) => r.name === spec.name));
     const want = new PermissionsBitField((spec.permissions ?? []).map((p) => PermissionsBitField.Flags[p])).bitfield;
+    if (spec.bind) {
+      // A moderator tier (src/mod-tiers-kit.js): by its pinned id only, never made, renamed or recoloured.
+      const role = live.find((r) => r.id === tierIds(state.roles, guildId)[spec.key]);
+      if (role && BigInt(role.permissions) !== want) {
+        out.push({ line: `permissions of role ${role.name}: ${names(BigInt(role.permissions) & ~want)} removed, ${names(want & ~BigInt(role.permissions))} added`, kind: 'edit', do: 'patchRole', id: role.id, key: spec.key, body: { permissions: String(want) } });
+      }
+      continue;
+    }
+    const role = live.find((r) => r.id === (state.roles?.[spec.key] ?? state.roles?.[spec.was])) ?? (spec.managed ? null : live.find((r) => r.name === spec.name));
     if (!role) {
       if (!spec.managed) out.push({ line: `create role ${spec.name}`, kind: 'create', do: 'createRole', key: spec.key, body: { name: spec.name, color: spec.color, hoist: !!spec.hoist, mentionable: !!spec.mentionable, permissions: String(want) } });
       continue;

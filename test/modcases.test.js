@@ -248,7 +248,7 @@ test('a mod\'s timeout from the audit log: one case in #mod-actions, a DM with t
   await new Promise((r) => setTimeout(r, 30));
   assert.match(String(replies.at(-1)), /Sent: appeal of case #/);
   assert.match(threads.at(-1).name, /^⚖️ 🟢 Appeal · case #\d+ · joe$/);
-  assert.match(thread.sent[0].content, /<@&MOD> appeal of case #\d+ by <@u9>\. A mod other than <@mod1> decides/);
+  assert.match(thread.sent[0].content, /<@&1574263454804746270> <@&1574263940219928696> <@&1566825954792181864> appeal of case #\d+ by <@u9>\. A mod other than <@mod1> decides/);
   const a = Object.values(f._test.mc.appeals).at(-1);
 
   // The acting mod is refused; another one lifts it: the timeout ends, the person is told, the thread closes.

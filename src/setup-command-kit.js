@@ -6,7 +6,11 @@ import { GOVERNANCE, AGE } from './config.js';
 export const CONFIRM_MS = 5 * 60_000;
 // Who may run each step, by role (never by name). `roles` is the council's alone: role rights follow council polls
 // (GOVERNANCE.md): `seats` and `role-definitions`. 🔧 Server Manager and 🏛️ Council for the rest.
-export const WHO = { texts: ['servermanager', 'council'], onboarding: ['servermanager', 'council'], layout: ['servermanager', 'council'], seats: ['council'], 'role-definitions': ['council'] };
+export const WHO = {
+  texts: ['servermanager', 'council'], onboarding: ['servermanager', 'council'], layout: ['servermanager', 'council'], seats: ['council'], 'role-definitions': ['council'],
+  // The moderator tiers (owner, 2026-11-23): their permissions, and the retired 🛡️ Mod's channel overwrites. The council's.
+  'mod-tier-roles': ['council'], 'mod-tiers': ['council'], 'mod-tiers-undo': ['council'],
+};
 export const ROLE_NAMES = { servermanager: '🔧 Server Manager', council: '🏛️ Council' };
 
 // The role ids, resolved the way Kira resolves them elsewhere (src/features/poll.js, age.js): state, else config.

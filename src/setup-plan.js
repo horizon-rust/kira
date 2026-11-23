@@ -6,17 +6,18 @@
 import { createHash } from 'node:crypto';
 import { safeError } from './safe-error.js';
 import { Routes, ChannelType } from 'discord.js';
-import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG } from './config.js';
+import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, UNMANAGED_CHANNEL_IDS } from './config.js';
 import * as gk from './governance-kit.js';
 import * as ageKit from './age-kit.js';
 import * as contributorKit from './contributor-kit.js';
 import { overwrites as permissionOverwrites } from './permissions.js';
 import { findChannel, findCategory, layoutOps, rolesOps, restOverwrites, trustedChannels } from './layout-diff.js';
 import { checkedEntries } from './decisions-kit.js';
+import * as modTiers from './mod-tiers-kit.js';
 import { channelData, hasOnboarding, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, textPosts, forumGuides, TYPES } from './setup-steps.js';
 import { channelTopic, howToPost } from './texts.js';
 
-export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions'];
+export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'mod-tier-roles', 'mod-tiers', 'mod-tiers-undo'];
 export class Refused extends Error {}
 
 const specs = LAYOUT.flatMap((g) => g.channels.map((spec) => ({ spec, group: g })));
@@ -72,7 +73,7 @@ const liveChannels = (ctx) => read(ctx, Routes.guildChannels(ctx.guildId), "the 
 
 // ── layout ─────────────────────────────────────────────────────────────────────
 function idsOf(ctx) {
-  return { everyone: ctx.guildId, mod: ctx.state.roles.mod, kira: ctx.meId, owner: ctx.ownerId, roles: ctx.state.roles };
+  return { everyone: ctx.guildId, kira: ctx.meId, owner: ctx.ownerId, roles: ctx.state.roles };
 }
 // The role ids a step writes into Discord (overwrites, the Onboarding, the role it gives) come from setup's state; one
 // whose id another key also names (roleClaims) stops the step: it would give one role another's rights.
@@ -142,14 +143,25 @@ export function roleClaims(state) {
 }
 // The other key an id is bound to, if any: `binding for <key> points at <other>`.
 export const otherClaim = (claims, key, id) => [...(claims.get(String(id)) ?? [])].find((k) => k !== key) ?? null;
-async function planRoles(ctx) {
+// `only`: which ROLES specs (step mod-tier-roles: the moderator tiers alone, so their permissions can be set without
+// anything else this step would change).
+async function planRoles(ctx, only = () => true) {
   const { state } = ctx;
   const live = await read(ctx, Routes.guildRoles(ctx.guildId), "the server's roles");
   const me = await read(ctx, Routes.guildMember(ctx.guildId, ctx.meId), "Kira's own roles");
   const top = Math.max(0, ...live.filter((r) => me.roles?.includes(r.id)).map((r) => r.position ?? 0));
   const claims = roleClaims(state);
   const ops = [], notes = [];
-  for (const spec of ROLES) {
+  for (const spec of ROLES.filter(only)) {
+    if (spec.bind) {
+      // A moderator tier: its pinned id only. Missing is a note: Kira never makes one, and never adopts one by name.
+      const id = modTiers.tierIds(state.roles, ctx.guildId)[spec.key];
+      const role = id ? live.find((r) => r.id === id) : null;
+      if (!role) { notes.push(`role ${spec.name} (${spec.key}, ${id ?? 'no id'}) is not on the server; Kira never makes it`); continue; }
+      if ((role.position ?? 0) >= top) { notes.push(`role ${role.name} (${spec.key}): it is not below Kira's highest role; not changed`); continue; }
+      ops.push(...rolesOps({ roles: [spec], live: [role], state, guildId: ctx.guildId }));
+      continue;
+    }
     const stored = state.roles?.[spec.key] ?? state.roles?.[spec.was];
     const other = stored ? otherClaim(claims, spec.key, stored) : null;
     if (other) { notes.push(`binding for ${spec.key} points at ${other}; not changed`); continue; }
@@ -439,7 +451,41 @@ export function workingRoleButtons(m, state) {
 const shownOrBody = (b) => (b.message ? { name: b.name, m: shown(b.message) } : b.embeds || b.content !== undefined ? shown(b) : b);
 
 // ── plan and apply ─────────────────────────────────────────────────────────────
-const PLANNERS = { layout: planLayout, seats: planSeats, 'role-definitions': planRoles, onboarding: planOnboarding, texts: planTexts };
+// ── mod-tiers ──────────────────────────────────────────────────────────────────
+// The retired 🛡️ Mod's channel overwrites, copied to the moderator tiers (src/mod-tiers-kit.js planTransition), on every
+// channel and category of the live server, LAYOUT's or not. One overwrite per write; the retired role's own overwrite,
+// @everyone and every other role or member stay as they are. Never on #council, #horizon-team, the retired Team-only
+// channels, or a channel only the Team or the council see. What each write put there is kept in Kira's state
+// (state.modTiers.written), so step mod-tiers-undo takes back exactly that.
+function transitionScope(ctx, live) {
+  const { channels: resolved } = resolveChannels(ctx, live);
+  const staffGroup = LAYOUT.find((g) => g.staff);
+  const staff = new Set([resolved['cat:' + staffGroup?.key], ...(staffGroup?.channels ?? []).map((c) => resolved[c.key])].filter(Boolean).map(String));
+  const excluded = new Set([
+    ...UNMANAGED_CHANNEL_IDS,
+    ctx.state.channels?.council || GOVERNANCE.channels.council,
+    ctx.state.channels?.horizonteam, ELECTIONS.channels.team, resolved.horizonteam,
+  ].filter(Boolean).map(String));
+  const teamish = [ctx.state.roles?.team || GOVERNANCE.roles.team, ctx.state.roles?.council || GOVERNANCE.roles.council].filter(Boolean).map(String);
+  return { staff, excluded, teamish };
+}
+async function planModTiers(ctx) {
+  const live = await liveChannels(ctx);
+  const { ops, notes } = modTiers.planTransition({ channels: live, guildId: ctx.guildId, tiers: modTiers.tierIds(ctx.state.roles, ctx.guildId), ...transitionScope(ctx, live) });
+  for (const o of ops) o.fp = { do: o.do, channel: o.channel, role: o.role, body: o.body, expect: o.expect };
+  return Object.assign(ops, { notes });
+}
+async function planModTiersUndo(ctx) {
+  const live = await liveChannels(ctx);
+  const { ops, notes } = modTiers.planUndo({ channels: live, written: ctx.state.modTiers?.written ?? {} });
+  for (const o of ops) o.fp = { do: o.do, channel: o.channel, role: o.role, written: o.written };
+  return Object.assign(ops, { notes });
+}
+
+const PLANNERS = {
+  layout: planLayout, seats: planSeats, 'role-definitions': (ctx) => planRoles(ctx), onboarding: planOnboarding, texts: planTexts,
+  'mod-tier-roles': (ctx) => planRoles(ctx, (spec) => !!spec.bind), 'mod-tiers': planModTiers, 'mod-tiers-undo': planModTiersUndo,
+};
 
 export async function plan(step, ctx) {
   if (!STEPS.includes(step)) throw new Refused(`unknown step ${step}`);
@@ -539,6 +585,19 @@ async function run(o, ctx, made, part) {
         await write('role given', () => rest.put(Routes.guildMemberRole(guildId, o.member, o.role), { reason: `kira-setup seats, decision ${d.id}` }));
         await enterSeat(ctx, o, d, part);
       });
+    }
+    case 'tierOverwrite': case 'dropTierOverwrite': {
+      // The channel again, right before the write: what the plan assumed must still hold.
+      const ch = await part('read again', () => readStored(ctx, Routes.channel(o.channel), `channel ${o.channel}`));
+      const why = modTiers.drift(o, ch);
+      if (why) throw new Error(`${why}: not changed; run the step again for a new plan`);
+      const key = `${o.channel}:${o.role}`;
+      if (o.do === 'tierOverwrite') {
+        await write('written', () => rest.put(Routes.channelPermission(o.channel, o.role), { body: o.body, reason: 'kira-setup mod-tiers' }));
+        return save("recorded in Kira's state (for mod-tiers-undo)", () => { ((state.modTiers ??= {}).written ??= {})[key] = { allow: o.body.allow, deny: o.body.deny }; });
+      }
+      await write('removed', () => rest.delete(Routes.channelPermission(o.channel, o.role), { reason: 'kira-setup mod-tiers-undo' }));
+      return save("removed from Kira's state", () => { delete state.modTiers?.written?.[key]; });
     }
     case 'seat': {
       const d = await logSeat(ctx, o, part);

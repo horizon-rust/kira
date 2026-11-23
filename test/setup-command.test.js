@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { Routes, PermissionsBitField } from 'discord.js';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-setupcmd-')), 'state.json');
-const { GUILD_ID, GOVERNANCE, AGE, ROLES, RETIRED_ROLES, LAYOUT, HOWTO } = await import('../src/config.js');
+const { GUILD_ID, GOVERNANCE, AGE, ROLES, RETIRED_ROLES, LAYOUT, HOWTO, MOD_TIERS } = await import('../src/config.js');
 const kit = await import('../src/setup-command-kit.js');
 const { plan, apply, STEPS, planHash } = await import('../src/setup-plan.js');
 const { findChannel, findCategory, layoutDiff } = await import('../src/layout-diff.js');
@@ -40,7 +40,8 @@ for (const group of LAYOUT) {
 // ── a mock guild behind a REST that records every write ─────────────────────────
 const PROOFREADER = { id: '1574141586739175787', name: '✍️ Proofreader', color: 1, hoist: false, mentionable: false, permissions: '0', position: 50 };
 const RETIRED = { id: '800000000000000099', name: '🎤 Rapper', color: 0, hoist: false, mentionable: false, permissions: '0', position: 51 };
-const roleId = (key) => String(700000000000000000n + BigInt(ROLES.findIndex((r) => r.key === key)));
+// The moderator tiers are bound by their pinned ids (src/mod-tiers-kit.js); the other roles get made-up ones.
+const roleId = (key) => MOD_TIERS.roles[key] ?? String(700000000000000000n + BigInt(ROLES.findIndex((r) => r.key === key)));
 function guild() {
   const roles = [
     { id: GUILD_ID, name: '@everyone', color: 0, hoist: false, mentionable: false, permissions: '0', position: 0 },
@@ -517,15 +518,15 @@ test('layout: a stale binding pointing at another key\'s pinned or kept channel 
   assert.ok(!p2.ops.some((o) => o.id === BOUND.faq));
 });
 
-test('role-definitions: a stale binding pointing at another role (mod → Horizon Team) is reported and written nothing', async () => {
+test('role-definitions: a stale binding pointing at another role (support → Horizon Team) is reported and written nothing', async () => {
   const g = guild();
   const team = GOVERNANCE.roles.team;
   g.roles.push({ id: team, name: '🌌 Horizon Team', color: 1, hoist: true, mentionable: false, permissions: '0', position: 60 });
-  const roles = { ...freshState().roles, mod: team };
+  const roles = { ...freshState().roles, support: team };
   delete roles.team; // the team key has no stored id: protection follows the target id, from config
   const rest = mockRest(g);
   const p = await plan('role-definitions', ctxOf(rest, freshState({ roles })));
-  assert.ok(p.notes.includes('binding for mod points at team; not changed'), p.notes.join('\n'));
+  assert.ok(p.notes.includes('binding for support points at team; not changed'), p.notes.join('\n'));
   assert.ok(!p.ops.some((o) => o.id === team));
   await apply(p, ctxOf(rest, freshState({ roles })));
   assert.ok(!rest.writes.some((w) => w.route.includes(team)));
@@ -843,7 +844,7 @@ test('a role id another key names stops layout, onboarding and seats: no overwri
   const roles = (extra) => ({ ...freshState().roles, ...extra });
   await assert.rejects(plan('layout', ctxOf(mockRest(guild()), freshState({ roles: roles({ mod: GOVERNANCE.roles.team }) }))), /binding for role mod points at team: the layout/);
   await assert.rejects(plan('onboarding', ctxOf(mockRest(guild()), freshState({ roles: roles({ modder: COUNCIL }) }))), /binding for role modder points at council: the Onboarding not planned/);
-  await assert.rejects(plan('seats', ctxOf(mockRest(guild()), freshState({ roles: roles({ council: roleId('mod') }) }), memoryLog())), /binding for role council points at mod: seats not planned/);
+  await assert.rejects(plan('seats', ctxOf(mockRest(guild()), freshState({ roles: roles({ council: roleId('juniormod') }) }), memoryLog())), /binding for role council points at juniormod: seats not planned/);
 });
 
 // ── fourth review ──────────────────────────────────────────────────────────────

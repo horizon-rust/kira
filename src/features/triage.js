@@ -5,7 +5,7 @@
 // per reviewer. A reviewer is on TRIAGE.reviewers (config.js) and has a verified link to that login.
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { TRIAGE, GITHUB, WORK, OWNER_ID } from '../config.js';
-import { state, save, isStaff, modlog } from '../core.js';
+import { state, save, isStaff, isSeniorStaff, modlog } from '../core.js';
 import { makeGitHub } from '../github.js';
 import * as webhook from '../webhook.js';
 import { githubToken } from '../github-app.js';
@@ -133,14 +133,14 @@ const handlers_ = {
     });
   },
   async pause(i) {
-    if (i.user.id !== OWNER_ID && !isStaff(i.member)) return 'Only Ludovic and the mods pause triage.';
+    if (i.user.id !== OWNER_ID && !isSeniorStaff(i.member)) return 'Only Ludovic, the Senior Mods, the Chief of Mods and the Team pause triage.';
     triage.paused = { by: i.user.id, at: Date.now(), reason: (i.options.getString('reason') ?? '').slice(0, 100) };
     save();
     await modlog('GitHub triage paused', `<@${i.user.id}> paused \`/gh\` for everyone.`, 0xe67e22);
     return '⏸️ Triage through Kira is paused for everyone. `/gh resume` turns it back on.';
   },
   async resume(i) {
-    if (i.user.id !== OWNER_ID && !isStaff(i.member)) return 'Only Ludovic and the mods resume triage.';
+    if (i.user.id !== OWNER_ID && !isSeniorStaff(i.member)) return 'Only Ludovic, the Senior Mods, the Chief of Mods and the Team resume triage.';
     triage.paused = null;
     save();
     await modlog('GitHub triage resumed', `<@${i.user.id}> resumed \`/gh\`.`, 0x2ecc71);

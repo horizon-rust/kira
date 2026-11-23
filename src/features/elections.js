@@ -58,7 +58,10 @@ const ev = () => (evidence ??= realEvidence());
 
 // ── The guild's members, as the kit sees them ────────────────────────────────
 
-const leadIds = () => Object.fromEntries(Object.keys(GOVERNANCE.roles).filter((k) => k.startsWith('lead-') || ['mod', 'chiefmod', 'team'].includes(k)).map((k) => [k, roleId(k)]));
+const leadIds = () => Object.fromEntries(Object.keys(GOVERNANCE.roles).filter((k) => k.startsWith('lead-') || [...TIERS, 'team'].includes(k)).map((k) => [k, roleId(k)]));
+// The moderator tiers (owner, 2026-11-23). Tenure as a moderator ('mod' in roleSince) counts while any of them is held.
+const TIERS = ['juniormod', 'seniormod', 'chiefmod'];
+const holdsTier = (roles) => TIERS.some((k) => roleId(k) && roles.has(roleId(k)));
 const rolesOf = (m) => new Set(m?.roles?.cache?.keys?.() ?? []);
 export const kindsOfMember = (m) => kit.kindsOf(rolesOf(m), leadIds(), { council: isCouncil(m?.id) });
 
@@ -132,7 +135,7 @@ async function publish(e, members) {
   const ch = await getChannel(channelOf(e.body));
   if (!ch) return false;
   for (const c of e.candidates) await rememberName(c);
-  const pings = e.body === 'mods' || e.body === 'op' ? [roleId('mod'), roleId('chiefmod')] : e.body === 'team' ? [roleId('team')] : [];
+  const pings = e.body === 'mods' || e.body === 'op' ? TIERS.map(roleId).filter(Boolean) : e.body === 'team' ? [roleId('team')] : [];
   const body = render(e);
   const msg = await ch.send({ ...body, content: `${pings.map((r) => `<@&${r}>`).join(' ')} ${body.content}`.trim().slice(0, 2000), allowedMentions: { parse: [], roles: pings } }).catch((err) => { console.error('elections post', err.message); return null; });
   if (!msg) return false;
@@ -428,6 +431,8 @@ async function apply(e, member, d, action, now) {
     const m = await guild()?.members.fetch(member).catch(() => null);
     let error = m ? null : 'not in the server';
     if (!error && give && age.required(key) && !age.isDeclared(member)) error = 'no 18+ declaration yet';
+    // A post with no role of its own now (🛡️ Mod: which tier is the council's to say): nothing is given.
+    if (!error && !roleId(key)) error = 'no role is bound to this post';
     if (!error) {
       try {
         mine(member, roleId(key));
@@ -442,7 +447,7 @@ async function apply(e, member, d, action, now) {
   if (e.post === 'op') lines.push(`To do, <@${ELECTIONS.clicks.server}>: ${give ? 'op' : 'deop'} <@${member}> on the official server (their Minecraft name: ask in the thread), citing ${d.id}.`);
   return lines;
 }
-const gk_roleName = (key) => (key.startsWith('lead-') ? `🧭 ${ELECTIONS.groups[key.slice(5)]?.name ?? key.slice(5)} lead` : ({ mod: '🛡️ Mod', chiefmod: '🛡️ Chief of Mods', team: '🌌 Horizon Team' })[key] ?? key);
+const gk_roleName = (key) => (key.startsWith('lead-') ? `🧭 ${ELECTIONS.groups[key.slice(5)]?.name ?? key.slice(5)} lead` : ({ mod: '🛡️ Mod', juniormod: '🛡️ Junior Mod', seniormod: '🛡️ Senior Mod', chiefmod: '🛡️ Chief of Mods', team: '🌌 Horizon Team' })[key] ?? key);
 
 // GitHub team membership with KIRA_GITHUB_ORG_TOKEN; without it (or when it fails) a click for a named person.
 let orgGh = null;
@@ -618,7 +623,7 @@ export async function grant(by, { role: key, member, action = 'add' }, now = Dat
   const members = await allMembers();
   const byM = members.find((m) => String(m.id) === String(by));
   const kinds = byM ? kindsOfMember(byM) : new Set(isCouncil(by) ? ['council'] : []);
-  if (!kinds.has(spec.by) && !kinds.has('council')) return `Only ${spec.by === 'mods' ? 'a moderator' : `the ${spec.by.replace('lead-', '')} lead`} (or a council member) gives ${spec.label}.`;
+  if (!kinds.has(spec.by) && !kinds.has('council')) return `Only ${spec.by === 'mods' ? 'a moderator' : spec.by === 'seniormods' ? 'a Senior Mod or the Chief of Mods' : `the ${spec.by.replace('lead-', '')} lead`} (or a council member) gives ${spec.label}.`;
   const m = await guild()?.members.fetch(member).catch(() => null);
   if (!m || m.user?.bot) return "They aren't in the server.";
   const has = rolesOf(m).has(spec.role);
@@ -640,7 +645,7 @@ async function logFree(text) {
 // The roles whose hand-made changes go to #staff-log: the posts, Support and the helper roles.
 const watched = () => {
   const out = new Map();
-  for (const k of ['council', 'team', 'chiefmod', 'mod', ...groupKeys().map((g) => `lead-${g}`)]) if (roleId(k)) out.set(roleId(k), k);
+  for (const k of ['council', 'team', ...TIERS, ...groupKeys().map((g) => `lead-${g}`)]) if (roleId(k)) out.set(roleId(k), k);
   for (const g of Object.values(ELECTIONS.grants)) out.set(g.role, g.label);
   return out;
 };
@@ -652,7 +657,7 @@ async function actorOf(memberId, roleIdChanged) {
   return entry?.executorId ?? null;
 }
 
-// A member's roles changed: track when group roles and 🛡️ Mod were picked up, log hand-made changes of the watched
+// A member's roles changed: track when group roles and a moderator tier were picked up, log hand-made changes of the watched
 // roles, and look at the seats when one of them lost its holder.
 export async function onMemberUpdate(before, after, now = Date.now()) {
   if (!enabled() || before?.partial || after?.user?.bot) return [];
@@ -664,8 +669,8 @@ export async function onMemberUpdate(before, after, now = Date.now()) {
     if (!was.has(r) && is.has(r)) E().roleSince[sinceKey(g, id)] = now;
     if (was.has(r) && !is.has(r)) delete E().roleSince[sinceKey(g, id)];
   }
-  if (!was.has(roleId('mod')) && is.has(roleId('mod'))) E().roleSince[sinceKey('mod', id)] = now;
-  if (was.has(roleId('mod')) && !is.has(roleId('mod'))) delete E().roleSince[sinceKey('mod', id)];
+  if (!holdsTier(was) && holdsTier(is)) E().roleSince[sinceKey('mod', id)] = now;
+  if (holdsTier(was) && !holdsTier(is)) delete E().roleSince[sinceKey('mod', id)];
   save();
   const lines = [];
   for (const [r, key] of watched()) {

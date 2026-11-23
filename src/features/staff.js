@@ -5,6 +5,7 @@
 import { SlashCommandBuilder, MessageFlags, Routes, AuditLogEvent, PermissionFlagsBits as P } from 'discord.js';
 import { GUILD_ID, OWNER_ID, LINKS } from '../config.js';
 import { client, state, modlog, channel } from '../core.js';
+import { allTierIds } from '../mod-tiers-kit.js';
 import { dataFile } from '../store.js';
 import { openStaffStore } from '../staff-store.js';
 import * as auth from '../staff-auth.js';
@@ -14,9 +15,10 @@ import { applicationRoutes } from './staff-apply.js';
 import { teamRoutes } from './staff-team.js';
 import { statsRoutes } from './staff-stats.js';
 
-// The roles' ids by key; setup's ids win, these are the server's as of 2026-10-30.
-const ROLE_IDS = { team: '1564768999655481485', mod: '1559242168864997537' };
-const roleId = (key) => state.roles[key] || ROLE_IDS[key];
+// The roles' ids by key; setup's ids win, these are the server's as of 2026-10-30. The mod dashboard: any of the three
+// moderator tiers (owner, 2026-11-23; src/mod-tiers-kit.js), never the retired 🛡️ Mod.
+const ROLE_IDS = { team: '1564768999655481485' };
+const roleIdsOf = (key) => (key === 'mod' ? allTierIds(state.roles, GUILD_ID) : [state.roles[key] || ROLE_IDS[key]].filter(Boolean));
 export const SITE = (process.env.STAFF_SITE_URL || LINKS.horizonSite).replace(/\/+$/, '');
 
 let store = null;
@@ -31,7 +33,7 @@ const count = store ? makeCounters(store) : null;
 // The dashboards a set of role ids opens.
 export const dashboardsFor = (userId, roles) => {
   if (userId === OWNER_ID) return ['team', 'mod'];
-  return ['team', 'mod'].filter((k) => roles.includes(roleId(k)));
+  return ['team', 'mod'].filter((k) => roleIdsOf(k).some((id) => roles.includes(id)));
 };
 
 // Asked from Discord, remembered 5 seconds: { name, dashboards } or null (not on the server).

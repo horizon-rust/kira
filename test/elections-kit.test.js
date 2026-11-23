@@ -88,7 +88,7 @@ test('a run-off: more votes wins, a tie fails', () => {
 });
 
 test('who may start: by post, and never about yourself', () => {
-  const IDS = { mod: 'R_mod', chiefmod: 'R_chief', team: 'R_team', 'lead-server': 'R_ls', 'lead-ui': 'R_lui' };
+  const IDS = { juniormod: 'R_mod', chiefmod: 'R_chief', team: 'R_team', 'lead-server': 'R_ls', 'lead-ui': 'R_lui' };
   const kinds = (...r) => k.kindsOf(new Set(r), IDS);
   assert.equal(k.mayStart('mod', null, kinds('R_mod')), null);
   assert.match(k.mayStart('mod', null, kinds('R_team')), /a mod, a council member/);
@@ -165,7 +165,7 @@ test('starting: held seats, the 12-hour join window, the cap of 3, the council a
   assert.equal(k.startCheck(base, { open: open3.slice(0, 2), now: NOW }).ok, true);
   assert.match(k.startCheck(base, { holders: ['c'], now: NOW }).why, /already hold/);
   assert.match(k.startCheck({ ...base, action: 'remove' }, { now: NOW }).why, /don't hold/);
-  assert.match(k.startCheck(base, { polls: [{ outcome: { member: 'c', role: 'mod' } }], now: NOW }).why, /council is already voting/);
+  assert.match(k.startCheck(base, { polls: [{ outcome: { member: 'c', role: 'juniormod' } }], now: NOW }).why, /council is already voting/);
   assert.match(k.startCheck(base, { open: [{ post: 'mod', body: 'mods', candidates: ['c'] }], now: NOW }).why, /already running/);
   const chief = { post: 'chiefmod', member: 'c', action: 'add', starter: 's' };
   assert.match(k.startCheck(chief, { holders: ['h'], seats: 1, now: NOW }).why, /seat is held/);

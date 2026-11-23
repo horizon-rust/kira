@@ -141,7 +141,7 @@ test('60 actions in 24 hours per reviewer; older ones stop counting; a GitHub re
 
 test('/gh pause stops everyone until /gh resume; only Ludovic and mods', async () => {
   reset(); item(40);
-  assert.match(await run('kac', 'pause', {}), /Only Ludovic and the mods/);
+  assert.match(await run('kac', 'pause', {}), /Only Ludovic, the Senior Mods, the Chief of Mods and the Team/);
   assert.match(await run('kac', 'close', { number: 40 }), /closed #40/);
   item(41);
   assert.match(await run('mod', 'pause', { reason: 'cleaning up' }, { staff: true }), /paused for everyone/);

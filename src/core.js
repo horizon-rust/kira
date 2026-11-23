@@ -1,6 +1,7 @@
 // What every feature module shares: the client, the state, channel lookup, the mod log.
 import { Client, GatewayIntentBits, Partials, EmbedBuilder, PermissionFlagsBits as P } from 'discord.js';
-import { channelBinding, UNMANAGED_CHANNEL_IDS } from './config.js';
+import { channelBinding, GUILD_ID, UNMANAGED_CHANNEL_IDS } from './config.js';
+import { allTierIds, isJuniorOnly } from './mod-tiers-kit.js';
 import { load, save } from './store.js';
 
 export const state = load();
@@ -40,6 +41,13 @@ export function canReviewChannel(id, parentId) {
 }
 
 export const isStaff = (member) => !!member?.permissions?.has(P.ManageMessages);
+// The staff minus the junior-only moderators (src/mod-tiers-kit.js): for what Kira does beyond the day-to-day (kicks,
+// bans, quarantines, appeals other than a timeout's, Kira's own switches). Kira acting as Administrator never stands in
+// for the member's own rank.
+export const isSeniorStaff = (member) => isStaff(member) && !isJuniorOnly(member, state.roles, GUILD_ID);
+// The moderator tiers' role ids, for pings and exemptions (never the retired 🛡️ Mod).
+export const modRoleIds = () => allTierIds(state.roles, GUILD_ID);
+export const modPing = () => modRoleIds().map((id) => `<@&${id}>`).join(' ');
 export const clip = (s, n = 1000) => ((s ?? '').length > n ? s.slice(0, n - 1) + '…' : s) || '*(no text)*';
 export const ago = (date) => {
   const d = Math.floor((Date.now() - date) / 86_400_000);

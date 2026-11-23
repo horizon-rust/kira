@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { automodRules, keywordRegex, patternRegex, piracyMatch, telegramMatch, TELEGRAM_PATTERNS, TELEGRAM_MESSAGE } from '../src/automod.js';
 import { MOD } from '../src/config.js';
 
-const ids = { modlog: '1', mod: '3', team: '4' };
+const ids = { modlog: '1', mods: ['3'], team: '4' };
 
 test('automod: the piracy rule blocks, alerts #mod-log and exempts the mods and the Horizon Team', () => {
   const rules = automodRules(ids);

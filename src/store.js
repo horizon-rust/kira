@@ -14,6 +14,11 @@ const SETUP_KEYS = ['channels', 'roles', 'messages', 'invite', 'serverGuide', 'i
 let owner = 'bot';
 export const claim = (who) => { owner = who; };
 
+// Bindings of retired roles (config.js MOD_TIERS: the old 🛡️ Mod, owner 2026-11-23), dropped wherever the state is
+// read, so nothing resolves, gives, pings or exempts them. Only the binding: the role on Discord is never touched.
+const RETIRED_BINDINGS = ['mod'];
+const dropRetired = (s) => { for (const k of RETIRED_BINDINGS) if (s.roles && k in s.roles) delete s.roles[k]; };
+
 let state;
 export function load() {
   if (state) return state;
@@ -23,6 +28,7 @@ export function load() {
     state = {};
   }
   state.roles ??= {};
+  dropRetired(state);
   state.channels ??= {};
   state.messages ??= {};
   state.seen ??= {};
@@ -42,6 +48,7 @@ export function reloadSetup() {
     const disk = JSON.parse(readFileSync(FILE, 'utf8'));
     for (const key of SETUP_KEYS) if (key in disk) state[key] = disk[key];
   } catch { /* no file yet */ }
+  dropRetired(state);
 }
 export function save({ setup = false } = {}) {
   if (frozen) return;
@@ -53,6 +60,7 @@ export function save({ setup = false } = {}) {
       if (SETUP_KEYS.includes(key) === (owner === 'bot')) state[key] = disk[key];
     }
   } catch { /* no file yet */ }
+  dropRetired(state); // the disk's copy may still have one (written before 2026-11-23)
   writeFileSync(FILE + '.tmp', JSON.stringify(state, null, 2));
   renameSync(FILE + '.tmp', FILE);
 }

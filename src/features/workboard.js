@@ -5,7 +5,7 @@
 // after 14 days without activity, with a DM a few days before. /move: maintainers place a card.
 import { SlashCommandBuilder, MessageFlags, MessageType } from 'discord.js';
 import { WORK, GITHUB, HUB } from '../config.js';
-import { client, state, save, channel, isStaff } from '../core.js';
+import { client, state, save, channel, isStaff, isSeniorStaff } from '../core.js';
 import { dataFile } from '../store.js';
 import { makeGitHub } from '../github.js';
 import { githubToken } from '../github-app.js';
@@ -440,14 +440,14 @@ export const handlers = {
   },
   async 'link-github'(i) {
     const target = i.options.getUser('member') ?? i.user;
-    if (target.id !== i.user.id && !isStaff(i.member)) return i.reply(ephemeral('Only mods can link someone else.'));
+    if (target.id !== i.user.id && !isSeniorStaff(i.member)) return i.reply(ephemeral('Only a Senior Mod, the Chief of Mods or the Team can link someone else.'));
     await i.deferReply({ flags: MessageFlags.Ephemeral });
     const wanted = i.options.getString('username').trim().replace(/^@/, '');
     if (!/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(wanted)) return i.editReply(ephemeral(`\`${wanted}\` isn't a GitHub username.`));
     const ghUser = await gh.get(`/users/${encodeURIComponent(wanted)}`, { person: true });
     if (!ghUser) return i.editReply(ephemeral(`There's no GitHub user \`${wanted}\`.`));
     const taken = userOf(ghUser.login);
-    if (taken && taken !== target.id && !isStaff(i.member)) return i.editReply(ephemeral(`\`${ghUser.login}\` is already linked to someone else. Ask a mod if that's wrong.`));
+    if (taken && taken !== target.id && !isSeniorStaff(i.member)) return i.editReply(ephemeral(`\`${ghUser.login}\` is already linked to someone else. Ask a mod if that's wrong.`));
     // A changed login (or one taken from someone else, by a mod) loses its verification, and the role with it.
     const dropped = Object.entries(work.links).filter(([id, login]) => id !== target.id && login.toLowerCase() === ghUser.login.toLowerCase()).map(([id]) => id);
     for (const id of dropped) delete work.links[id];

@@ -282,11 +282,13 @@ export function submitAppeal(mc, { userId, tag = null, caseNo = null, kind = 'di
 }
 
 // Who may decide: a mod (an op, for Minecraft cases), never the one who acted.
-export function decideRefusal(c, deciderId, { isMod = false } = {}) {
+// `junior`: a junior-only moderator (src/mod-tiers-kit.js), who decides the appeals of timeouts only (owner, 2026-11-23).
+export function decideRefusal(c, deciderId, { isMod = false, junior = false } = {}) {
   if (!c) return 'No such case.';
   if (c.action === 'mcban') {
     if (!MC_OPS.includes(deciderId)) return 'Minecraft appeals are decided by the server\'s ops.';
   } else if (!isMod) return 'Only the mods decide appeals.';
+  else if (junior && c.action !== 'timeout') return 'A Junior Mod decides timeout appeals only: a Senior Mod or the Chief of Mods decides this one.';
   if (c.by && c.by !== KIRA && c.by === deciderId) return `You acted on case #${c.n}: another mod decides its appeal.`;
   return null;
 }

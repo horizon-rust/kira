@@ -24,7 +24,7 @@ import {
   StringSelectMenuBuilder, ChannelType,
 } from 'discord.js';
 import { BATCH, GUILD_ID, LAYOUT, OWNER_ID } from '../config.js';
-import { client, state, save, channel, canReviewChannel, isStaff, clip, human, parseDuration, quietDeletes } from '../core.js';
+import { client, state, save, channel, canReviewChannel, isStaff, isSeniorStaff, modRoleIds, clip, human, parseDuration, quietDeletes } from '../core.js';
 import * as kit from '../batch-kit.js';
 import * as imageKit from '../image-kit.js';
 import * as mk from '../modcase-kit.js';
@@ -328,7 +328,7 @@ const flagsChannel = () => channel('modflags') ?? channel('modchat') ?? channel(
 async function post(c, { ping = false } = {}) {
   // Cases opened before #mod-flags existed stay in #mod-chat: their buttons and edits go by the stored channelId/messageId.
   const ch = flagsChannel();
-  const roles = ping ? [state.roles.mod, state.roles.team].filter(Boolean) : [];
+  const roles = ping ? [...modRoleIds(), state.roles.team].filter(Boolean) : [];
   const msg = await ch?.send({ content: roles.length ? roles.map((r) => `<@&${r}>`).join(' ') : undefined, ...view(c), allowedMentions: { parse: [], roles } }).catch((e) => { console.error('batch flag post', e.message); return null; });
   if (msg) { c.url = msg.url; c.messageId = msg.id; c.channelId = msg.channelId; c.evidence = { url: msg.url, label: `the flag in #${ch?.name ?? 'mod-flags'}, with the messages saved` }; save(); }
   return msg;
@@ -490,6 +490,8 @@ async function onInteraction(i) {
   const kind = verb === 'no' ? 'dismissed' : verb === 'pick' ? 'changed' : 'confirmed';
   const action = verb === 'pick' ? i.values?.[0] : c.batch.category === 'csam' ? 'quarantine' : kit.asChoice(c.batch.proposed);
   if (!['note', 'delete', 'timeout', 'quarantine'].includes(action)) return i.reply(ephemeral('Pick one of the actions.'));
+  // A quarantine goes through a Senior Mod, the Chief of Mods or the Team (owner, 2026-11-23).
+  if (action === 'quarantine' && !isSeniorStaff(i.member)) return i.reply(ephemeral('A quarantine needs a Senior Mod, the Chief of Mods or the Horizon Team: dismiss it, pick another action, or leave it to them.'));
   deciding.add(c.n);
   try {
     if (verb === 'pick') await i.update({ content: `Case #${c.n}: ${choiceLabel(action, c.userId)}…`, components: [] });
@@ -538,7 +540,7 @@ export const commands = [
 
 export const handlers = {
   async 'kira-batch'(i) {
-    if (!isStaff(i.member)) return i.reply(ephemeral('Only the mods can do this.'));
+    if (!isSeniorStaff(i.member)) return i.reply(ephemeral('Only a Senior Mod, the Chief of Mods or the Horizon Team can do this.'));
     if (i.options.getString('action') === 'restore') {
       const cat = i.options.getString('category');
       if (!cat || !store.fallback[cat]) return i.reply(ephemeral(cat ? `${cat} hasn't fallen back.` : 'Give the category.'));
