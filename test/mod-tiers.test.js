@@ -382,6 +382,68 @@ test('parent writes and undo preserve an interrupted pair on a synced child', as
   assert.ok((await plan('mod-tiers-undo', ctx)).ops.some((o) => o.channel === category.id), 'an unsynced child is unaffected');
 });
 
+test('the pinned Staff log keeps its existing read-only access while its parent and other logs stay protected', async () => {
+  const cat = { id: '1559242416345718784', name: 'Staff', type: 4, permission_overwrites: [ow(G, '0', bits(P.ViewChannel)), ow(TEAM, VIEW_SEND), ow(LEGACY, VIEW_SEND)] };
+  const audit = [ow(G, '0', bits(P.ViewChannel)), ow(TEAM, VIEW_SEND), ow(COUNCIL, VIEW_SEND), ow(LEGACY, bits(P.ViewChannel, P.ReadMessageHistory), bits(P.SendMessages))];
+  const log = { id: '1569665379112853547', name: 'staff-log', type: 0, parent_id: cat.id, permission_overwrites: audit };
+  const other = { ...log, id: '600', name: 'other private log', permission_overwrites: structuredClone(audit) };
+  const channels = [cat, log, other];
+  const state = { ...freshState(), channels: { 'cat:staff': cat.id } };
+  const rest = mockRest(channels);
+  const ctx = ctxOf(rest, state);
+
+  const before = await plan('mod-tiers', ctx);
+  assert.deepEqual(before.ops.map((o) => [o.channel, o.role]), [[log.id, JMOD], [log.id, SMOD], [log.id, CHIEF]]);
+  assert.ok(before.ops.every((o) => o.body.allow === bits(P.ViewChannel, P.ReadMessageHistory) && o.body.deny === bits(P.SendMessages, P.SendMessagesInThreads)));
+  const everyone = audit.find((o) => o.id === G);
+  everyone.deny = '0';
+  assert.ok(!(await plan('mod-tiers', ctx)).ops.some((o) => o.channel === log.id));
+  assert.match((await apply(before, ctx)).failed.error, /fresh plan/);
+  assert.deepEqual(rest.writes, []);
+  everyone.deny = bits(P.ViewChannel);
+  log.parent_id = 'different-category';
+  assert.match((await apply(before, ctx)).failed.error, /fresh plan/);
+  assert.deepEqual(rest.writes, []);
+  log.parent_id = cat.id;
+
+  const legacy = audit.find((o) => o.id === LEGACY);
+  legacy.allow = VIEW_SEND;
+  assert.equal((await plan('mod-tiers', ctx)).ops.length, 0, 'cannot relax a different legacy ACL');
+  legacy.allow = bits(P.ViewChannel, P.ReadMessageHistory);
+  assert.equal((await apply(before, ctx)).failed, null);
+  log.permission_overwrites = log.permission_overwrites.filter((o) => o.id !== LEGACY);
+  const undo = await plan('mod-tiers-undo', ctx);
+  assert.equal(undo.ops.length, 3, 'undo works after the legacy role is gone');
+  everyone.deny = '0';
+  assert.match((await apply(undo, ctx)).failed.error, /fresh plan/);
+  everyone.deny = bits(P.ViewChannel);
+  log.parent_id = ARCHIVE_CATEGORY_ID;
+  assert.equal((await plan('mod-tiers-undo', ctx)).ops.length, 0, 'archived staff-log is protected again');
+});
+
+test('a synced Staff log blocks parent migration and undo even when a separate role can see the log', async () => {
+  const allow = bits(P.ViewChannel, P.ReadMessageHistory), deny = bits(P.SendMessages);
+  const acl = [ow(G, '0', bits(P.ViewChannel)), ow(TEAM, VIEW_SEND), ow('600', bits(P.ViewChannel)), ow(LEGACY, allow, deny)];
+  const category = { id: '1559242416345718784', name: 'Staff', type: 4, permission_overwrites: acl };
+  const log = { id: '1569665379112853547', name: 'staff-log', type: 0, parent_id: category.id, permission_overwrites: structuredClone(acl) };
+  const state = { ...freshState(), channels: { 'cat:staff': category.id } };
+  const rest = mockRest([category, log]);
+  const ctx = ctxOf(rest, state);
+
+  const p = await plan('mod-tiers', ctx);
+  assert.deepEqual(p.ops.map((o) => o.channel), [log.id, log.id, log.id]);
+  assert.ok(p.ops.every((o) => o.body.deny === bits(P.SendMessages, P.SendMessagesInThreads)));
+  assert.match(p.notes.join('\n'), /category Staff.*staff-log.*in it is protected/);
+
+  category.permission_overwrites.push(ow(SMOD, allow, deny));
+  log.permission_overwrites.push(ow(SMOD, allow, deny));
+  state.modTiers = { records: { [kit.recordKey(category.id, SMOD)]: { status: 'written', allow, deny } } };
+  const u = await plan('mod-tiers-undo', ctx);
+  assert.deepEqual(u.ops, []);
+  assert.match(u.notes.join('\n'), /category Staff.*staff-log.*in it is protected/);
+  assert.deepEqual(rest.writes, []);
+});
+
 test('AutoMod migration patches only existing legacy exemptions and retains every other rule field', async () => {
   const rule = { id: '601', name: 'a disabled filter', enabled: false, exempt_roles: [LEGACY, TEAM, SMOD], exempt_channels: ['901'], actions: [{ type: 1 }] };
   const unchanged = { id: '602', name: 'unrelated rule', enabled: true, exempt_roles: [TEAM] };
