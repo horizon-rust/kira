@@ -26,11 +26,11 @@ export const TELEGRAM_PATTERNS = [
 ];
 export const TELEGRAM_MESSAGE = 'Telegram links are not allowed here (rule 2 and 4).';
 
-// ids: { modlog (channel), mod, team (roles) }.
+// ids: { modlog (channel), mods (the moderator tiers' role ids), team (role) }.
 export function automodRules(ids) {
   const alert = { type: A.SendAlertMessage, metadata: { channel: ids.modlog } };
   const block = (msg) => ({ type: A.BlockMessage, metadata: { customMessage: msg } });
-  const exempt = { exemptRoles: [ids.mod, ids.team].filter(Boolean) };
+  const exempt = { exemptRoles: [...(ids.mods ?? []), ids.team].filter(Boolean) };
   return [
     { name: 'Kira · spam', triggerType: T.Spam, actions: [block('Kira blocked this as spam.'), alert], ...exempt },
     { name: 'Kira · slurs and sexual content', triggerType: T.KeywordPreset, triggerMetadata: { presets: [Preset.Slurs, Preset.SexualContent] }, actions: [block('That word is not allowed here (rule 1 and 5).'), alert], ...exempt },

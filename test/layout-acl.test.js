@@ -10,7 +10,9 @@ import { channelData, onboardingBody } from '../src/setup-steps.js';
 // Synthetic channels and posting exceptions. The production role bindings and masks come from the recovered ACL diff.
 const id = (n) => String(800000000000000000n + BigInt(n));
 const KIRA = id(1), OWNER = id(2), POSTER = id(3), LIMITED = id(4), QUARANTINE = id(5);
-const MOD = '1559242168864997537', TEAM = '1564768999655481485', CHIEF = '1566825954792181864';
+// The moderator tiers by their pinned ids (owner, 2026-11-23); the retired 🛡️ Mod (legacy) gets nothing from the layout.
+const JMOD = '1574263454804746270', SMOD = '1574263940219928696', TEAM = '1564768999655481485', CHIEF = '1566825954792181864';
+const SENIOR_POST = String(2048n | 274877906944n); // Send Messages and Send Messages in Threads
 const LEAD = '1569448246449930300', CONTRIBUTOR = '1559242162733056051';
 const LANGUAGE = {
   russian: '1569411948641001522', portuguese: '1569411949983305819', spanish: '1569411951111569443',
@@ -42,6 +44,7 @@ function fixture(guildId, acls, roles) {
   const state = { channels, roles: { ...roles, quarantined: QUARANTINE } };
   const get = async (route) => {
     if (route === Routes.guildChannels(guildId)) return live;
+    if (route === Routes.guildRoles(guildId)) return [{ id: guildId, permissions: String(PermissionsBitField.Flags.ViewChannel) }];
     assert.equal(route, Routes.guild(guildId));
     return { id: guildId, premium_tier: 0 };
   };
@@ -54,26 +57,25 @@ test('both layout planners preserve the recovered language and posting ACLs and 
   const everyone = HORIZON_GUILD_ID;
   const exact = {
     general: [bot, role(everyone, '0', '16384'), quarantine],
-    contributors: [bot, role(everyone, '0', '377957124096'), ...[MOD, TEAM, CONTRIBUTOR].map((id) => role(id, '309237647360')), quarantine],
+    contributors: [bot, role(everyone, '0', '377957124096'), ...[SMOD, CHIEF, TEAM, CONTRIBUTOR].map((id) => role(id, '309237647360')), quarantine],
     translations: [lead, quarantine],
   };
   for (const [key, language] of Object.entries(LANGUAGE)) {
-    exact[key] = [bot, role(everyone, '0', '1024'), ...[MOD, TEAM, CHIEF, language].map((id) => role(id, '1024')), lead, quarantine];
+    exact[key] = [bot, role(everyone, '0', '1024'), ...[JMOD, SMOD, TEAM, CHIEF, language].map((id) => role(id, '1024')), lead, quarantine];
   }
   exact.dutch.push(member(CHANNEL_MODS.dutch[0], '2251816993562624'));
   const readonly = ['welcome', 'rules', 'faq', 'announcements', 'releases', 'sponsors', 'halloffame', 'updates', 'serverchat'];
   for (const key of readonly) {
-    exact[key] = [role(everyone, '0', '377957124096'), role(TEAM, '2048'), quarantine];
-    if (key === 'serverchat') exact[key].push(role(MOD, '2048'));
-    else exact[key].push(bot, member(POSTER, '2048'), member(LIMITED, '0', '2048'));
+    exact[key] = [role(everyone, '0', '377957124096'), role(TEAM, '2048'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), quarantine];
+    if (key !== 'serverchat') exact[key].push(bot, member(POSTER, '2048'), member(LIMITED, '0', '2048'));
   }
   const recorded = { ...exact,
-    contributors: [bot, role(everyone, '0', '377957124160'), ...[MOD, TEAM, CONTRIBUTOR].map((id) => role(id, '309237647424')), quarantine],
+    contributors: [bot, role(everyone, '0', '377957124160'), ...[SMOD, CHIEF, TEAM, CONTRIBUTOR].map((id) => role(id, '309237647424')), quarantine],
   };
-  const { live, state, ctx } = fixture(everyone, recorded, { mod: MOD, team: TEAM, contributor: CONTRIBUTOR });
+  const { live, state, ctx } = fixture(everyone, recorded, { team: TEAM, contributor: CONTRIBUTOR });
   const cli = () => layoutOps({ layout: LAYOUT, live, state, quarantine: QUARANTINE,
     wantedOverwrites: (spec, group, kind, existing) => kind === 'category'
-      ? [] : overwrites({ everyone, mod: MOD, kira: KIRA, owner: OWNER, roles: state.roles }, spec, group.staff, { existing }),
+      ? [] : overwrites({ everyone, kira: KIRA, owner: OWNER, roles: state.roles }, spec, group.staff, { existing }),
   });
   for (const ops of [cli(), (await plan('layout', ctx)).ops]) {
     const expected = [{ id: state.channels.contributors, overwrites: byId(exact.contributors) }];
@@ -92,15 +94,15 @@ test('both layout planners preserve the recovered language and posting ACLs and 
 });
 
 test('test copies use their own language bindings and keep existing local access while a binding is absent', async () => {
-  const guildId = id(10), mod = id(11), team = id(12), chiefmod = id(13), dutch = id(14), french = id(15), leadId = id(16);
+  const guildId = id(10), juniormod = id(11), team = id(12), chiefmod = id(13), dutch = id(14), french = id(15), leadId = id(16), seniormod = id(17);
   const { state, ctx } = fixture(guildId, {
     dutch: [], french: [role(guildId, '1024', '16384'), role(french, '1024'), quarantine], translations: [],
-  }, { mod, team, chiefmod, dutch, 'lead-translations': leadId });
+  }, { juniormod, seniormod, team, chiefmod, dutch, 'lead-translations': leadId });
   const { ops } = await plan('layout', ctx);
   const acl = (key) => aclPatches(ops).find((o) => o.id === state.channels[key]).body.permission_overwrites;
   const gate = role(guildId, '0', '1024');
   const copyLead = role(leadId, '2251816993762304');
-  const staff = [mod, team, chiefmod].map((id) => role(id, '1024'));
+  const staff = [juniormod, seniormod, team, chiefmod].map((id) => role(id, '1024'));
   assert.deepEqual(byId(acl('dutch')), byId([bot, gate, ...staff, role(dutch, '1024'), copyLead]));
   assert.ok(!aclPatches(ops).some((o) => o.id === state.channels.french), 'retain the existing public view grant');
   assert.deepEqual(acl('translations'), [copyLead]);
@@ -118,7 +120,7 @@ test('CLI channel data keeps existing read-only member overwrites from the Disco
   const data = channelData({ spec, cat: { id: id(30) }, state: { channels: {} }, existing, quarantine: QUARANTINE,
     overwrites: overwrites(ids, spec, false, { existing }),
   });
-  assert.deepEqual(restOverwrites(data.permissionOverwrites), [role(everyone, '0', '377957124096'), role(TEAM, '2048'), member(POSTER, '2048', '16384'), quarantine]);
+  assert.deepEqual(restOverwrites(data.permissionOverwrites), [role(everyone, '0', '377957124096'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), role(TEAM, '2048'), member(POSTER, '2048', '16384'), quarantine]);
 });
 
 test('a copy keeps its own New videos ping option', () => {
@@ -127,4 +129,13 @@ test('a copy keeps its own New videos ping option', () => {
     { id: id(3), title: 'Want to be pinged?', options: [option] },
   ] };
   assert.deepEqual(onboardingBody({ channels: {} }, undefined, current, id(10)), current);
+});
+
+test("review 2: step layout never plans #horizon-team's overwrites (the council's vote), however far they drifted", async () => {
+  const everyone = HORIZON_GUILD_ID;
+  const { state, ctx } = fixture(everyone, { horizonteam: [role(everyone, '0', '1024'), role(JMOD, '1024')], contributors: [] }, { team: TEAM });
+  const { ops, notes } = await plan('layout', ctx);
+  assert.ok(!aclPatches(ops).some((o) => o.id === state.channels.horizonteam), 'no overwrite patch for #horizon-team');
+  assert.ok(aclPatches(ops).some((o) => o.id === state.channels.contributors), 'the other channels are still planned');
+  assert.ok(notes.some((n) => /horizon-team: left as it is \(council, Team, archive or a retired channel\)/.test(n)));
 });

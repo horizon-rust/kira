@@ -197,8 +197,8 @@ test('CSAM at high confidence: deleted at once, the author quarantined, an alert
   assert.deepEqual(deleted, [msg.id], 'the message first');
   assert.deepEqual(roleSets, [['u66', ['Q']]], 'quarantined');
   const alert = posted[0];
-  assert.equal(alert.content, '<@&MOD> <@&TEAM>');
-  assert.deepEqual(alert.allowedMentions.roles, ['MOD', 'TEAM']);
+  assert.equal(alert.content, '<@&1574263454804746270> <@&1574263940219928696> <@&1566825954792181864> <@&TEAM>');
+  assert.deepEqual(alert.allowedMentions.roles, ['1574263454804746270', '1574263940219928696', '1566825954792181864', 'TEAM']);
   assert.equal(alert.files, undefined);
   const c = caseOf(alert);
   const everything = JSON.stringify([c, posted, core.state]);
@@ -216,7 +216,7 @@ test('CSAM below the action line: an alert with buttons, nothing done', async ()
   await post(message('hm'));
   assert.equal(deleted.length, 0);
   assert.equal(roleSets.length, 0);
-  assert.equal(posted[0].content, '<@&MOD> <@&TEAM>');
+  assert.equal(posted[0].content, '<@&1574263454804746270> <@&1574263940219928696> <@&1566825954792181864> <@&TEAM>');
   assert.equal(caseOf(posted[0]).batch.auto, false);
 });
 

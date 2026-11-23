@@ -17,6 +17,7 @@ import { overwrites as permissionOverwrites } from './permissions.js';
 import { load, save, claim } from './store.js';
 import { unique, isCopy, ensureThread } from './adopt.js';
 import { howToPost } from './texts.js';
+import { tierIds, allTierIds, protection, channelProtectionScope } from './mod-tiers-kit.js';
 import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine } from './layout-diff.js';
 import { TYPES, channelData, hasOnboarding, onboardingBody, textPosts, forumGuides } from './setup-steps.js';
 import { readFileSync } from 'node:fs';
@@ -47,6 +48,15 @@ async function ensureRoles(guild) {
   }
   save();
   for (const spec of ROLES) {
+    if (spec.bind) {
+      // A moderator tier: by its pinned id only. Never made, renamed or moved; --apply-layout sets its permissions.
+      const id = tierIds(state.roles, guild.id)[spec.key];
+      const role = id && guild.roles.cache.get(id);
+      if (!role) { log('no', spec.name, `role (${id ?? 'no id'}); Kira never makes it`); continue; }
+      if (APPLY) await role.edit({ permissions: spec.permissions.map((p) => P[p]) });
+      state.roles[spec.key] = role.id;
+      continue;
+    }
     let role = guild.roles.cache.get(state.roles[spec.key] ?? state.roles[spec.was]);
     if (spec.managed) role ??= guild.roles.cache.find((r) => r.tags?.premiumSubscriberRole);
     role ??= guild.roles.cache.find((r) => r.name === spec.name);
@@ -59,7 +69,7 @@ async function ensureRoles(guild) {
     if (spec.was) delete state.roles[spec.was];
   }
   // Order: the list is lowest first, with Kira's own role above all of them (so it can moderate everyone).
-  const ordered = ROLES.filter((spec) => state.roles[spec.key]);
+  const ordered = ROLES.filter((spec) => !spec.bind && state.roles[spec.key]);
   if (APPLY) {
     await guild.roles.setPositions([
       ...ordered.map((spec, i) => ({ role: state.roles[spec.key], position: i + 1 })),
@@ -72,11 +82,16 @@ async function ensureRoles(guild) {
 }
 
 const overwrites = (guild, spec, staffCategory, existing) => permissionOverwrites(
-  { everyone: guild.roles.everyone.id, mod: state.roles.mod, kira: guild.members.me.id, owner: OWNER_ID, roles: state.roles }, spec, staffCategory,
+  { everyone: guild.roles.everyone.id, kira: guild.members.me.id, owner: OWNER_ID, roles: state.roles }, spec, staffCategory,
   { existing });
 // The 🔒 Quarantined role (src/features/modcases.js): its deny on an existing channel is kept when LAYOUT is applied.
 const quarantineId = () => state.roles?.quarantined || state.ownRoles?.quarantined || TEAMS.quarantinedRole;
 const existingOverwrites = (ch) => [...(ch?.permissionOverwrites?.cache.values() ?? [])];
+const channelScope = (guild, channels = [...guild.channels.cache.values()]) => {
+  const group = LAYOUT.find((g) => g.staff);
+  const staff = new Set([state.channels['cat:' + group?.key], ...(group?.channels ?? []).flatMap((spec) => [state.channels[spec.key], spec.id])].filter(Boolean));
+  return channelProtectionScope(state, channels, { guildId: guild.id, everyoneView: guild.roles.everyone.permissions.has(P.ViewChannel), staff });
+};
 
 // Channels another one replaced (REPLACED): every message exported to scratch/replaced-channels-<date>/ (not
 // committed), then the channel deleted. A failed export keeps the channel (setup stops, nothing is lost).
@@ -86,6 +101,7 @@ async function replaced(guild) {
   for (const { key, name, by } of REPLACED) {
     const ch = guild.channels.cache.get(channelBinding(state.channels, key)) ?? unique([...guild.channels.cache.filter((c) => c.id !== GENERAL_CHAT_ID && !UNMANAGED_CHANNEL_IDS.has(c.id) && c.name === name && c.isTextBased() && !c.isVoiceBased()).values()], `channel #${name}`);
     if (ch) {
+      if (protection(ch, channelScope(guild))) continue;
       const n = await exportChannel(ch, name, dir);
       log('exported', `#${name}:`, n, 'messages →', dir);
       await ch.delete(`Replaced by #${by}`);
@@ -101,7 +117,7 @@ async function ensureChannels(guild, community) {
   const bitrate = guild.maximumBitrate; // 128 kbps with the server's boosts
   for (const key of RETIRED) {
     const ch = guild.channels.cache.get(channelBinding(state.channels, key));
-    if (ch && !APPLY) continue; // deleting channels is a change to what exists
+    if (ch && (!APPLY || protection(ch, channelScope(guild)))) continue;
     if (ch) {
       const humans = ch.isTextBased() && !ch.isVoiceBased() ? (await ch.messages.fetch({ limit: 50 })).filter((m) => !m.author.bot).size : ch.members?.size ?? 0;
       if (humans) { log('kept retired', ch.name, '(members wrote in it)'); continue; }
@@ -117,9 +133,16 @@ async function ensureChannels(guild, community) {
     if (cat && !state.channels[ckey]) log('category found', group.category);
     // A `keep` category (empty on the live server, kept by hand): recorded, never made, edited, moved or deleted.
     if (group.keep) { if (cat) { state.channels[ckey] = cat.id; save(); } continue; }
+    if (cat && channelScope(guild).excluded.has(String(cat.id))) continue;
     const catData = { name: group.category, type: ChannelType.GuildCategory, permissionOverwrites: group.staff ? overwrites(guild, { staff: true }) : [] };
-    if (cat) { if (APPLY) await cat.edit({ ...catData, permissionOverwrites: keepQuarantine(catData.permissionOverwrites, existingOverwrites(cat), quarantineId()) }); }
-    else { cat = await guild.channels.create(catData); log('category created', group.category); }
+    if (cat) {
+      if (APPLY && !protection(cat, channelScope(guild))) {
+        await cat.edit({ ...catData, permissionOverwrites: keepQuarantine(catData.permissionOverwrites, existingOverwrites(cat), quarantineId()) });
+      } else if (APPLY && cat.name !== group.category) {
+        // Renaming a category does not replace the permissions shared with a reserved child.
+        await cat.setName(group.category);
+      }
+    } else { cat = await guild.channels.create(catData); log('category created', group.category); }
     state.channels[ckey] = cat.id;
     save();
 
@@ -134,7 +157,12 @@ async function ensureChannels(guild, community) {
       // Announcement channels may stand where LAYOUT says text (and the other way round), when Community was off at the time.
       let ch = findChannel(spec, guild.channels.cache.values(), state, { type, skip: (c) => !!state.rooms?.[c.id] });
       if (ch && !state.channels[spec.key]) log('channel found', spec.name);
-      if (ch && leaveAlone(spec, ch, { apply: APPLY, madeHere })) { state.channels[spec.key] = ch.id; save(); continue; }
+      const scope = channelScope(guild);
+      if (ch && (leaveAlone(spec, ch, { apply: APPLY, madeHere }) || protection(ch, scope) || (ch.parentId !== cat.id && protection(cat, { ...scope, channels: [] })))) {
+        state.channels[spec.key] = ch.id;
+        save();
+        continue;
+      }
       const existing = ch ? existingOverwrites(ch) : undefined;
       const data = channelData({ spec, cat, ch, state, overwrites: overwrites(guild, spec, group.staff, existing), existing, quarantine: quarantineId(), bitrate });
       if (ch && ch.type !== type) await ch.setType(type);
@@ -155,8 +183,9 @@ async function order(guild) {
   const rooms = new Set(Object.keys(state.rooms ?? {}));
   // Only categories Kira made (or Discord's defaults), never one made by hand.
   const mine = new Map(Object.entries(state.channels).filter(([k]) => k.startsWith('cat:')).map(([k, v]) => [v, k]));
+  const scope = channelScope(guild);
   for (const cat of guild.channels.cache.filter((c) => c.type === ChannelType.GuildCategory).values()) {
-    if (keep.has(cat.id) || guild.channels.cache.some((c) => c.parentId === cat.id)) continue;
+    if (keep.has(cat.id) || protection(cat, scope) || guild.channels.cache.some((c) => c.parentId === cat.id)) continue;
     if (!mine.has(cat.id) && !['Text Channels', 'Voice Channels'].includes(cat.name)) continue;
     await cat.delete('No longer in the layout'); log('removed category', cat.name);
     if (mine.has(cat.id)) delete state.channels[mine.get(cat.id)];
@@ -167,7 +196,7 @@ async function order(guild) {
     if (!group.keep) positions.push({ channel: state.channels['cat:' + group.key], position: i });
     group.channels.forEach((spec, j) => { if (!spec.keep) positions.push({ channel: state.channels[spec.key], position: j }); });
   });
-  await guild.channels.setPositions(positions.filter((p) => p.channel && !rooms.has(p.channel)));
+  await guild.channels.setPositions(positions.filter((p) => p.channel && !rooms.has(p.channel) && !protection(guild.channels.cache.get(p.channel) ?? { id: p.channel }, scope)));
 }
 
 // What every member can do by default. No @everyone, no TTS, no threads in text channels (forum posts
@@ -179,7 +208,11 @@ const EVERYONE = [
 ];
 
 async function enableCommunity(guild) {
-  await guild.roles.everyone.setPermissions(EVERYONE.map((p) => P[p]), 'safe defaults');
+  const scope = channelScope(guild);
+  // On a guild with no default View Channel, a reserved room can rely on that restriction.
+  const keepViewOff = !scope.everyoneView && scope.channels.some((ch) => protection(ch, scope));
+  const defaults = keepViewOff ? EVERYONE.filter((p) => p !== 'ViewChannel') : EVERYONE;
+  await guild.roles.everyone.setPermissions(defaults.map((p) => P[p]), 'safe defaults');
   const settings = {
     verificationLevel: GuildVerificationLevel.High, // verified e-mail, account older than 5 minutes, 10 minutes on the server before talking
     explicitContentFilter: GuildExplicitContentFilter.AllMembers,
@@ -284,7 +317,7 @@ async function posts(guild) {
 }
 
 // Missing rules are made; existing ones are edited only with APPLY.
-const automod = (guild) => applyAutomod(guild, { modlog: state.channels.modlog, mod: state.roles.mod, team: state.roles.team }, log, { update: APPLY });
+const automod = (guild) => applyAutomod(guild, { modlog: state.channels.modlog, mods: allTierIds(state.roles, guild.id), team: state.roles.team }, log, { update: APPLY });
 
 async function onboarding(guild) {
   // An Onboarding that already has questions is Ludovic's now: replaced only with --apply-layout --yes.
@@ -365,11 +398,11 @@ async function dryRun(guild) {
   const live = await client.rest.get(Routes.guildChannels(guild.id));
   const roles = await client.rest.get(Routes.guildRoles(guild.id));
   const bitrate = guild.maximumBitrate;
-  const ids = { everyone: guild.roles.everyone.id, mod: state.roles.mod, kira: guild.members.me.id, owner: OWNER_ID, roles: state.roles };
+  const ids = { everyone: guild.roles.everyone.id, kira: guild.members.me.id, owner: OWNER_ID, roles: state.roles };
   const wantedOverwrites = (spec, group, kind, existing) => kind === 'category'
     ? (group.staff ? permissionOverwrites(ids, { staff: true }, undefined) : [])
     : permissionOverwrites(ids, spec, group.staff, { existing });
-  const lines = [...layoutDiff({ layout: LAYOUT, live, state, wantedOverwrites, bitrate, quarantine: quarantineId() }), ...rolesDiff({ roles: ROLES, live: roles, state })];
+  const lines = [...layoutDiff({ layout: LAYOUT, live, state, wantedOverwrites, bitrate, quarantine: quarantineId(), scope: channelScope(guild, live) }), ...rolesDiff({ roles: ROLES, live: roles, state, guildId: guild.id })];
   for (const l of lines) console.log('~', l);
   console.log(lines.length ? `${lines.length} change(s) to channels and roles.` : 'Channels and roles already match LAYOUT.');
   console.log('Also re-applied by --yes: Onboarding questions, server guide, AutoMod rules, rules screening, Community settings, role order, channel order, retired and replaced channels.');

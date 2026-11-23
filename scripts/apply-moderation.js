@@ -1,12 +1,13 @@
 // Applies the moderation part of `npm run setup` alone: the AutoMod rules (src/automod.js, found again by name) and,
 // on LAYOUT's channels that have a `slowmode`, that slowmode and their topic. Nothing else: for when only those changed
-// in config.js and a full setup isn't wanted. Channels and roles are found by name, so it needs no state.json.
+// in config.js and a full setup isn't wanted. Channels and roles are found by name (the moderator tiers by their pinned ids), so it needs no state.json.
 //   DISCORD_TOKEN=… node scripts/apply-moderation.js --dry-run     (what would change)
 //   DISCORD_TOKEN=… node scripts/apply-moderation.js               (does it)
 // Safe to run again. Prints names and counts, never the token.
 import { Client, GatewayIntentBits, ChannelType } from 'discord.js';
 import { GUILD_ID, LAYOUT, ROLES } from '../src/config.js';
 import { applyAutomod, automodRules } from '../src/automod.js';
+import { allTierIds } from '../src/mod-tiers-kit.js';
 import { linkify } from '../src/texts.js';
 
 const dryRun = process.argv.includes('--dry-run');
@@ -30,7 +31,9 @@ client.once('clientReady', async () => {
     const state = { channels: {} };
     for (const spec of specs) { const ch = byName(spec); if (ch) state.channels[spec.key] = ch.id; }
     const role = (key) => roles.find((r) => r.name === ROLES.find((x) => x.key === key).name)?.id;
-    const ids = { modlog: state.channels.modlog, mod: role('mod'), team: role('team') };
+    // The moderator tiers by their pinned ids (Horizon's server), never by name.
+    const mods = allTierIds({}, guild.id).filter((id) => roles.has(id));
+    const ids = { modlog: state.channels.modlog, mods: mods.length ? mods : null, team: role('team') };
     if (Object.values(ids).some((v) => !v)) throw new Error(`missing: ${Object.keys(ids).filter((k) => !ids[k]).join(', ')}`);
 
     for (const spec of specs.filter((c) => c.slowmode !== undefined)) {

@@ -58,7 +58,7 @@ work.links ??= {};
 const run = async (userId, { check = false, target = null, staff = false } = {}) => {
   const out = [];
   await c.handlers['verify-github']({
-    user: { id: userId }, member: { permissions: { has: () => staff } },
+    user: { id: userId }, member: { permissions: { has: () => staff }, guild: { id: '1559227979002028052' }, roles: { cache: new Map(staff ? [['1574263940219928696', {}]] : []) } },
     options: { getUser: () => (target ? { id: target } : null), getBoolean: () => check },
     deferReply: async () => {}, editReply: async (m) => out.push(m.content),
   });
@@ -141,7 +141,7 @@ test('a mod verifies someone by hand; others cannot', async () => {
   member('u6');
   member('mod1', { staff: true });
   hub.merged['flo-gh'] = 1;
-  assert.match(await run('u1', { target: 'u6' }), /Only mods/);
+  assert.match(await run('u1', { target: 'u6' }), /Only a Senior Mod, the Chief of Mods or the Team/);
   assert.equal(work.verified?.u6, undefined);
   assert.match(await run('mod1', { target: 'u6', staff: true }), /verified as \*\*flo-gh\*\*/);
   assert.equal(work.verified.u6, 'flo-gh');

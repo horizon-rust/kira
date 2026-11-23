@@ -24,7 +24,7 @@ import {
   StringSelectMenuBuilder, ChannelType,
 } from 'discord.js';
 import { BATCH, GUILD_ID, LAYOUT, OWNER_ID } from '../config.js';
-import { client, state, save, channel, canReviewChannel, isStaff, clip, human, parseDuration, quietDeletes } from '../core.js';
+import { client, state, save, channel, canReviewChannel, isStaff, isSeniorStaff, modRoleIds, clip, human, parseDuration, quietDeletes } from '../core.js';
 import * as kit from '../batch-kit.js';
 import * as imageKit from '../image-kit.js';
 import * as mk from '../modcase-kit.js';
@@ -101,7 +101,7 @@ function snap(msg) {
 export async function onMessage(msg) {
   if (BATCH.mode === 'off' || msg.guildId !== GUILD_ID) return false;
   const n = isStaff(msg.member) && staffChannel(msg.channelId) ? kit.parseUndo(msg.content) : null;
-  if (n) { await msg.reply({ content: await undo(n, msg.author.id), allowedMentions: { parse: [] } }).catch(() => {}); return true; }
+  if (n) { await msg.reply({ content: await undo(n, msg.author.id, { senior: isSeniorStaff(msg.member) }), allowedMentions: { parse: [] } }).catch(() => {}); return true; }
   observe(msg);
   return false;
 }
@@ -328,7 +328,7 @@ const flagsChannel = () => channel('modflags') ?? channel('modchat') ?? channel(
 async function post(c, { ping = false } = {}) {
   // Cases opened before #mod-flags existed stay in #mod-chat: their buttons and edits go by the stored channelId/messageId.
   const ch = flagsChannel();
-  const roles = ping ? [state.roles.mod, state.roles.team].filter(Boolean) : [];
+  const roles = ping ? [...modRoleIds(), state.roles.team].filter(Boolean) : [];
   const msg = await ch?.send({ content: roles.length ? roles.map((r) => `<@&${r}>`).join(' ') : undefined, ...view(c), allowedMentions: { parse: [], roles } }).catch((e) => { console.error('batch flag post', e.message); return null; });
   if (msg) { c.url = msg.url; c.messageId = msg.id; c.channelId = msg.channelId; c.evidence = { url: msg.url, label: `the flag in #${ch?.name ?? 'mod-flags'}, with the messages saved` }; save(); }
   return msg;
@@ -441,12 +441,14 @@ async function autoAct(inc, meta) {
 }
 
 // `undo case #N` (or the Undo button): N is the flag's case or the action's own case.
-export async function undo(n, by) {
+// `senior`: the one undoing it is not a first-rank-only Mod, who may lift a timeout but not a quarantine (owner, 2026-11-23).
+export async function undo(n, by, { senior = true } = {}) {
   const cases = mc().cases;
   const c = cases[n]?.batch ? cases[n] : Object.values(cases).find((x) => x.batch?.actionCase === n);
   if (!c?.batch?.auto) return `Case #${n} is not one of Kira's automatic actions.`;
   if (c.batch.undone) return `Case #${c.n} was undone already.`;
   const ac = cases[c.batch.actionCase];
+  if (ac?.action === 'quarantine' && !senior) return 'Lifting a quarantine needs a Senior Mod, the Chief of Mods or the Horizon Team.';
   let error = null;
   try {
     if (ac?.action === 'timeout') {
@@ -481,7 +483,7 @@ async function onInteraction(i) {
   const c = mc().cases[Number(num)];
   if (!isStaff(i.member)) return i.reply(ephemeral("Only the mods decide on Kira's flags."));
   if (!c?.batch) return i.reply(ephemeral('No such case.'));
-  if (verb === 'undo') return i.reply(ephemeral(await undo(c.n, i.user.id)));
+  if (verb === 'undo') return i.reply(ephemeral(await undo(c.n, i.user.id, { senior: isSeniorStaff(i.member) })));
   if (c.batch.decision || deciding.has(c.n)) return i.reply(ephemeral(c.batch.decision ? `Already decided: ${kit.decisionText(c.batch.decision)}` : 'Another mod is deciding it right now.'));
   if (verb === 'set') {
     const options = ['note', 'delete', 'timeout', 'quarantine'].map((v) => ({ label: clip(choiceLabel(v, c.userId), 100), value: v }));
@@ -490,6 +492,9 @@ async function onInteraction(i) {
   const kind = verb === 'no' ? 'dismissed' : verb === 'pick' ? 'changed' : 'confirmed';
   const action = verb === 'pick' ? i.values?.[0] : c.batch.category === 'csam' ? 'quarantine' : kit.asChoice(c.batch.proposed);
   if (!['note', 'delete', 'timeout', 'quarantine'].includes(action)) return i.reply(ephemeral('Pick one of the actions.'));
+  // A quarantine goes through a Senior Mod, the Chief of Mods or the Team (owner, 2026-11-23). Dismissing a flag that
+  // proposes one does nothing on Discord: any mod may.
+  if (action === 'quarantine' && kind !== 'dismissed' && !isSeniorStaff(i.member)) return i.reply(ephemeral('A quarantine needs a Senior Mod, the Chief of Mods or the Horizon Team: dismiss it, pick another action, or leave it to them.'));
   deciding.add(c.n);
   try {
     if (verb === 'pick') await i.update({ content: `Case #${c.n}: ${choiceLabel(action, c.userId)}…`, components: [] });
@@ -538,7 +543,7 @@ export const commands = [
 
 export const handlers = {
   async 'kira-batch'(i) {
-    if (!isStaff(i.member)) return i.reply(ephemeral('Only the mods can do this.'));
+    if (!isSeniorStaff(i.member)) return i.reply(ephemeral('Only a Senior Mod, the Chief of Mods or the Horizon Team can do this.'));
     if (i.options.getString('action') === 'restore') {
       const cat = i.options.getString('category');
       if (!cat || !store.fallback[cat]) return i.reply(ephemeral(cat ? `${cat} hasn't fallen back.` : 'Give the category.'));

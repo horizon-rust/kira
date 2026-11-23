@@ -7,6 +7,7 @@
 import { Routes, MessageFlags } from 'discord.js';
 import { GUILD_ID, GITHUB, WORK, OWNER_ID, GOVERNANCE, APPLICATIONS } from '../config.js';
 import { client, state } from '../core.js';
+import { allTierIds } from '../mod-tiers-kit.js';
 import * as gk from '../governance-kit.js';
 import * as polls from './poll.js';
 import * as age from './age.js';
@@ -20,8 +21,9 @@ import { failures } from '../staff-http.js';
 import { setStaffSide, decide, dm, revokeRole } from '../staff-hooks.js';
 import * as votes from '../application-votes.js';
 
-const ROLE_IDS = { team: '1564768999655481485', mod: '1559242168864997537' };
-const roleId = (key) => state.roles[key] || ROLE_IDS[key] || null;
+// 'mod': the three moderator tiers (owner, 2026-11-23; src/mod-tiers-kit.js), never the retired 🛡️ Mod (legacy).
+const ROLE_IDS = { team: '1564768999655481485' };
+const roleIdsOf = (key) => (key === 'mod' ? allTierIds(state.roles, GUILD_ID) : [state.roles[key] || ROLE_IDS[key]].filter(Boolean));
 const gh = makeGitHub({ token: githubToken() });
 
 async function member(userId) {
@@ -50,7 +52,7 @@ export function applicationRoutes({ store, site, log, deps = {} }) {
   if (!(deps.applications ?? APPLICATIONS.on)) return Object.assign([], { off: true });
   const memberOf = deps.member ?? member;
   const contributorOf = deps.contributor ?? contributor;
-  const hasRoleOf = async (userId, role) => { const id = roleId(role); return !!id && !!(await memberOf(userId))?.roles?.includes(id); };
+  const hasRoleOf = async (userId, role) => { const ids = roleIdsOf(role); if (!ids.length) return false; const have = (await memberOf(userId))?.roles ?? []; return ids.some((id) => have.includes(id)); };
   setStaffSide({
     canApply: async (userId, role) => apps.canApply(store, userId, role, await hasRoleOf(userId, role)),
     issueApplyLink: async (userId, role) => apps.issueApplyLink(store, userId, role, await hasRoleOf(userId, role), site),
@@ -59,7 +61,7 @@ export function applicationRoutes({ store, site, log, deps = {} }) {
   const bad = (ip) => { limits.fail('staffIp', ip); return { status: 404, body: { error: 'This link is unknown, used or expired. Ask Kira for a new one with /apply.' } }; };
   const slow = { status: 429, body: { error: 'Too many failed attempts. Try again later.' } };
 
-  const holders = deps.holders ?? ((key) => new Set(client.guilds.cache.get(GUILD_ID)?.roles.cache.get(roleId(key))?.members.keys() ?? []));
+  const holders = deps.holders ?? ((key) => new Set(roleIdsOf(key).flatMap((id) => [...(client.guilds.cache.get(GUILD_ID)?.roles.cache.get(id)?.members.keys() ?? [])])));
   const url = (a) => `${site}/hub/${apps.DASHBOARD_OF[a.role]}#application-${a.id}`;
   const gov = GOVERNANCE.on ? (deps.gov ?? governed({ url, log })) : null;
   const ctxAt = (now) => ({
@@ -167,7 +169,7 @@ export function applicationRoutes({ store, site, log, deps = {} }) {
       const m = await memberOf(link.user);
       if (!m) return { status: 403, body: { error: 'You need to be on Horizon\'s Discord server to apply.' } };
       apps.cleanAnswers(link.role, ctx.body.answers); // refuse before the GitHub lookup
-      const a = apps.submit(store, { token: ctx.body.token, answers: ctx.body.answers, name: m.user.username, contributor: await contributorOf(link.user), hasRole: m.roles.includes(roleId(link.role)) }, ctx.now);
+      const a = apps.submit(store, { token: ctx.body.token, answers: ctx.body.answers, name: m.user.username, contributor: await contributorOf(link.user), hasRole: roleIdsOf(link.role).some((id) => m.roles.includes(id)) }, ctx.now);
       log(`📝 New ${apps.ROLE_NAMES[a.role]} application from <@${a.user}>${a.contributor?.verified && a.contributor.merged ? ` (${a.contributor.merged} merged pull requests)` : ''}: ${site}/hub/${apps.DASHBOARD_OF[a.role]}#application-${a.id}`);
       return { body: { ok: true, role: a.role } };
     } },

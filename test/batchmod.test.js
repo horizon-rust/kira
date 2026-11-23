@@ -400,13 +400,22 @@ test('CSAM suspicion: one alert pinging the mods and the Team, ids and times onl
   answer = (win) => [incident({ category: 'csam', rule: 'Keep it SFW', messages: [win.fresh[0]], confidence: 0.8, quotes: ['[text that suggests it]'] })];
   await bm._test.closeWindow('c1');
   assert.equal(posted.length, 1);
-  assert.equal(posted[0].content, '<@&MOD> <@&TEAM>');
-  assert.deepEqual(posted[0].allowedMentions.roles, ['MOD', 'TEAM']);
+  assert.equal(posted[0].content, '<@&1574263454804746270> <@&1574263940219928696> <@&1566825954792181864> <@&TEAM>');
+  assert.deepEqual(posted[0].allowedMentions.roles, ['1574263454804746270', '1574263940219928696', '1566825954792181864', 'TEAM']);
   const n = Number(posted[0].components[0].toJSON().components[0].custom_id.split(':')[2]);
   const c = core.state.modcases.cases[n];
   assert.ok(!JSON.stringify(c).includes('suggests') && !JSON.stringify(c).includes('img.png'), 'no text, no file kept');
   assert.equal(c.batch.messages[0].id, msg.id);
   assert.equal(deleted.length, 0, 'no image lane: nothing done automatically');
+  // Review 6: a 🛡️ Mod (staff, no higher role) can't confirm the quarantine, but dismisses the flag.
+  const confirm = button(`bmod:ok:${n}`, { user: 'jr' });
+  await bm._test.onInteraction(confirm);
+  assert.match(confirm.log[0][1].content, /quarantine needs a Senior Mod/);
+  assert.ok(!c.batch.decision);
+  const dismiss = button(`bmod:no:${n}`, { user: 'jr' });
+  await bm._test.onInteraction(dismiss);
+  assert.equal(c.batch.decision.kind, 'dismissed');
+  assert.equal(c.batch.decision.by, 'jr');
 });
 
 test('while the batch lane flags, the per-message check only removes', () => {

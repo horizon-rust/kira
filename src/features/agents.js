@@ -3,7 +3,7 @@
 // token owner's name; and #agent-log, where every agent call is written (staff only).
 import { SlashCommandBuilder, MessageFlags, Routes } from 'discord.js';
 import { AGENTS, GUILD_ID, OWNER_ID, agentSnippets } from '../config.js';
-import { client, state, save, channel, isStaff } from '../core.js';
+import { client, state, save, channel, isStaff, isSeniorStaff } from '../core.js';
 import { dataFile } from '../store.js';
 import { openStore, issue, listFor, revoke, revokeAll, untrusted, oneLine, rateLimiter } from '../agents.js';
 import * as board from '../board.js';
@@ -46,11 +46,11 @@ export async function isActiveMember(userId, now = Date.now()) {
   return ok;
 }
 
-// Maintainers: Ludovic, and members with the Mod role (or any staff permission).
+// Maintainers: Ludovic, and the staff (Manage Messages) except the junior-only moderators (src/mod-tiers-kit.js).
 async function isMaintainer(userId) {
   if (userId === OWNER_ID) return true;
   const m = memberOf(userId) ?? await guild()?.members.fetch(userId).catch(() => null);
-  return !!m && (isStaff(m) || m.roles.cache.has(state.roles.mod));
+  return !!m && isSeniorStaff(m);
 }
 
 // ── #agent-log: every call, grouped every 30 seconds ────────────────────────
@@ -205,7 +205,7 @@ export const handlers = {
     }
     if (sub === 'tokens') {
       const target = i.options.getUser('member') ?? i.user;
-      if (target.id !== i.user.id && !isStaff(i.member)) return i.reply(ephemeral('Only mods can see someone else\'s tokens.'));
+      if (target.id !== i.user.id && !isSeniorStaff(i.member)) return i.reply(ephemeral('Only a Senior Mod, the Chief of Mods or the Team can see someone else\'s tokens.'));
       const list = listFor(store, target.id);
       if (!list.length) return i.reply(ephemeral(`No agent tokens${target.id === i.user.id ? '' : ` for ${target.username}`}. ${AGENTS.issuance ? '`/agent connect` makes one.' : ''}`));
       return i.reply(ephemeral(list.map((t) => `\`${t.id}\` · ${t.scope}${t.label ? ` · ${clean(t.label, 40)}` : ''} · **${t.status}** · made ${date(t.createdAt)} · expires ${date(t.expiresAt)} · last used ${t.lastUsedAt ? `<t:${Math.floor(t.lastUsedAt / 1000)}:R>` : 'never'}`).join('\n').slice(0, 1990)));
@@ -213,7 +213,7 @@ export const handlers = {
     if (sub === 'revoke') {
       const id = i.options.getString('id').toLowerCase();
       try {
-        const t = revoke(store, id, { user: i.user.id, any: isStaff(i.member) });
+        const t = revoke(store, id, { user: i.user.id, any: isSeniorStaff(i.member) });
         audit({ id, user: t.user, name: t.name, scope: t.scope }, 'agent revoke', {}, `revoked by ${i.user.username}`);
         return i.reply(ephemeral(`🔒 Token \`${id}\` is revoked: it stops working now.`));
       } catch (e) {

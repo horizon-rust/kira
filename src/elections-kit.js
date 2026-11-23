@@ -3,7 +3,7 @@
 // Kira can measure, quorum, the count (a single candidate, an approval ballot, a run-off), when a result is locked,
 // the 30-day cooldown, the cap on open elections, the veto window, the seats and the monthly reminders.
 //
-// A body is a set of voters: 'mods' (🛡️ Mod and 🛡️ Chief of Mods), 'team' (🌌 Horizon Team), 'op' (the mods and the
+// A body is a set of voters: 'mods' (🛡️ Mod, 🛡️ Senior Mod and 🛡️ Chief of Mods), 'team' (🌌 Horizon Team), 'op' (the mods and the
 // 🧭 Server lead), or 'group:<key>' (the group's active members and the Team). The council votes by poll, not here.
 
 export const HOUR = 3_600_000;
@@ -27,7 +27,8 @@ export const RULES = {
 // starters: who may start it ('mods', 'team', 'council', 'lead' = the group's current lead, 'lead-server').
 // seats: how many may hold it (null: no limit). threshold: 'simple' | 'two-thirds'.
 export const POSTS = {
-  mod: { label: '🛡️ Mod', role: 'mod', body: () => 'mods', threshold: 'simple', starters: ['mods', 'council'], seats: null },
+  // Post 'mod' (its key stays for the decisions log): an elected moderator starts as 🛡️ Mod (owner, 2026-11-23).
+  mod: { label: '🛡️ Mod', role: 'juniormod', body: () => 'mods', threshold: 'simple', starters: ['mods', 'council'], seats: null },
   chiefmod: { label: '🛡️ Chief of Mods', role: 'chiefmod', body: () => 'mods', threshold: 'simple', starters: ['mods', 'council'], seats: 1 },
   op: { label: 'Official server operator', role: null, body: () => 'op', threshold: 'simple', starters: ['lead-server', 'chiefmod', 'council'], seats: null },
   lead: { label: '🧭 Group lead', role: (g) => `lead-${g}`, body: (g) => `group:${g}`, threshold: 'simple', starters: ['lead', 'team', 'council'], seats: 1, group: true },
@@ -41,11 +42,12 @@ export const seatKey = (post, group) => (POSTS[post]?.group ? `${post}:${group}`
 // ── Who may start, who votes ─────────────────────────────────────────────────
 
 // The kinds a member holds, from their Discord roles. roles: Set of role ids; ids: GOVERNANCE.roles (+ group leads).
-// → Set of 'mods' | 'chiefmod' | 'team' | 'council' | 'lead-<group>'.
+// → Set of 'mods' | 'seniormods' | 'chiefmod' | 'team' | 'council' | 'lead-<group>'.
 export function kindsOf(roleIds, ids, { council = false } = {}) {
   const has = (k) => !!ids[k] && roleIds.has(ids[k]);
   const out = new Set();
-  if (has('mod') || has('chiefmod')) out.add('mods');
+  if (has('juniormod') || has('seniormod') || has('chiefmod')) out.add('mods');
+  if (has('seniormod') || has('chiefmod')) out.add('seniormods'); // what a Mod doesn't do (owner, 2026-11-23)
   if (has('chiefmod')) out.add('chiefmod');
   if (has('team')) out.add('team');
   if (council) out.add('council');
@@ -60,7 +62,7 @@ export function mayStart(post, group, kinds) {
   const ok = p.starters.some((s) => (s === 'lead' ? kinds.has(`lead-${group}`) : kinds.has(s)));
   return ok ? null : `Only ${p.starters.map((s) => STARTER_NAMES[s] ?? s).join(', ')} can start this election.`;
 }
-const STARTER_NAMES = { mods: 'a mod', team: 'a Horizon Team member', council: 'a council member', lead: "the group's lead", 'lead-server': 'the Server lead', chiefmod: 'the Chief of Mods' };
+const STARTER_NAMES = { mods: 'a mod', seniormods: 'a Senior Mod or the Chief of Mods', team: 'a Horizon Team member', council: 'a council member', lead: "the group's lead", 'lead-server': 'the Server lead', chiefmod: 'the Chief of Mods' };
 
 // Whether a member of these kinds may start a body vote. Mods: any mod; Team: any Team member; a group: its lead, a
 // Team member or a council member. The council may start any.

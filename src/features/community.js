@@ -2,7 +2,7 @@
 // mod-mail (DM Kira to reach the mods), reminders, and the info commands.
 import { SlashCommandBuilder, EmbedBuilder, ChannelType, MessageFlags, ThreadAutoArchiveDuration } from 'discord.js';
 import { isRetiredChannel, GUILD_ID, LINKS, COLOR, LAYOUT, HORIZON, ROLES, STARBOARD } from '../config.js';
-import { client, state, save, channel, clip, modlog, parseDuration, human } from '../core.js';
+import { client, state, save, channel, clip, modlog, parseDuration, human, modPing, modRoleIds } from '../core.js';
 import { levelOf } from './levels.js';
 import { WELCOME_CHANNEL, welcomeMessage, HELP_TITLE, helpText, playEmbed } from '../texts.js';
 import { isOwnPost } from '../adopt.js';
@@ -112,7 +112,7 @@ async function fromMember(msg) {
     thread = await box.threads.create({ name: `${msg.author.username}`.slice(0, 90), autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek, reason: 'mod-mail' });
     state.modmail[msg.author.id] = thread.id;
     save();
-    await thread.send({ content: `<@&${state.roles.mod}> new mod-mail from <@${msg.author.id}> (${msg.author.tag}). Write here to answer; start with \`//\` for a note they don't see; \`//close\` or \`/close\` to close. The status leads the thread's name: 🟢 Open (they wrote last), 🟡 Waiting (a mod answered), 🔒 Closed.`, components: [mailRow()], allowedMentions: { roles: [state.roles.mod] } });
+    await thread.send({ content: `${modPing()} new mod-mail from <@${msg.author.id}> (${msg.author.tag}). Write here to answer; start with \`//\` for a note they don't see; \`//close\` or \`/close\` to close. The status leads the thread's name: 🟢 Open (they wrote last), 🟡 Waiting (a mod answered), 🔒 Closed.`, components: [mailRow()], allowedMentions: { roles: modRoleIds() } });
   }
   if (thread.archived) await thread.setArchived(false).catch(() => {});
   const files = msg.attachments.map((a) => a.url);

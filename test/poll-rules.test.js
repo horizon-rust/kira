@@ -43,6 +43,15 @@ test('each kind has its threshold and place; removing someone runs in #council',
   assert.equal(start({ kind: 'money' }).poll.threshold, 'two-thirds');
 });
 
+test('the Mod tier inherits the seven-day cooldown of an equivalent legacy council vote', () => {
+  const record = { id: 'D1', type: 'poll', key: `mod:${OUT}:mod:add`, closedAt: NOW - kit.HOUR, result: { passed: false } };
+  const args = { kind: 'mod', member: OUT, role: 'juniormod', action: 'add' };
+  assert.match(start(args, [record]).why, /D1/);
+  assert.equal(start({ ...args, action: 'remove' }, [record]).ok, true);
+  const reopen = [{ type: 'reopen', of: 'D1', by: A }, { type: 'reopen', of: 'D1', by: B }];
+  assert.equal(start(args, [record, ...reopen]).ok, true);
+});
+
 test('the count: quorum of half (abstain counts), simple majority, tie fails, outsiders ignored', () => {
   const ids = Object.keys(council);
   const r = (ballots, threshold = 'simple', e = ids) => kit.outcome({ ballots, eligible: e, threshold });

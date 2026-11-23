@@ -5,7 +5,7 @@
 import { SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { rateLimiter } from '../agents.js';
 import { GITHUB, GUILD_ID, ROLES, SPONSORS } from '../config.js';
-import { client, state, save, modlog } from '../core.js';
+import { client, state, save, modlog, isSeniorStaff } from '../core.js';
 import { makeGitHub } from '../github.js';
 import { codeIsPublished } from '../contributor-kit.js';
 import * as kit from '../sponsor-kit.js';
@@ -69,6 +69,9 @@ export const handlers = {
   },
 
   async 'sponsor-grant'(i) {
+    // A role given through Kira: the member's own Timeout Members (the command's default) and not a junior-only
+    // moderator (owner, 2026-11-23).
+    if (!i.memberPermissions?.has(P.ModerateMembers) || !isSeniorStaff(i.member)) return i.reply(ephemeral('Only a Senior Mod, the Chief of Mods or the Horizon Team can do this.'));
     const user = i.options.getUser('user');
     const login = i.options.getString('github')?.trim().replace(/^@/, '') || null;
     const member = await i.guild.members.fetch(user.id).catch(() => null);

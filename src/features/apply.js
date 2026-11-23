@@ -4,7 +4,15 @@
 // the staff side asks for (Ludovic's veto window) through dm(). The two sides meet only through src/staff-hooks.js.
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { APPLY, APPLICATIONS, GUILD_ID } from '../config.js';
-import { client, state, modlog } from '../core.js';
+import { client, state, save, modlog } from '../core.js';
+import { roleIdFor } from '../mod-tiers-kit.js';
+
+// The role an application gives: a Mod application, 🛡️ Mod by its pinned id (owner, 2026-11-23), never the
+// retired 🛡️ Mod (legacy).
+const roleOf = (role) => (role === 'mod' ? roleIdFor('juniormod', state.roles, GUILD_ID) : state.roles[role]);
+// The role id each accepted application gave (state.applyGrants): what taking it back removes. A Mod application
+// accepted before Kira kept this gave the retired role: nothing is removed for it.
+const granted = () => (state.applyGrants ??= {});
 import { rateLimiter } from '../agents.js';
 import { APPLY_ROLES, CLOSED_ROLES, canApply, issueApplyLink, setDiscordSide } from '../staff-hooks.js';
 import * as kit from '../apply-kit.js';
@@ -24,9 +32,12 @@ export async function decide({ applicationId, userId, role, outcome, decidedBy, 
     const guild = client.guilds.cache.get(GUILD_ID) ?? await client.guilds.fetch(GUILD_ID).catch(() => null);
     const member = await guild?.members.fetch(userId).catch(() => null);
     if (outcome === 'accept') {
-      if (!state.roles[role]) fail(`no ${role} role on the server yet`);
+      if (!roleOf(role)) fail(`no ${role} role on the server yet`);
       else if (!member) fail('not on the server');
-      else await member.roles.add(state.roles[role], `application ${applicationId} accepted by ${decidedBy}`).then(() => { out.granted = true; }, fail);
+      else {
+        const id = roleOf(role);
+        await member.roles.add(id, `application ${applicationId} accepted by ${decidedBy}`).then(() => { out.granted = true; granted()[applicationId] = id; save(); }, fail);
+      }
     }
     const user = member?.user ?? await client.users.fetch(userId).catch(() => null);
     if (!user) fail('no such user');
@@ -43,12 +54,13 @@ export async function decide({ applicationId, userId, role, outcome, decidedBy, 
 export async function revokeRole({ applicationId, userId, role, by }) {
   try {
     if (!APPLY_ROLES.includes(role)) return { removed: false, error: 'unknown role' };
-    if (!state.roles[role]) return { removed: false, error: `no ${role} role on the server` };
+    const id = granted()[applicationId] ?? (role === 'mod' ? null : roleOf(role));
+    if (!id) return { removed: false, error: role === 'mod' ? 'Kira has no record of the role this application gave (accepted before the moderator tiers): take it back by hand' : `no ${role} role on the server` };
     const guild = client.guilds.cache.get(GUILD_ID) ?? await client.guilds.fetch(GUILD_ID).catch(() => null);
     const member = await guild?.members.fetch(userId).catch(() => null);
     if (!member) return { removed: false, error: 'not on the server' };
-    const out = await member.roles.remove(state.roles[role], `application ${applicationId}: role taken back by ${by}`)
-      .then(() => ({ removed: true, error: null }), (e) => ({ removed: false, error: String(e?.message ?? e).slice(0, 200) }));
+    const out = await member.roles.remove(id, `application ${applicationId}: role taken back by ${by}`)
+      .then(() => { delete granted()[applicationId]; save(); return { removed: true, error: null }; }, (e) => ({ removed: false, error: String(e?.message ?? e).slice(0, 200) }));
     await modlog('📝 Role taken back', `<@${userId}>: ${APPLY.roles[role].label} (application ${applicationId}), by <@${by}> on the dashboard${out.error ? ` · NOT removed (${out.error})` : ''}`);
     return out;
   } catch (e) {

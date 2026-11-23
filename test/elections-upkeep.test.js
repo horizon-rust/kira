@@ -33,8 +33,8 @@ const member = (mid, roles = []) => {
   members.set(mid, m);
   return m;
 };
-for (const c of [M1, M2, M3, M4]) member(c, [R.mod]);
-member(CHIEF, [R.mod, R.chiefmod]);
+for (const c of [M1, M2, M3, M4]) member(c, [R.juniormod]);
+member(CHIEF, [R.seniormod, R.chiefmod]);
 for (const c of [T1, T2, T3]) member(c, [R.team]);
 member(LEADM, [R['lead-modding']]);
 for (const c of [A, B, PLAIN]) member(c);
@@ -42,7 +42,7 @@ member(G1, [ELECTIONS.groups.ui.role]);
 member(BOT);
 const audit = []; // { targetId, executorId, changes }
 core.client.guilds.cache.set(GUILD_ID, {
-  members: { cache: members, fetch: async (x) => (x === undefined ? members : members.get(x) ?? Promise.reject(new Error('Unknown Member'))) },
+  members: { cache: members, fetch: async (x) => (x === undefined ? members : members.get(x.user ?? x) ?? Promise.reject(new Error('Unknown Member'))) },
   fetchAuditLogs: async () => ({ entries: new Collection(audit.map((e, n) => [String(n), e])) }),
 });
 const sent = [];
@@ -104,12 +104,13 @@ test('nominations with nobody nominated end quietly: no decision, the seat stays
   await el.sweepSeats(NOW);
 });
 
-test('/grant: a mod gives Support, the Modding lead its helper role, others cannot; each is one #staff-log line', async () => {
-  assert.match(await el.grant(T1, { role: 'support', member: A }, NOW), /Only a moderator/);
-  assert.match(await el.grant(M1, { role: 'support', member: A }, NOW), /Done: gave 🤝 Support/);
+test('/grant: a Senior Mod or the Chief gives Support (not a Mod), the Modding lead its helper role, others cannot; each is one #staff-log line', async () => {
+  assert.match(await el.grant(T1, { role: 'support', member: A }, NOW), /Only a Senior Mod or the Chief of Mods/);
+  assert.match(await el.grant(M1, { role: 'support', member: A }, NOW), /Only a Senior Mod or the Chief of Mods/, 'a Mod does not give roles');
+  assert.match(await el.grant(CHIEF, { role: 'support', member: A }, NOW), /Done: gave 🤝 Support/);
   assert.ok(members.get(A).set.has(SUPPORT));
-  assert.match(lastIn(LOG).content, new RegExp(`<@${M1}> gave 🤝 Support to <@${A}>`));
-  assert.match(await el.grant(M1, { role: 'support', member: A }, NOW), /already have/);
+  assert.match(lastIn(LOG).content, new RegExp(`<@${CHIEF}> gave 🤝 Support to <@${A}>`));
+  assert.match(await el.grant(CHIEF, { role: 'support', member: A }, NOW), /already have/);
   assert.match(await el.grant(M1, { role: 'modding-team', member: B }, NOW), /Only the modding lead/);
   assert.match(await el.grant(LEADM, { role: 'modding-team', member: B }, NOW), /Done/);
   const before = sent.length;
@@ -121,8 +122,8 @@ test('/grant: a mod gives Support, the Modding lead its helper role, others cann
 
 test('hand-made changes of a watched role go to #staff-log with who did it; group roles start their 14 days', async () => {
   const was = snap(members.get(PLAIN));
-  members.get(PLAIN).set.add(R.mod);
-  audit.push({ targetId: PLAIN, executorId: CHIEF, changes: [{ key: '$add', new: [{ id: R.mod }] }] });
+  members.get(PLAIN).set.add(R.juniormod);
+  audit.push({ targetId: PLAIN, executorId: CHIEF, changes: [{ key: '$add', new: [{ id: R.juniormod }] }] });
   const lines = await el.onMemberUpdate(was, snap(members.get(PLAIN)), NOW);
   assert.deepEqual(lines, [`<@${CHIEF}> gave 🛡️ Mod to <@${PLAIN}> by hand.`]);
   assert.equal(core.state.elections.roleSince[`mod:${PLAIN}`], NOW);

@@ -29,11 +29,11 @@ const member = (id, roles, bot = false) => {
   members.set(id, { id, user: { id, bot }, roles: { cache: new Map([...set].map((r) => [r, {}])), add: async (r) => { set.add(r); }, remove: async () => {} } });
 };
 member('100000000000000001', [R.council, R.team]);
-member('100000000000000002', [R.mod]);
+member('100000000000000002', [R.juniormod]);
 member('100000000000000003', [AGE.extraRoles.servermanager]);
 member('100000000000000004', [R.support]); // Support: no age rule
 member('100000000000000005', []); // an ordinary member
-member('100000000000000006', [R.mod], true); // a bot
+member('100000000000000006', [R.juniormod], true); // a bot
 member('100000000000000007', [R.chiefmod]); // DMs closed
 for (const id of Object.keys(GOVERNANCE.founding)) if (!members.has(id)) member(id, [R.council]);
 core.client.guilds.cache.set(GUILD_ID, { members: { cache: members, fetch: async (id) => (id ? members.get(id) ?? Promise.reject(new Error('Unknown Member')) : members) } });
@@ -100,13 +100,13 @@ test('a passed poll cannot give a role of trust without a declaration; Support n
   const polls = core.state.polls ??= {};
   const open = (id, o) => { polls[id] = { id, kind: o.kind, where: 'public', key: id, question: 'Q?', threshold: 'simple', subject: o.outcome.member, outcome: o.outcome, ballots: {}, recused: [], reminded: [], openedBy: 'x', startedAt: NOW, endsAt: NOW, channelId: 'none', messageId: 'none' }; return polls[id]; };
   const voters = Object.keys(GOVERNANCE.founding);
-  const p = open('P1', { kind: 'mod', outcome: { member: '100000000000000005', role: 'mod', action: 'add' } });
+  const p = open('P1', { kind: 'mod', outcome: { member: '100000000000000005', role: 'juniormod', action: 'add' } });
   for (const id of voters) p.ballots[id] = 'yes';
   const d = await poll.close(p, NOW);
   const applied = poll.log.all().find((e) => e.type === 'applied' && e.of === d.id);
   assert.equal(applied.ok, false);
   assert.match(applied.error, /no 18\+ declaration yet/);
-  assert.equal(members.get('100000000000000005').roles.cache.has(R.mod), false);
+  assert.equal(members.get('100000000000000005').roles.cache.has(R.juniormod), false);
   const s = open('P2', { kind: 'mod', outcome: { member: '100000000000000005', role: 'support', action: 'add' } });
   for (const id of voters) s.ballots[id] = 'yes';
   const d2 = await poll.close(s, NOW);

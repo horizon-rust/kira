@@ -1,4 +1,5 @@
-// #contributors: everyone reads, only 🛠️ Contributor, mods and Kira write; and the role is no longer a button.
+// #contributors: everyone reads, only 🛠️ Contributor, the Team, the Senior Mods, the Chief and Kira write; and the role is
+// no longer a button.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PermissionFlagsBits as P } from 'discord.js';
@@ -8,7 +9,8 @@ import { rolesMessage } from '../src/texts.js';
 
 const specs = LAYOUT.flatMap((g) => g.channels);
 const spec = specs.find((c) => c.key === 'contributors');
-const ids = { everyone: 'EVERYONE', mod: 'MOD', kira: 'KIRA', owner: 'OWNER', roles: { contributor: 'CONTRIB', mod: 'MOD', team: 'TEAM' } };
+// A copy of Kira (not Horizon's server): the moderator tiers come from setup's state.
+const ids = { everyone: 'EVERYONE', kira: 'KIRA', owner: 'OWNER', roles: { contributor: 'CONTRIB', juniormod: 'JMOD', seniormod: 'SMOD', chiefmod: 'CHIEF', team: 'TEAM', mod: 'OLDMOD' } };
 
 // What a member holding `roles` can do in the channel, from @everyone's base permissions (as setup gives them) and
 // the overwrites, in Discord's order: @everyone's overwrite, then the member's roles (all denies, then all allows).
@@ -40,11 +42,12 @@ test('a member without the role reads and reacts but cannot write, open threads 
   for (const perm of [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads]) assert.equal(can([], perm, ow), false, String(perm));
 });
 
-test('with 🛠️ Contributor, or as a mod, a member writes, opens threads and writes in them', () => {
+test('with 🛠️ Contributor, or as a Senior Mod or the Chief, a member writes, opens threads and writes in them; a Mod reads', () => {
   const ow = overwrites(ids, spec, false);
-  for (const roles of [['CONTRIB'], ['MOD'], ['CONTRIB', 'MOD']]) {
+  for (const roles of [['CONTRIB'], ['SMOD'], ['CHIEF'], ['CONTRIB', 'JMOD']]) {
     for (const perm of [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads]) assert.equal(can(roles, perm, ow), true, `${roles} ${perm}`);
   }
+  for (const roles of [['JMOD'], ['OLDMOD']]) assert.equal(can(roles, P.SendMessages, ow), false, `${roles}: no blanket posting, and the retired role gets nothing`);
   assert.equal(can(['CONTRIB'], P.CreatePrivateThreads, ow), false, 'private threads stay closed');
   const kira = ow.find((o) => o.id === 'KIRA');
   assert.ok(kira.allow.includes(P.SendMessages) && kira.allow.includes(P.ManageThreads));
@@ -54,9 +57,9 @@ test('the other kinds of channel keep their overwrites', () => {
   const chat = specs.find((c) => c.key === 'memes');
   assert.equal(overwrites(ids, chat, false).length, 1, 'a normal channel: only Kira');
   const rules = specs.find((c) => c.key === 'rules');
-  assert.deepEqual(overwrites(ids, rules, false).slice(1).map((o) => o.id), ['EVERYONE', 'TEAM', 'OWNER']);
+  assert.deepEqual(overwrites(ids, rules, false).slice(1).map((o) => o.id), ['EVERYONE', 'SMOD', 'CHIEF', 'TEAM', 'OWNER']);
   const staff = specs.find((c) => c.key === 'modlog');
-  assert.deepEqual(overwrites(ids, staff, true).slice(1).map((o) => o.id), ['EVERYONE', 'MOD', 'TEAM']);
+  assert.deepEqual(overwrites(ids, staff, true).slice(1).map((o) => o.id), ['EVERYONE', 'JMOD', 'SMOD', 'CHIEF', 'TEAM']);
   assert.deepEqual(overwrites(ids, { type: 'voice', locked: true }, false).slice(1).map((o) => o.id), ['EVERYONE', 'OWNER']);
 });
 
@@ -77,35 +80,38 @@ test('#horizon-team: only the 🌌 Horizon Team (and Kira) see it; the team also
   for (const perm of [P.ViewChannel, P.SendMessages, P.CreatePublicThreads]) assert.equal(can(['TEAM'], perm, ow), true, String(perm));
   assert.equal(can(['TEAM'], P.SendMessages, overwrites(ids, spec, false)), true);
   const order = ROLES.map((r) => r.key);
-  assert.ok(order.indexOf('team') > order.indexOf('contributor') && order.indexOf('team') > order.indexOf('sponsor') && order.indexOf('team') > order.indexOf('mod'));
+  assert.ok(order.indexOf('team') > order.indexOf('contributor') && order.indexOf('team') > order.indexOf('sponsor') && order.indexOf('team') > order.indexOf('chiefmod'));
 });
 
-test('the Horizon Team moderates: the mods\' permissions plus kick and ban, the staff channels, and it shows above the mods', () => {
-  const team = ROLES.find((r) => r.key === 'team');
-  const mod = ROLES.find((r) => r.key === 'mod');
-  // Only the Team kicks and bans (dezer-x, 2026-10-29): mods time out and delete.
-  // The live server also gives the Team @everyone mentions (2026-11-01: LAYOUT follows the live server).
-  assert.deepEqual(team.permissions.filter((p) => !['KickMembers', 'BanMembers', 'MentionEveryone'].includes(p)), mod.permissions);
-  for (const p of ['KickMembers', 'BanMembers', 'MentionEveryone']) { assert.ok(team.permissions.includes(p)); assert.ok(!mod.permissions.includes(p)); }
-  // /slowmode is the mods' tool: both bypass it, and both start voice Activities (Ludovic, 2026-10-28). Every name is a real flag (setup maps P[name]).
-  for (const r of [mod, team]) for (const p of ['BypassSlowmode', 'UseEmbeddedActivities', 'UseExternalApps']) assert.ok(r.permissions.includes(p), `${r.key} ${p}`);
+test('the moderator tiers (owner, 2026-11-23): bound by id, the live permissions, no 🛡️ Mod left; the staff channels for all three and the Team', () => {
+  const role = (key) => ROLES.find((r) => r.key === key);
+  const [junior, senior, chief, team] = ['juniormod', 'seniormod', 'chiefmod', 'team'].map(role);
+  assert.equal(role('mod'), undefined, 'the retired role is not defined');
+  for (const r of [junior, senior, chief]) assert.equal(r.bind, true, `${r.key} is found by its pinned id only`);
+  assert.deepEqual([junior, senior, chief].map((r) => r.name), ['🛡️ Mod', '🛡️ Senior Mod', '🛡️ Chief of Mods']);
+  assert.deepEqual([...junior.permissions].sort(), ['ManageMessages', 'ManageThreads', 'ModerateMembers', 'ViewAuditLog']);
+  for (const p of ['KickMembers', 'BanMembers', 'ManageChannels', 'ManageRoles', 'ManageNicknames', 'MentionEveryone', 'Administrator']) assert.ok(!junior.permissions.includes(p), `junior: no ${p}`);
+  assert.deepEqual([...chief.permissions].sort(), [...senior.permissions].sort(), "the Chief has a Senior Mod's permissions");
+  for (const p of ['KickMembers', 'BanMembers', 'ManageChannels', 'ManageRoles']) assert.ok(senior.permissions.includes(p), `senior: ${p}`);
+  for (const r of [senior, chief]) for (const p of ['Administrator', 'ManageGuild', 'MentionEveryone', 'ManageWebhooks']) assert.ok(!r.permissions.includes(p), `${r.key}: no ${p}`);
   for (const r of ROLES) for (const p of r.permissions ?? []) assert.equal(typeof P[p], 'bigint', `${r.key}: ${p}`);
-  assert.ok(ROLES.indexOf(team) > ROLES.indexOf(mod), 'later in ROLES = higher in the list');
+  assert.ok(ROLES.indexOf(team) > ROLES.indexOf(chief), 'later in ROLES = higher in the list');
   const staff = LAYOUT.find((g) => g.channels.some((c) => c.key === 'modchat') || g.key === 'staff');
   const ow = overwrites(ids, staff.channels[0], true);
-  assert.equal(can(['TEAM'], P.ViewChannel, ow), true);
-  assert.equal(can(['MOD'], P.ViewChannel, ow), true);
+  for (const r of ['TEAM', 'JMOD', 'SMOD', 'CHIEF']) assert.equal(can([r], P.ViewChannel, ow), true, r);
+  assert.equal(can(['OLDMOD'], P.ViewChannel, ow), false, 'the retired role sees nothing through the layout');
   assert.equal(can([], P.ViewChannel, ow), false);
 });
 
-test('new read-only channels have posting exceptions for Kira, the configured owner and the Team', () => {
+test('new read-only channels have posting exceptions for Kira, the configured owner, the Team, the Senior Mods and the Chief (not Mods of the first rank)', () => {
   const readonly = specs.filter((c) => c.readonly);
   assert.ok(readonly.some((c) => c.key === 'rules') && readonly.some((c) => c.key === 'announcements'));
   for (const spec of readonly) {
     const ow = overwrites(ids, spec, false);
     assert.equal(can([], P.SendMessages, ow), false, spec.key);
     assert.equal(can([], P.ViewChannel, ow), true, spec.key);
-    assert.equal(can(['MOD'], P.SendMessages, ow), !!spec.staffPost, spec.key);
+    for (const r of ['SMOD', 'CHIEF']) assert.equal(can([r], P.SendMessages, ow) && can([r], P.SendMessagesInThreads, ow), true, `${r} ${spec.key}`);
+    assert.equal(can(['JMOD'], P.SendMessages, ow), false, spec.key);
     assert.equal(can(['TEAM'], P.SendMessages, ow), true, spec.key);
     // The configured owner has a member overwrite in channels without staffPost.
     assert.equal(ow.some((o) => o.id === ids.owner && o.allow?.includes(P.SendMessages)), !spec.staffPost, spec.key);

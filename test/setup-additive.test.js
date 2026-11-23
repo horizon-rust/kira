@@ -8,12 +8,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PermissionFlagsBits } from 'discord.js';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-additive-')), 'state.json');
 const { LAYOUT, ROLES, GUILD_ID, OWNER_ID, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_ID, UNMANAGED_CHANNEL_IDS } = await import('../src/config.js');
-const { parseArgs, findChannel, findCategory, layoutDiff, layoutOps, trustedChannels, rolesDiff, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags, requiresTag } = await import('../src/layout-diff.js');
+const { parseArgs, findChannel, findCategory, layoutDiff, layoutOps, trustedChannels, rolesDiff, rolesOps, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags, requiresTag } = await import('../src/layout-diff.js');
 const { HOWTO } = await import('../src/config.js');
 const { channelData } = await import('../src/setup-steps.js');
+const { protection, channelProtectionScope } = await import('../src/mod-tiers-kit.js');
 const { linkify, handles, plain, channelTopic } = await import('../src/texts.js');
 const { applyAutomod, automodRules } = await import('../src/automod.js');
 const { overwrites } = await import('../src/permissions.js');
@@ -32,6 +34,58 @@ const SKIPPED = ['appeal', 'joinleave', 'kirahandoffs', 'modactions', 'modding',
 // Recorded, never moved or edited: outside their group's category (no-text, ludovic-videos) or managed by hand.
 const KEPT = ['honeypot', 'ludovicvideos', 'modding', 'translationteams', 'newmembers'];
 const structure = (lines) => lines.filter((l) => /^(rename|retype|move|bitrate)/.test(l) || / category /.test(l));
+
+test('layout preserves a category ACL when a reserved channel is synced to it', () => {
+  const acl = [{ id: GUILD_ID, type: 0, allow: '0', deny: String(PermissionFlagsBits.ViewChannel) }];
+  const cat = { id: '901', type: 4, name: 'Staff', permission_overwrites: acl };
+  const other = { id: '903', type: 4, name: 'Community', permission_overwrites: acl };
+  const bound = { channels: { 'cat:staff': cat.id, 'cat:community': other.id, council: '902' } };
+  const child = { id: '902', type: 0, name: 'council', parent_id: cat.id, permission_overwrites: acl };
+  const channels = [cat, child, other];
+  const layout = [{ key: 'staff', category: 'Staff', channels: [] }, { key: 'community', category: 'Community', channels: [] }];
+  const args = { layout, live: channels, state: bound, wantedOverwrites: () => [] };
+  for (const trusted of [true, false]) {
+    const ops = layoutOps({ ...args, trusted });
+    const writes = ops.filter((o) => o.body?.permission_overwrites);
+    assert.deepEqual(writes.map((o) => o.id), [other.id]);
+    assert.ok(ops.some((o) => o.kind === 'note' && o.line.includes('#council')));
+  }
+  const native = [cat, { ...child, parent_id: undefined, parentId: cat.id }, other];
+  const scope = channelProtectionScope(bound, native);
+  assert.match(protection(cat, scope), /#council/);
+  assert.equal(protection(other, scope), null);
+});
+
+test('layout protects unnamed Team-only archives in both REST and discord.js shapes', () => {
+  const { ViewChannel } = PermissionFlagsBits;
+  const team = '700', council = '701';
+  const state = { channels: { 'cat:staff': '901' }, roles: { team, council } };
+  const acl = [{ id: team, type: 0, allow: String(ViewChannel), deny: '0' }];
+  const cat = { id: '901', type: 4, name: 'Staff', permission_overwrites: acl };
+  const child = { id: '902', type: 0, name: 'older Team archive', parent_id: cat.id, permission_overwrites: acl };
+  const channels = [cat, child];
+  const layout = [{ key: 'staff', category: 'Staff', channels: [] }];
+  const wantedOverwrites = () => [{ id: GUILD_ID, type: 0, allow: ViewChannel, deny: 0n }];
+  const scope = channelProtectionScope(state, channels, { guildId: GUILD_ID, everyoneView: false, staff: new Set([cat.id]) });
+  for (const trusted of [true, false]) {
+    const ops = layoutOps({ layout, live: channels, state, trusted, wantedOverwrites, scope });
+    assert.ok(!ops.some((o) => o.body?.permission_overwrites));
+    assert.ok(ops.some((o) => o.kind === 'note' && o.line.includes(child.name)));
+  }
+  const native = { ...child, parent_id: undefined, permission_overwrites: undefined, parentId: cat.id,
+    permissionOverwrites: { cache: new Map([[team, { ...acl[0], allow: { bitfield: ViewChannel, valueOf: () => ViewChannel } }]]) } };
+  assert.match(protection(cat, channelProtectionScope(state, [cat, native], { everyoneView: false, staff: new Set([cat.id]) })), /older Team archive/);
+
+  // Team can have View from its guild role, with no allow in this ACL. Clearing a different role's deny would widen it.
+  const denyOther = [{ id: '702', type: 0, allow: '0', deny: String(ViewChannel) }];
+  cat.permission_overwrites = denyOther;
+  child.permission_overwrites = denyOther;
+  for (const trusted of [true, false]) {
+    const ops = layoutOps({ layout, live: channels, state, trusted, wantedOverwrites, scope });
+    assert.ok(!ops.some((o) => o.body?.permission_overwrites));
+    assert.ok(ops.some((o) => o.kind === 'note' && o.line.includes(child.name)));
+  }
+});
 
 test('arguments: nothing is additive; --apply-layout prints the diff; it only acts with --yes too', () => {
   assert.equal(parseArgs([]).mode, 'additive');
@@ -323,11 +377,30 @@ test('layoutDiff: topics (with their #mentions) and permission overwrites are co
 });
 
 test('rolesDiff: names, colours, hoist and permissions', () => {
-  const roles = [{ id: 'r1', name: '🛡️ Mod', color: 0, hoist: false, mentionable: false, permissions: '0' }];
-  const lines = rolesDiff({ roles: ROLES.filter((r) => r.key === 'mod'), live: roles, state: { roles: { mod: 'r1' } } });
+  const roles = [{ id: 'r1', name: '🧪 Horizon Tester', color: 0, hoist: false, mentionable: false, permissions: '8' }];
+  const lines = rolesDiff({ roles: ROLES.filter((r) => r.key === 'tester'), live: roles, state: { roles: { tester: 'r1' } } });
   assert.ok(lines.some((l) => /^permissions of role/.test(l)));
   assert.ok(lines.some((l) => /^colour of role/.test(l)));
-  assert.ok(rolesDiff({ roles: ROLES.filter((r) => r.key === 'mod'), live: [], state: { roles: {} } })[0].startsWith('create role'));
+  assert.ok(rolesDiff({ roles: ROLES.filter((r) => r.key === 'tester'), live: [], state: { roles: {} } })[0].startsWith('create role'));
+});
+
+test('rolesDiff: a moderator tier is found by its pinned id only; only its permissions are compared; never made, renamed or recoloured', () => {
+  const junior = ROLES.find((r) => r.key === 'juniormod');
+  const JUNIOR = '1574263454804746270';
+  const bits = (names) => String(names.reduce((a, n) => a | PermissionFlagsBits[n], 0n));
+  // the live role under its pinned id, with another name, colour and one more permission: only the permission line
+  const live = [{ id: JUNIOR, name: 'Junior', color: 5, hoist: false, mentionable: true, permissions: bits([...junior.permissions, 'KickMembers']) }];
+  const ops = rolesOps({ roles: [junior], live, state: { roles: {} } });
+  assert.deepEqual(ops.map((o) => [o.do, o.id, Object.keys(o.body)]), [['patchRole', JUNIOR, ['permissions']]]);
+  assert.match(ops[0].line, /KickMembers removed/);
+  // a role with its name but another id is never adopted; a missing tier is never made
+  assert.deepEqual(rolesOps({ roles: [junior], live: [{ ...live[0], id: '999', name: junior.name }], state: { roles: { juniormod: '999' } } }), []);
+  assert.deepEqual(rolesOps({ roles: [junior], live: [], state: { roles: {} } }), []);
+  // the retired role (its own id) is not in ROLES: nothing compares, makes or renames it. The name 🛡️ Mod now belongs to
+  // the first rank, which is bound by id: a role named so under another id (the retired one) is never taken for it.
+  assert.equal(ROLES.some((r) => r.key === 'mod'), false);
+  assert.deepEqual(ROLES.filter((r) => r.name === '🛡️ Mod').map((r) => [r.key, r.bind]), [['juniormod', true]]);
+  assert.deepEqual(rolesOps({ roles: [junior], live: [{ ...live[0], id: '1559242168864997537', name: '🛡️ Mod' }], state: { roles: { juniormod: '1559242168864997537' } } }), []);
 });
 
 test('texts: mentions resolve by the name without its decoration and by the names a channel had', () => {
@@ -366,15 +439,15 @@ test('#server-chat: Ludovic has no overwrite of his own there, as on the live se
 });
 
 test('automod: existing rules are left alone unless update is asked; missing ones are made', async () => {
-  const rules = automodRules({ modlog: '1', mod: '2', team: '3' });
+  const rules = automodRules({ modlog: '1', mods: ['2'], team: '3' });
   const calls = { edit: [], create: [] };
   const found = { name: rules[0].name, edit: async (d) => calls.edit.push(d.name) };
   const guild = { autoModerationRules: { fetch: async () => ({ find: (fn) => [found].find(fn) }), create: async (d) => calls.create.push(d.name) } };
-  await applyAutomod(guild, { modlog: '1', mod: '2', team: '3' }, () => {}, { update: false });
+  await applyAutomod(guild, { modlog: '1', mods: ['2'], team: '3' }, () => {}, { update: false });
   assert.deepEqual(calls.edit, []);
   assert.deepEqual(calls.create, rules.slice(1).map((r) => r.name));
   calls.create.length = 0;
-  await applyAutomod(guild, { modlog: '1', mod: '2', team: '3' }, () => {}); // the default (scripts/apply-moderation.js) updates
+  await applyAutomod(guild, { modlog: '1', mods: ['2'], team: '3' }, () => {}); // the default (scripts/apply-moderation.js) updates
   assert.deepEqual(calls.edit, [rules[0].name]);
 });
 

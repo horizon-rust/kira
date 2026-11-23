@@ -8,7 +8,8 @@
 // announcement channels, changed bitrates, replaced the Onboarding prompts, added an overwrite and made a second
 // #server-chat). The live server is the truth; LAYOUT follows it.
 import { PermissionsBitField } from 'discord.js';
-import { GENERAL_CHAT_ID, PINNED_GENERAL_CHAT_ID, UNMANAGED_CHANNEL_IDS, channelBinding } from './config.js';
+import { GENERAL_CHAT_ID, GUILD_ID, PINNED_GENERAL_CHAT_ID, UNMANAGED_CHANNEL_IDS, channelBinding } from './config.js';
+import { tierIds, protection, channelProtectionScope } from './mod-tiers-kit.js';
 import { handles, channelTopic } from './texts.js';
 
 // REST channel types.
@@ -132,7 +133,8 @@ export const layoutDiff = (args) => layoutOps(args).map((o) => o.line);
 // `trusted` (/kira-setup): an existing channel or category is changed only when it is bound by an id (setup's state,
 // or the `id` pinned in LAYOUT); one found by its name alone is a note ({ kind: 'note' }), and nothing is written for
 // it, nor made in it, nor moved among others because of it.
-export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quarantine, trusted = false }) {
+// Reserved rooms and their categories are protected even when the reserved child is outside LAYOUT.
+export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quarantine, trusted = false, scope = channelProtectionScope(state, live) }) {
   const out = [];
   const push = (line, kind, op) => out.push({ line, kind, ...op });
   // Who names each id: a channel's pinned id (LAYOUT) and setup's state, by key. A binding whose id another key also
@@ -166,7 +168,7 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
   }
   layout.forEach((group, gi) => {
     const cat = cats[gi];
-    if (group.keep) return; // a `keep` category: never made, renamed or re-permissioned (config.js)
+    if (group.keep || (cat && scope.excluded.has(String(cat.id)))) return;
     if (cat && !catBound(group, cat)) {
       if (!conflicts.has('cat:' + group.key)) byName(`category "${cat.name}"`);
       for (const spec of group.channels) {
@@ -182,7 +184,11 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
       if (wantedOverwrites) {
         const wanted = keepQuarantine(wantedOverwrites(null, group, 'category'), cat.permission_overwrites, quarantine);
         const have = overwriteLines(cat.permission_overwrites), want = overwriteLines(wanted);
-        if (have.join('\n') !== want.join('\n')) push(`category ${group.category}: permission overwrites differ (now ${have.length}, wanted ${want.length})`, 'edit', { do: 'patch', id: cat.id, body: { permission_overwrites: restOverwrites(wanted) } });
+        if (have.join('\n') !== want.join('\n')) {
+          const why = protection(cat, scope);
+          if (why) push(`category ${group.category}: permission overwrites left alone (${why})`, 'note', {});
+          else push(`category ${group.category}: permission overwrites differ (now ${have.length}, wanted ${want.length})`, 'edit', { do: 'patch', id: cat.id, body: { permission_overwrites: restOverwrites(wanted) } });
+        }
       }
     }
     for (const spec of group.channels) {
@@ -193,13 +199,15 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
         else push(`create #${spec.name} in ${group.category}`, 'create', { do: 'createChannel', group: group.key, spec: spec.key });
         continue;
       }
-      if (spec.keep) continue; // left where and as it is (`keep` in config.js)
+      if (spec.keep) continue;
+      const why = protection(ch, scope);
+      if (why) { push(`#${ch.name}: left as it is (${why})`, 'note', {}); continue; }
       if (!chBound(spec, ch)) { if (!conflicts.has(spec.key)) byName(`#${ch.name}`); continue; }
       const label = `#${ch.name}`;
       const patch = (line, body) => push(line, 'edit', { do: 'patch', id: ch.id, body });
       if (ch.name !== spec.name) patch(`rename ${label} → "${spec.name}"`, { name: spec.name });
       if (ch.type !== wantedType) patch(`retype ${label}: ${Object.keys(TYPE_OF).find((k) => TYPE_OF[k] === ch.type) ?? ch.type} → ${spec.type}`, { type: wantedType });
-      if (cat && ch.parent_id !== cat.id) patch(`move ${label} to ${group.category}`, { parent_id: cat.id });
+      if (cat && ch.parent_id !== cat.id && !protection(cat, { ...scope, channels: [] })) patch(`move ${label} to ${group.category}`, { parent_id: cat.id });
       if (spec.type === 'voice') {
         const want = spec.bitrate ?? bitrate;
         if (want && ch.bitrate !== want) patch(`bitrate of ${label}: ${ch.bitrate} → ${want}`, { bitrate: want });
@@ -221,7 +229,7 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
   });
   // Order: categories, then the channels of each, as LAYOUT lists them (only those LAYOUT knows).
   const rank = (items) => items.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
-  const known = cats.map((c, i) => (layout[i].keep || !catBound(layout[i], c) ? null : c?.id)); // setup never moves a `keep` category
+  const known = cats.map((c, i) => (layout[i].keep || !catBound(layout[i], c) || (c && scope.excluded.has(String(c.id))) ? null : c?.id)); // setup never moves a `keep` category
   const catOrder = rank(live.filter((c) => known.includes(c.id))).map((c) => c.id);
   const wantCats = known.filter(Boolean);
   if (catOrder.join() !== wantCats.join()) {
@@ -229,12 +237,13 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
   }
   layout.forEach((group, gi) => {
     const cat = cats[gi];
-    if (!cat || !catBound(group, cat)) return;
-    const specs = group.channels.map((spec, j) => ({ spec, j })).filter(({ spec }) => !spec.keep && chBound(spec, findChannel(spec, pool, state)));
-    const ids = specs.map(({ spec }) => findChannel(spec, pool, state)?.id).filter(Boolean);
+    if (!cat || !catBound(group, cat) || scope.excluded.has(String(cat.id))) return;
+    const specs = group.channels.map((spec, j) => ({ spec, j, ch: findChannel(spec, pool, state) }))
+      .filter(({ spec, ch }) => !spec.keep && ch && chBound(spec, ch) && !protection(ch, scope));
+    const ids = specs.map(({ ch }) => ch.id);
     const here = rank(live.filter((c) => c.parent_id === cat.id && ids.includes(c.id))).map((c) => c.id);
     if (here.join() !== ids.filter((id) => live.find((c) => c.id === id)?.parent_id === cat.id).join()) {
-      push(`channel order in ${group.category} differs`, 'edit', { do: 'positions', body: specs.map(({ spec, j }) => ({ id: findChannel(spec, pool, state)?.id, position: j })).filter((x) => x.id) });
+      push(`channel order in ${group.category} differs`, 'edit', { do: 'positions', body: specs.map(({ ch, j }) => ({ id: ch.id, position: j })) });
     }
   });
   return out;
@@ -248,11 +257,19 @@ export const rolesDiff = (args) => rolesOps(args).map((o) => o.line);
 
 // The same, as operations carrying exactly what /kira-setup step:roles writes: { line, kind, do: 'createRole' |
 // 'patchRole', id, body }. Only the roles in ROLES: never their order, never a retired or hand-made role.
-export function rolesOps({ roles, live, state }) {
+export function rolesOps({ roles, live, state, guildId = GUILD_ID }) {
   const out = [];
   for (const spec of roles) {
-    const role = live.find((r) => r.id === (state.roles?.[spec.key] ?? state.roles?.[spec.was])) ?? (spec.managed ? null : live.find((r) => r.name === spec.name));
     const want = new PermissionsBitField((spec.permissions ?? []).map((p) => PermissionsBitField.Flags[p])).bitfield;
+    if (spec.bind) {
+      // A moderator tier (src/mod-tiers-kit.js): by its pinned id only, never made, renamed or recoloured.
+      const role = live.find((r) => r.id === tierIds(state.roles, guildId)[spec.key]);
+      if (role && BigInt(role.permissions) !== want) {
+        out.push({ line: `permissions of role ${role.name}: ${names(BigInt(role.permissions) & ~want)} removed, ${names(want & ~BigInt(role.permissions))} added`, kind: 'edit', do: 'patchRole', id: role.id, key: spec.key, body: { permissions: String(want) } });
+      }
+      continue;
+    }
+    const role = live.find((r) => r.id === (state.roles?.[spec.key] ?? state.roles?.[spec.was])) ?? (spec.managed ? null : live.find((r) => r.name === spec.name));
     if (!role) {
       if (!spec.managed) out.push({ line: `create role ${spec.name}`, kind: 'create', do: 'createRole', key: spec.key, body: { name: spec.name, color: spec.color, hoist: !!spec.hoist, mentionable: !!spec.mentionable, permissions: String(want) } });
       continue;

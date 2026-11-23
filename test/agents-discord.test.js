@@ -98,15 +98,24 @@ test('a member holds at most 8 claims, and waits between claims across issues; m
   wb._test.setRaw({ pulls: [{ state: 'open', title: 'Fix it', body: 'Fixes #101' }], issues: [], branches: [] });
   later(); assert.match(await wb.claim(u, null, 109), /is yours/);
   wb._test.setRaw(null);
-  const mod = { id: '666666666666666666', displayName: 'Mod', permissions: { has: () => true } };
+  const mod = { id: '666666666666666666', displayName: 'Mod', permissions: { has: () => true }, guild: { id: '1559227979002028052' }, roles: { cache: new Map([['1574263940219928696', {}]]) } };
   for (const n of [111, 112, 113, 114]) assert.match(await wb.claim({ id: mod.id, globalName: 'Mod' }, mod, n), /is yours/);
+  // Review 1: a 🛡️ Mod (with or without the retired role and its Ban Members) is no maintainer here: the per-member
+  // pause holds, and someone else's claim stays theirs.
+  for (const roles of [['1574263454804746270'], ['1574263454804746270', '1559242168864997537'], ['1559242168864997537']]) {
+    const jr = { id: '676767676767676767', displayName: 'Jr', permissions: { has: () => true }, guild: { id: '1559227979002028052' }, roles: { cache: new Map(roles.map((r) => [r, {}])) } };
+    wb._test.work.memberGithubAt[jr.id] = Date.now();
+    assert.match(await wb.claim({ id: jr.id, globalName: 'Jr' }, jr, 130), /a moment ago/, String(roles));
+    assert.match(await wb.unclaim({ id: jr.id }, jr, 111), /only they/, String(roles));
+  }
+  assert.ok(wb._test.work.claims[111]);
 });
 
 test('an agent without maintain unclaims only its owner\'s claims (N6)', async () => {
   const wb = await import('../src/features/workboard.js');
   wb._test.work.claims[120] = { user: '777777777777777777', who: 'Owner', since: Date.now() - 3_600_000, title: 'x', url: 'https://github.com/x/y/issues/120' };
   const r = await feat.api.unclaim({ user: '888888888888888888', name: 'Staff agent', scope: 'write' }, 120, { asMaintainer: false });
-  assert.match(r, /only they \(or a mod\) can unclaim it/);
+  assert.match(r, /only they \(or a Senior Mod, the Chief of Mods or the Team\) can unclaim it/);
   assert.ok(wb._test.work.claims[120]);
 });
 

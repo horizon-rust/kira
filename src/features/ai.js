@@ -8,7 +8,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import { SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags } from 'discord.js';
 import { AI, BATCH, GUILD_ID, OWNER_ID } from '../config.js';
-import { client, state, save, isStaff, modlog, clip } from '../core.js';
+import { client, state, save, isStaff, isSeniorStaff, modlog, clip } from '../core.js';
 import { makePublicGitHub } from '../github.js';
 import { appToken } from '../github-app.js';
 import { dataFile } from '../store.js';
@@ -325,7 +325,7 @@ export const commands = [
 export const handlers = {
   async 'kira-ai'(i) {
     const reply = (content) => i.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
-    if (i.user.id !== OWNER_ID && !isStaff(i.member)) return reply('Only Ludovic and the mods can do this.');
+    if (i.user.id !== OWNER_ID && !isSeniorStaff(i.member)) return reply('Only Ludovic, the Senior Mods, the Chief of Mods and the Team can do this.');
     const action = i.options.getString('action');
     if (action === 'mod-on' || action === 'mod-off') {
       store.modOn = action === 'mod-on';

@@ -5,7 +5,7 @@
 import { SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, AttachmentBuilder, Routes } from 'discord.js';
 import { GUILD_ID, OWNER_ID, SETUP_COMMAND } from '../config.js';
 import { client, state, modlog } from '../core.js';
-import { save, reloadSetup } from '../store.js';
+import { save, reloadSetup, isFrozen } from '../store.js';
 import * as kit from '../setup-command-kit.js';
 import { plan, apply, STEPS, Refused } from '../setup-plan.js';
 import { safeError } from '../safe-error.js';
@@ -17,8 +17,13 @@ const busy = kit.lock();
 const ephemeral = (content, extra = {}) => ({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] }, ...extra });
 let deps = { rest: () => client.rest, meId: () => client.user?.id, now: () => Date.now(), decisions: () => decisions };
 
-// Setup's ids fresh from disk for every plan (the one shown and the one re-made on confirm).
-const ctx = () => (reloadSetup(), { rest: deps.rest(), guildId: GUILD_ID, meId: deps.meId(), ownerId: OWNER_ID, state, save: () => save({ setup: true }), log: console, decisions: deps.decisions() });
+// Setup's ids fresh from disk for every plan (the one shown and the one re-made on confirm). A save that can't happen
+// (a restore froze the state) throws: a step never takes an unsaved record for a saved one.
+const setupSave = () => {
+  if (isFrozen()) throw new Error("Kira's state is frozen for a restore: nothing saved");
+  save({ setup: true });
+};
+const ctx = () => (reloadSetup(), { rest: deps.rest(), guildId: GUILD_ID, meId: deps.meId(), ownerId: OWNER_ID, state, save: setupSave, log: console, decisions: deps.decisions() });
 const rolesOf = (member) => [...(member?.roles?.cache?.keys?.() ?? member?.roles ?? [])];
 const check = (i, step) => kit.gate({ step, guildId: i.guildId, wantGuild: GUILD_ID, memberRoles: rolesOf(i.member), ids: kit.roleIds(state) });
 
@@ -50,6 +55,9 @@ export const commands = [
         { name: 'layout: channels and categories (names, topics, overwrites, order)', value: 'layout' },
         { name: 'seats: who holds 🏛️ Council, from the council registry (council only)', value: 'seats' },
         { name: 'role-definitions: names, colours, permissions of the roles Kira defines (council only)', value: 'role-definitions' },
+        { name: "mod-tier-roles: the moderator tiers' permissions, nothing else (council only)", value: 'mod-tier-roles' },
+        { name: "mod-tiers: copy the retired 🛡️ Mod (legacy)'s channel overwrites to the tiers (council only)", value: 'mod-tiers' },
+        { name: 'mod-tiers-undo: remove the overwrites step mod-tiers wrote (council only)', value: 'mod-tiers-undo' },
       )),
 ];
 

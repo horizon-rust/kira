@@ -39,7 +39,7 @@ work.verified = { kac: 'kacpherek', rdbt: 'rdbtCVS', rando: 'rando-gh' };
 const run = async (userId, sub, opts = {}, { staff = false } = {}) => {
   const out = [];
   await t.handlers.gh({
-    user: { id: userId }, member: { permissions: { has: () => staff } },
+    user: { id: userId }, member: { permissions: { has: () => staff }, guild: { id: '1559227979002028052' }, roles: { cache: new Map(staff ? [['1574263940219928696', {}]] : []) } },
     options: { getSubcommand: () => sub, getInteger: (k) => opts[k] ?? null, getString: (k) => opts[k] ?? null },
     deferReply: async () => {}, editReply: async (m) => out.push(m.content),
   });
@@ -141,7 +141,7 @@ test('60 actions in 24 hours per reviewer; older ones stop counting; a GitHub re
 
 test('/gh pause stops everyone until /gh resume; only Ludovic and mods', async () => {
   reset(); item(40);
-  assert.match(await run('kac', 'pause', {}), /Only Ludovic and the mods/);
+  assert.match(await run('kac', 'pause', {}), /Only Ludovic, the Senior Mods, the Chief of Mods and the Team/);
   assert.match(await run('kac', 'close', { number: 40 }), /closed #40/);
   item(41);
   assert.match(await run('mod', 'pause', { reason: 'cleaning up' }, { staff: true }), /paused for everyone/);

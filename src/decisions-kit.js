@@ -5,7 +5,7 @@
 //
 // Entry types:
 // - poll: { id, type, at, kind, where, key, question, threshold, openedBy, startedAt, closedAt, outcome, result, ballots }
-// - applied: { id, type, at, of (the poll id), member, role, action, ok, error }
+// - applied: { id, type, at, of (decision id), member, role, action, ok, error, roleId? (successful election role write) }
 // - council: { id, type, at, of, member, login, action } (the registry changed)
 // - reopen: { id, type, at, of (a failed poll id), by } (a signature that lifts the 7-day rule)
 // - election: { id, type, at, election, post, group, action, body, candidates, startedBy, startedAt, closedAt,
