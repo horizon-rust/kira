@@ -24,7 +24,6 @@ const [M1, M2, M3, CHIEF, T1, T2, T3, LEADM, A, B, G1, PLAIN, BOT, M4] = Array.f
 const H = kit.HOUR;
 const NOW = Date.UTC(2026, 10, 10, 12);
 const SUPPORT = ELECTIONS.grants.support.role;
-const HELPER = ELECTIONS.grants['modding-team'].role;
 
 const members = new Collection();
 const member = (mid, roles = []) => {
@@ -104,15 +103,13 @@ test('nominations with nobody nominated end quietly: no decision, the seat stays
   await el.sweepSeats(NOW);
 });
 
-test('/grant: a Senior Mod or the Chief gives Support (not a Mod), the Modding lead its helper role, others cannot; each is one #staff-log line', async () => {
+test('/grant: a Senior Mod or the Chief gives Support (not a Mod), others cannot; each is one #staff-log line', async () => {
   assert.match(await el.grant(T1, { role: 'support', member: A }, NOW), /Only a Senior Mod or the Chief of Mods/);
   assert.match(await el.grant(M1, { role: 'support', member: A }, NOW), /Only a Senior Mod or the Chief of Mods/, 'a Mod does not give roles');
   assert.match(await el.grant(CHIEF, { role: 'support', member: A }, NOW), /Done: gave 🤝 Support/);
   assert.ok(members.get(A).set.has(SUPPORT));
   assert.match(lastIn(LOG).content, new RegExp(`<@${CHIEF}> gave 🤝 Support to <@${A}>`));
   assert.match(await el.grant(CHIEF, { role: 'support', member: A }, NOW), /already have/);
-  assert.match(await el.grant(M1, { role: 'modding-team', member: B }, NOW), /Only the modding lead/);
-  assert.match(await el.grant(LEADM, { role: 'modding-team', member: B }, NOW), /Done/);
   const before = sent.length;
   const after = snap(members.get(A));
   const was = { ...after, roles: { cache: new Set([...after.roles.cache].filter((r) => r !== SUPPORT)) } };

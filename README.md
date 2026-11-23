@@ -26,13 +26,13 @@ Kira live. See [CONTRIBUTING.md](CONTRIBUTING.md); security problems go to [SECU
   named so scam bots that skip channels called "do-not-post" still post there; live, above the categories) and
   #ludovic-videos (live: in Archive)) · Horizon (#general-chat: Horizon and off-topic chat, #support: help, #bugs: reproducible bugs only,
   #suggestions, #showcase for videos/clips/screenshots/builds made in Horizon) · Community (#memes, #hall-of-fame,
-  #bot-commands, #server-chat: the SMP's chat, posted by the server, pinned by its ID) · Official server
-  and Topics (empty, made by hand: `keep` categories) · Development (#contributors: everyone reads, only 🛠️
+  #bot-commands, #server-chat: the SMP's chat, posted by the server, pinned by its ID) · Development (#contributors: everyone reads, only 🛠️
   Contributor, the Team and mods write; #modding, #dev-updates, #horizon-team) · Languages (#translations,
   #translation-teams (a forum, `keep`), then eleven opt-in language channels) · Voice ·
   Staff (with #new-members, `keep`). Channels outside their group's category, or run by hand, carry `keep`: setup
-  records their id and never moves, renames or re-permissions them. A `keep` group with no channels (Official server,
-  Topics) is recorded when it exists and never made, renamed, re-permissioned or reordered. Not in `LAYOUT`, so never
+  records their id and never moves, renames or re-permissions them. A `keep` group with no channels is recorded when it
+  exists and never made, renamed, re-permissioned or reordered (none is configured today: Official server and Topics
+  were deleted on 2026-11-23). Not in `LAYOUT`, so never
   made or touched: the channels archived on 2026-11-22 (#introductions, #horizon-info, #join-server), the group
   channels, #community-polls, #staff-log and #council-votes. Old names stay in `aka`. The old channels (#projects,
   #resources, #help, #beats, …) were deleted
@@ -166,7 +166,7 @@ switches (`KIRA_GOVERNANCE`, `KIRA_AGE_DECLARATION`) and secrets are the host's 
 | `#dev-updates` | One feed generated from the hub's journal: merged work grouped by roadmap item, releases (pointing to `#releases`), shipped items, the weekly summary; the board's summary on top: see below |
 | Work board | The board behind the hub's kanban, `/claim`, `/unclaim`, `/working`, `/board`, `/move`, `/link-github`, `/mytasks`, `/goodfirst`, `/notify`: see below |
 | Sponsors | 💚 Sponsor for anyone who supports Horizon on its [Open Collective](https://opencollective.com/horizonrust). The mods give it by hand after checking the page: `/sponsor-grant user: [profile:] [remove:]` (Senior Mods, the Chief of Mods, the Team); each grant and removal is logged in #mod-log, and Kira never takes it back by itself. Until 2026-11-23 `/sponsor` checked GitHub Sponsors; Open Collective is now the only funding channel. `SPONSORS` in `config.js`; [`src/features/sponsors.js`](src/features/sponsors.js) |
-| Team roles | A team's leader gives and takes back their team's role, and only it, with `/team add member:<user>`, `/team remove member:<user>` and `/team list` (Ludovic, 2026-11-03: Discord's Manage Roles would also let them edit every channel's overwrites). Refused: bots, 🔒 Quarantined members, a role Kira can't manage, a role that carries a moderation permission (`DANGEROUS` in the kit); 30 changes an hour per member. The mods, the Chief of Mods and 👑 ludovic may run it on any team (`team:`). Ephemeral replies, one line in #mod-log per change. Teams: `TEAMS` in `config.js` (now hexforge-horizons, led by azetech); [`src/features/teamroles.js`](src/features/teamroles.js), rules in [`src/team-roles-kit.js`](src/team-roles-kit.js) |
+| Team roles | A team's leader gives and takes back their team's role, and only it, with `/team add member:<user>`, `/team remove member:<user>` and `/team list` (Ludovic, 2026-11-03: Discord's Manage Roles would also let them edit every channel's overwrites). Refused: bots, 🔒 Quarantined members, a role Kira can't manage, a role that carries a moderation permission (`DANGEROUS` in the kit); 30 changes an hour per member. The mods, the Chief of Mods and 👑 ludovic may run it on any team (`team:`). Ephemeral replies, one line in #mod-log per change. Teams: `TEAMS` in `config.js` (none today: hexforge-horizons was deleted; with an empty list `/team` is not registered); [`src/features/teamroles.js`](src/features/teamroles.js), rules in [`src/team-roles-kit.js`](src/team-roles-kit.js) |
 | Team votes | `/team-vote propose\|remove member:` (Horizon Team and Ludovic, in #horizon-team): a 48-hour poll decides who joins or leaves the Team; Kira posts the result and never changes the role: see [Horizon Team by vote](#horizon-team-by-vote) |
 | Applications | Council recruits Support members and moderators directly. Public applications are closed by default. For servers that enable applications, see the [staff API](docs/staff-api.md). |
 | Notifications | `/notify dm:on`: DMs about your own pull requests and issues (reviews, comments, merged/closed/reopened, a failing required check, merge conflicts, labels like needs-proof), batched: see [Notifications](#notifications-notify) |
@@ -699,9 +699,9 @@ as before. [`src/governance-kit.js`](src/governance-kit.js) holds the rules, `GO
     seat that was held and is empty opens 24 hours of nominations (`/elect` adds nominees), then the vote with all of
     them; nobody nominated: the seat stays open. Kira never picks a candidate; seats never filled are left to the
     monthly reminder.
-  - **Free actions**: `/grant role: member: [action:]` gives or takes 🤝 Support (a mod) or 🧩 Horizon Modding Team
-    (the Modding lead), or either (a council member), with one line in #staff-log (**`KIRA_STAFF_LOG_CHANNEL`**; until it
-    is set, #mod-actions). Hand-made changes of the posts' roles, Support and helper roles are logged there too, with who
+  - **Free actions**: `/grant role: member: [action:]` gives or takes 🤝 Support (a Senior Mod, the Chief of Mods or a
+    council member; not any mod), with one line in #staff-log (**`KIRA_STAFF_LOG_CHANNEL`**; until it
+    is set, #mod-actions). Hand-made changes of the posts' roles and Support are logged there too, with who
     did it; bans and unbans once #staff-log is its own channel.
   - **Monthly**: a reminder in a group's channel only when it has no lead or someone in it meets the lead floor (no
     names), and a private list of people at a floor in #council (the 18+ declaration is left out of it). Kira notes

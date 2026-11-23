@@ -133,7 +133,7 @@ test('the names and types the live server has today', () => {
   assert.equal(name('serverchat'), '🎮・server-chat');
   assert.equal(spec('welcome').type, 'announcement');
   assert.equal(spec('ludovicvideos').type, 'announcement');
-  assert.deepEqual(LAYOUT.map((g) => g.category), ['Start here', 'Horizon', 'Community', 'Official server', 'Development', 'Topics', 'Languages', 'Voice', 'Staff']);
+  assert.deepEqual(LAYOUT.map((g) => g.category), ['Start here', 'Horizon', 'Community', 'Development', 'Languages', 'Voice', 'Staff']);
   // gone from the public layout (2026-11-22): setup neither makes nor unhides them, and posts nothing there
   for (const key of ['introductions', 'horizoninfo', 'officialserver', 'gaming', 'horizonchat', 'ludovic']) assert.ok(!spec(key), key);
   // ids recorded from the live server
@@ -258,16 +258,17 @@ test('a kept forum with no tags (#translation-teams) is made when missing, witho
   assert.equal(support.find((t) => t.name === 'launcher').id, '9', 'existing tags keep their id');
 });
 
-test('keep categories (Official server, Topics): recorded when there, never made, renamed, re-permissioned or reordered', () => {
-  assert.deepEqual(LAYOUT.filter((g) => g.keep).map((g) => [g.key, g.channels.length]), [['smp', 0], ['topics', 0]]);
+test('keep categories (a kept, empty category such as Official server or Topics): recorded when there, never made, renamed, re-permissioned or reordered', () => {
+  // No kept group is in LAYOUT now (both categories were deleted live): try the mechanism on two of the same shape.
+  const layout = [...LAYOUT, { key: 'smp', category: 'Official server', keep: true, channels: [] }, { key: 'topics', category: 'Topics', keep: true, channels: [] }];
   const state = { channels: {}, roles: {} };
   const gone = live.filter((c) => !['1566158354420736030', '1573936465371598878'].includes(c.id));
-  assert.ok(!layoutDiff({ layout: LAYOUT, live: gone, state }).some((l) => /category/.test(l)), 'missing: not made');
+  assert.ok(!layoutDiff({ layout, live: gone, state }).some((l) => /category/.test(l)), 'missing: not made');
   const odd = structuredClone(live).map((c) => ({ ...c, permission_overwrites: [] }));
   Object.assign(odd.find((c) => c.id === '1573936465371598878'), { name: 'topics-old', position: 99 });
   Object.assign(odd.find((c) => c.id === '1566158354420736030'), { position: 0 });
   const wanted = (s, g, kind) => (kind === 'category' ? [{ id: GUILD_ID, type: 0, allow: '0', deny: '1024' }] : []);
-  const lines = layoutDiff({ layout: LAYOUT, live: odd, state, wantedOverwrites: wanted });
+  const lines = layoutDiff({ layout, live: odd, state, wantedOverwrites: wanted });
   assert.ok(!lines.some((l) => /Topics|topics-old|Official server|category order/.test(l)), lines.join('\n'));
   assert.ok(lines.some((l) => /^category Start here: permission overwrites differ/.test(l)), 'other categories still compared');
   // setup.js: a keep group only records its category, and order() leaves its position alone
