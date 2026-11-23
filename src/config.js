@@ -88,7 +88,7 @@ export const ROLES = [
   // Given by Ludovic by hand. 💚 Sponsor: who sponsors Horizon (Sculk Hosting's owner, 2026-10-27).
   { key: 'sponsor', name: '💚 Sponsor', color: 0x2ecc40, hoist: true, about: 'for sponsors of Horizon on GitHub: `/sponsor github:<you>`. Every way to support Horizon is in #sponsors.' },
   // Ludovic, 2026-10-30: members who help players in #support. No permission of its own: it answers anywhere in
-  // that forum and manages its posts (the solved tag, closing) there only (`helpers` in LAYOUT). Given through /apply.
+  // that forum and manages its posts (the solved tag, closing) there only (`helpers` in LAYOUT). Council recruits helpers directly by default.
   { key: 'support', name: '🤝 Support', color: 0x1abc9c, hoist: true, label: 'Support', about: 'members who help players in #support: they answer every post there and mark it solved. The mods give it.' },
   {
     // No kick or ban (dezer-x in #horizon-team, 2026-10-29: a rogue mod could ban people for no reason): mods time
@@ -193,7 +193,7 @@ export const LAYOUT = [
         key: 'horizonsupport', name: '🆘・support', aka: ['horizon-support'], type: 'forum', helpers: ['support'], replies: 'helpers', done: '✅ solved',
         topic: 'Help with Horizon: it won\'t start, it runs slowly, the launcher, sign-in, multiplayer. One post per problem, with the template. Kira gives a first answer, 🤝 Support helps.',
         tags: [['🚀', 'launcher'], ['⛔', "can't start"], ['⚡', 'performance'], ['👤', 'account'], ['🌐', 'multiplayer'], ['❓', 'other'], ['✅', 'solved', true]],
-        guide: 'Something not working? Ask here: Horizon or the launcher won\'t start or install, it runs slowly, sign-in fails, you can\'t join a server. **One problem per post**, and **search first**: someone may have had the same one. Title: the problem in a few words ("Black screen after Play on Windows 11"). Pick a tag. Kira may give a first answer from the FAQ and Horizon\'s docs; then a 🤝 Support member or a mod helps you. Only you and 🤝 Support write in your post. Solved? Type `/done` in it. A bug you can make happen again, with the steps, goes in #bugs instead. Want to help people here? `/apply` for 🤝 Support.',
+        guide: 'Something not working? Ask here: Horizon or the launcher won\'t start or install, it runs slowly, sign-in fails, you can\'t join a server. **One problem per post**, and **search first**: someone may have had the same one. Title: the problem in a few words ("Black screen after Play on Windows 11"). Pick a tag. Kira may give a first answer from the FAQ and Horizon\'s docs; then a 🤝 Support member or a mod helps you. Only you and 🤝 Support write in your post. Solved? Type `/done` in it. A bug you can make happen again, with the steps, goes in #bugs instead.',
         template: '**What\'s wrong:**\n**What I tried:**\n**Game build / launcher version:** the Nightly next to the instance in the launcher / the launcher\'s version, bottom left\n**OS, CPU, GPU:**\n**Log:** attach latest.log (launcher → Open logs folder)\n+ a screenshot if you have one',
         // Lag or low FPS (2026-11-22): its own template, in the same post check (it starts with "What's wrong" and has the
         // system line). Shown after the main one in the guide, the how-to post and the forum's post guidelines.
@@ -558,6 +558,13 @@ export const ORG = {
 // council stopped it on 2026-11-09: it recruits the people it wants itself, nobody applies.
 export const APPLICATIONS = { on: ['1', 'on', 'true', 'yes'].includes((process.env.KIRA_APPLICATIONS ?? '').trim().toLowerCase()) };
 
+const applicationFormOpen = APPLICATIONS.on && process.env.APPLY_FORM_LIVE === '1';
+export const recruitmentText = !APPLICATIONS.on
+  ? 'Council recruits 🤝 Support members and 🛡️ Mods directly. Public applications are closed.'
+  : applicationFormOpen
+    ? 'Use `/apply` and choose 🤝 Support or 🛡️ Mod. Kira DMs you a one-time link to the form.'
+    : 'Applications for 🤝 Support and 🛡️ Mod have not opened yet.';
+
 export const APPLY = {
   perHour: 3, // links asked for per member an hour (each one voids the one before)
   roles: {
@@ -872,7 +879,7 @@ export const WELCOME = {
     '• Chat: #general-chat for Horizon and anything else, your language in Languages. Voice: join **➕ ・Create A Room** for your own channel.',
     '• News: #announcements · new versions: #releases · what changed: #dev-updates · the roadmap and the kanban: ' + LINKS.hub + ' (`/roadmap` here).',
     '• Contributing: #contributors. Pick a good first task on the hub, `/claim` it before you start, and open your pull request with "Fixes #<number>". Coding with an AI agent? `/agent connect` gives it the board (the how-to is pinned in #contributors).',
-    '• Want to help run the server? `/apply` for 🤝 Support or 🛡️ Mod. Questions: #faq, or mention Kira. A mod: DM Kira.',
+    '• Questions: #faq, or mention Kira. A mod: DM Kira.',
     '',
     '**Support Horizon**: every way to help pay for it is in #sponsors.',
     '',
@@ -925,7 +932,9 @@ export const FAQ_MORE = [
   ['Flatpak, Snap, AUR, a .deb?', 'No Flatpak, Snap or distro package for now. On Linux, download the launcher from https://playhorizon.dev: an AppImage or a .tar.gz (x86_64). It installs and updates the game itself.'],
   ['It crashes or closes when I click Play', 'Post it in #support with the template (your system, the launcher version, what happened, the log if you have it). If it turns out to be a bug in Horizon, it goes to #bugs and becomes a GitHub issue.'],
   ['Is it legal? Does Mojang approve it?', 'Horizon ships none of Mojang\'s code or files, and you need your own copy of Minecraft: Java Edition. Microsoft sign-in working doesn\'t mean Mojang or Microsoft endorse Horizon: it\'s an unofficial fan project.'],
-  ['How do I become a mod or 🤝 Support?', '`/apply` and pick the role: Kira DMs you a link to a short form on playhorizon.dev (yours only, it works once). The mods and the Team read it, and you get the answer by DM. Merged pull requests in Horizon count: link and verify your GitHub first (`/link-github`, then `/verify-github`). One application per role at a time; after a no, you can apply again 14 days later.'],
+  ['How do I become a mod or 🤝 Support?', recruitmentText + (applicationFormOpen
+    ? ' The mods and the Team read your application and send the decision by DM. To include your merged pull requests, link your GitHub account with `/link-github` and `/verify-github`. You can have one application per role at a time and apply again 14 days after a decline.'
+    : '')],
   ['Where do I get help?', 'In #support: one post per problem. Kira gives a first answer, then 🤝 Support helps. Quick questions: mention @Kira anywhere. For something private, DM Kira: it reaches the mods.'],
 ];
 

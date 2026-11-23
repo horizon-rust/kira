@@ -21,7 +21,9 @@ Object.assign(core.state.channels, { modlog: 'ml', horizonsupport: 'sup' });
 const logs = [];
 core.client.channels.cache.set('ml', { send: async (m) => { logs.push(m.embeds[0].data); return m; } });
 
-test('the roles: the ones the staff side knows', () => {
+test('open applications advertise the command and use the roles the staff side knows', async () => {
+  const { helpText } = await import('../src/texts.js');
+  assert.match(helpText({ channels: {} }), /\/apply\b/);
   assert.deepEqual(Object.keys(APPLY.roles).sort(), [...hooks.APPLY_ROLES].sort());
   assert.ok(!LAYOUT.flatMap((g) => g.channels).some((c) => c.key === 'applications'), 'applications live on the dashboards, not in a channel');
 });

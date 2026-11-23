@@ -16,4 +16,4 @@ export function supportNote({ roleId, threadId, lastPing = 0, waiting = [], now 
 
 // What Kira says under a reply she removed from someone else's post.
 export const replyNote = (userId, supportRoleName = '🤝 Support') =>
-  `<@${userId}> only the person who asked and ${supportRoleName} write in #support posts, so answers stay clear. Want to help people here? \`/apply\` for ${supportRoleName}.`;
+  `<@${userId}> only the person who asked and ${supportRoleName} write in #support posts, so answers stay clear.`;

@@ -107,7 +107,8 @@ test('replies: the poster, 🤝 Support and the staff write; anyone else\'s repl
   assert.equal(await support.onMessage(msg('u2')), true);
   assert.deepEqual(removed, ['u2', 'u2']);
   assert.equal(t.said.length, before + 1, 'one note per member every 10 minutes');
-  assert.match(t.said.at(-1).content, /^<@u2> only the person who asked and <@&R-support> write in <#sup> posts[\s\S]*`\/apply`/);
+  assert.match(t.said.at(-1).content, /^<@u2> only the person who asked and <@&R-support> write in <#sup> posts,/);
+  assert.doesNotMatch(t.said.at(-1).content, /\/apply\b/);
   assert.deepEqual(t.said.at(-1).allowedMentions, { users: ['u2'] });
   const bugs = thread({ parent: 'bugs' });
   assert.equal(await support.onMessage({ ...msg('u2'), channel: bugs, channelId: bugs.id }), false, 'other forums are not touched');
