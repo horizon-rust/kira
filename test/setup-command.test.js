@@ -244,16 +244,21 @@ test('layout never edits, moves or re-permissions a channel or category it only 
 });
 
 test('layout apply refuses a category ACL write if an unbound Team-only room moved there after planning', async () => {
-  const rest = mockRest(guild());
+  const g = guild();
+  const everyone = g.roles.find((r) => r.id === GUILD_ID);
+  everyone.permissions = String(permBits(['ViewChannel']));
+  const rest = mockRest(g);
   const ctx = ctxOf(rest, freshState());
   const p = await plan('layout', ctx);
   const category = p.ops.find((o) => o.body?.permission_overwrites && live.some((c) => c.id === o.id && c.type === 4));
   assert.ok(category);
+  everyone.permissions = '0';
   const get = rest.get;
   rest.get = async (route) => route === Routes.guildChannels(GUILD_ID)
     ? [...live, {
       id: '900000000000000509', type: 0, name: 'a-hand-made-team-archive', parent_id: category.id,
-      permission_overwrites: [{ id: GOVERNANCE.roles.team, type: 0, allow: String(permBits(['ViewChannel'])), deny: '0' }],
+      // @everyone has no guild-level View. Team can see through its base role, while a different role is denied here.
+      permission_overwrites: [{ id: '900000000000000510', type: 0, allow: '0', deny: String(permBits(['ViewChannel'])) }],
     }]
     : get(route);
   const result = await apply({ ...p, ops: [category] }, ctx);

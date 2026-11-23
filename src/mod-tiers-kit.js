@@ -130,16 +130,19 @@ export function tierOverwrite(tier, legacy, ch, guildId, everyoneView = true) {
 // - a private channel (not a staff one) whose only role seeing it, besides the moderators, is the 🌌 Horizon Team or
 //   🏛️ Council: their room, not Kira's call (a language chat the Team also sees is the language's room, and is copied);
 // - a category with any such channel in it (its overwrites are what a synced channel copies).
-// With no View Channel for @everyone on the server (`everyoneView` false), every channel counts as private.
+// If @everyone can't see a room and its ACL doesn't identify a viewer, preserve any access inherited from guild roles.
 export function protection(ch, scope) {
   const { channels = [], guildId, excluded = new Set(), staff = new Set(), teamish = [], tiers = {}, legacy = MOD_TIERS.legacy, everyoneView = true, skipVoice = false } = scope;
   const id = String(ch.id);
   if (excluded.has(id) || excluded.has(String(ch.parent_id ?? ch.parentId))) return 'council, Team, archive or a retired channel';
   if (skipVoice && VOICE.has(Number(ch.type))) return 'voice or stage channel: no tier changes';
-  if (teamish.length && (!everyoneView || hiddenFrom(ch, guildId)) && !staff.has(id)) {
+  const everyoneAllowsView = (big(ow(ch, guildId)?.allow) & P.ViewChannel) !== 0n;
+  const privateByDefault = !everyoneView && !everyoneAllowsView;
+  if (teamish.length && !everyoneAllowsView && (privateByDefault || hiddenFrom(ch, guildId)) && !staff.has(id)) {
     const mods = [legacy, guildId, ...Object.values(tiers)].filter(Boolean).map(String);
     const seers = aclOf(ch).filter((o) => Number(o.type) === 0 && (big(o.allow) & P.ViewChannel) && !mods.includes(String(o.id))).map((o) => String(o.id));
     if (seers.length && seers.every((s) => teamish.includes(s))) return 'private, and only the Team or the council see it';
+    if (privateByDefault && !seers.length) return 'private by guild permissions, with no explicit viewer outside the moderator roles';
   }
   if (Number(ch.type) === 4) {
     const child = channels.find((c) => String(c.parent_id ?? c.parentId) === id && protection(c, scope));
@@ -173,7 +176,7 @@ export function planTransition({ channels, guildId, tiers, legacy = MOD_TIERS.le
     for (const tier of copy ? TIER_KEYS : SENIOR_KEYS) {
       const role = tiers[tier];
       if (!role || unresolved(records[recordKey(ch.id, role)])) continue;
-      const child = interruptedChild(ch, role, channels, records);
+      const child = interruptedChild(ch, role, channels, records, guildId);
       if (child) { notes.push(`${where(ch)}: ${tier} left alone because ${where(child)} is synced and has an interrupted write`); continue; }
       let want;
       if (copy) {
@@ -207,13 +210,14 @@ export const recordKey = (channel, role) => `${channel}:${role}`;
 const UNSURE = { pending: 'the write', removing: 'the removal' };
 export const unresolved = (record) => !!record && record.status !== 'written';
 
-// A category edit reaches synced children. Compare the complete overwrites, ignoring Discord's ordering.
-function interruptedChild(category, role, channels, records) {
+// Discord treats an empty @everyone overwrite as equivalent to having no @everyone overwrite.
+function interruptedChild(category, role, channels, records, guildId) {
   if (Number(category.type) !== 4) return null;
-  const parent = aclOf(category);
+  const notEmptyEveryone = (o) => String(o.id) !== String(guildId) || Number(o.type) !== 0 || big(o.allow) !== 0n || big(o.deny) !== 0n;
+  const parent = aclOf(category).filter(notEmptyEveryone);
   return channels.find((ch) => {
     if (String(ch.parent_id ?? ch.parentId) !== String(category.id) || !unresolved(records[recordKey(ch.id, role)])) return false;
-    const child = aclOf(ch);
+    const child = aclOf(ch).filter(notEmptyEveryone);
     return child.length === parent.length && child.every((o) => parent.some((p) => String(o.id) === String(p.id) && Number(o.type) === Number(p.type) && same(o, p)));
   });
 }
@@ -235,7 +239,7 @@ export function planUndo({ channels, records = {}, ...scope }) {
     if (!ch) { notes.push(`channel ${channel} is gone: nothing to remove (its record stays in Kira's state)`); continue; }
     const why = protection(ch, { channels, ...scope, skipVoice: true });
     if (why) { notes.push(`${where(ch)}: left alone (${why})`); continue; }
-    const child = interruptedChild(ch, role, channels, records);
+    const child = interruptedChild(ch, role, channels, records, scope.guildId);
     if (child) { notes.push(`${where(ch)}: role ${role} left alone because ${where(child)} is synced and has an interrupted write`); continue; }
     const have = pair(ow(ch, role));
     if (!have) { notes.push(`${where(ch)}: the overwrite for role ${role} is already gone`); continue; }

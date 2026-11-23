@@ -75,6 +75,16 @@ test('layout protects unnamed Team-only archives in both REST and discord.js sha
   const native = { ...child, parent_id: undefined, permission_overwrites: undefined, parentId: cat.id,
     permissionOverwrites: { cache: new Map([[team, { ...acl[0], allow: { bitfield: ViewChannel, valueOf: () => ViewChannel } }]]) } };
   assert.match(protection(cat, channelProtectionScope(state, [cat, native], { everyoneView: false, staff: new Set([cat.id]) })), /older Team archive/);
+
+  // Team can have View from its guild role, with no allow in this ACL. Clearing a different role's deny would widen it.
+  const denyOther = [{ id: '702', type: 0, allow: '0', deny: String(ViewChannel) }];
+  cat.permission_overwrites = denyOther;
+  child.permission_overwrites = denyOther;
+  for (const trusted of [true, false]) {
+    const ops = layoutOps({ layout, live: channels, state, trusted, wantedOverwrites, scope });
+    assert.ok(!ops.some((o) => o.body?.permission_overwrites));
+    assert.ok(ops.some((o) => o.kind === 'note' && o.line.includes(child.name)));
+  }
 });
 
 test('arguments: nothing is additive; --apply-layout prints the diff; it only acts with --yes too', () => {

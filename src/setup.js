@@ -208,7 +208,11 @@ const EVERYONE = [
 ];
 
 async function enableCommunity(guild) {
-  await guild.roles.everyone.setPermissions(EVERYONE.map((p) => P[p]), 'safe defaults');
+  const scope = channelScope(guild);
+  // On a guild with no default View Channel, a reserved room can rely on that restriction.
+  const keepViewOff = !scope.everyoneView && scope.channels.some((ch) => protection(ch, scope));
+  const defaults = keepViewOff ? EVERYONE.filter((p) => p !== 'ViewChannel') : EVERYONE;
+  await guild.roles.everyone.setPermissions(defaults.map((p) => P[p]), 'safe defaults');
   const settings = {
     verificationLevel: GuildVerificationLevel.High, // verified e-mail, account older than 5 minutes, 10 minutes on the server before talking
     explicitContentFilter: GuildExplicitContentFilter.AllMembers,

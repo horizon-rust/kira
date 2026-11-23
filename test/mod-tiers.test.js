@@ -345,7 +345,9 @@ test('review 3: the undo removes only what Kira recorded as written and still fi
 test('parent writes and undo preserve an interrupted pair on a synced child', async () => {
   const channels = live();
   const [category, synced] = channels;
-  synced.permission_overwrites.reverse(); // same ACL, different API order
+  category.permission_overwrites = category.permission_overwrites.filter((o) => o.id !== G);
+  synced.permission_overwrites = [...category.permission_overwrites].reverse();
+  synced.permission_overwrites.push(ow(G)); // an empty @everyone overwrite still syncs
   const state = freshState();
   const rest = mockRest(channels);
   const ctx = ctxOf(rest, state);
@@ -365,8 +367,9 @@ test('parent writes and undo preserve an interrupted pair on a synced child', as
   assert.deepEqual(rest.writes, []);
 
   const allow = bits(P.ViewChannel);
-  category.permission_overwrites.push(ow(SMOD, allow));
-  synced.permission_overwrites.unshift(ow(SMOD, allow));
+  // Undo also sees them as synced if the explicit empty overwrite is on the parent instead.
+  category.permission_overwrites.push(ow(G), ow(SMOD, allow));
+  synced.permission_overwrites = [ow(SMOD, allow), ...synced.permission_overwrites.filter((o) => o.id !== G)];
   records[parentKey] = { status: 'written', allow, deny: '0' };
   delete records[key];
   const undo = await plan('mod-tiers-undo', ctx);
