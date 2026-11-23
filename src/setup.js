@@ -17,7 +17,7 @@ import { overwrites as permissionOverwrites } from './permissions.js';
 import { load, save, claim } from './store.js';
 import { unique, isCopy, ensureThread } from './adopt.js';
 import { howToPost } from './texts.js';
-import { tierIds, allTierIds } from './mod-tiers-kit.js';
+import { tierIds, allTierIds, voteRooms } from './mod-tiers-kit.js';
 import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine } from './layout-diff.js';
 import { TYPES, channelData, hasOnboarding, onboardingBody, textPosts, forumGuides } from './setup-steps.js';
 import { readFileSync } from 'node:fs';
@@ -144,7 +144,12 @@ async function ensureChannels(guild, community) {
       // Announcement channels may stand where LAYOUT says text (and the other way round), when Community was off at the time.
       let ch = findChannel(spec, guild.channels.cache.values(), state, { type, skip: (c) => !!state.rooms?.[c.id] });
       if (ch && !state.channels[spec.key]) log('channel found', spec.name);
-      if (ch && leaveAlone(spec, ch, { apply: APPLY, madeHere })) { state.channels[spec.key] = ch.id; save(); continue; }
+      // #council and #horizon-team are never edited here: who sees and writes there is the council's vote.
+      if (ch && (leaveAlone(spec, ch, { apply: APPLY, madeHere }) || voteRooms(state).includes(ch.id))) {
+        state.channels[spec.key] = ch.id;
+        save();
+        continue;
+      }
       const existing = ch ? existingOverwrites(ch) : undefined;
       const data = channelData({ spec, cat, ch, state, overwrites: overwrites(guild, spec, group.staff, existing), existing, quarantine: quarantineId(), bitrate });
       if (ch && ch.type !== type) await ch.setType(type);
@@ -379,7 +384,7 @@ async function dryRun(guild) {
   const wantedOverwrites = (spec, group, kind, existing) => kind === 'category'
     ? (group.staff ? permissionOverwrites(ids, { staff: true }, undefined) : [])
     : permissionOverwrites(ids, spec, group.staff, { existing });
-  const lines = [...layoutDiff({ layout: LAYOUT, live, state, wantedOverwrites, bitrate, quarantine: quarantineId() }), ...rolesDiff({ roles: ROLES, live: roles, state, guildId: guild.id })];
+  const lines = [...layoutDiff({ layout: LAYOUT, live, state, wantedOverwrites, bitrate, quarantine: quarantineId(), voteRooms: voteRooms(state) }), ...rolesDiff({ roles: ROLES, live: roles, state, guildId: guild.id })];
   for (const l of lines) console.log('~', l);
   console.log(lines.length ? `${lines.length} change(s) to channels and roles.` : 'Channels and roles already match LAYOUT.');
   console.log('Also re-applied by --yes: Onboarding questions, server guide, AutoMod rules, rules screening, Community settings, role order, channel order, retired and replaced channels.');

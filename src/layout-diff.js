@@ -133,7 +133,8 @@ export const layoutDiff = (args) => layoutOps(args).map((o) => o.line);
 // `trusted` (/kira-setup): an existing channel or category is changed only when it is bound by an id (setup's state,
 // or the `id` pinned in LAYOUT); one found by its name alone is a note ({ kind: 'note' }), and nothing is written for
 // it, nor made in it, nor moved among others because of it.
-export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quarantine, trusted = false }) {
+// `voteRooms`: channel ids whose overwrites are never planned (#council and #horizon-team, the council's vote).
+export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quarantine, trusted = false, voteRooms = [] }) {
   const out = [];
   const push = (line, kind, op) => out.push({ line, kind, ...op });
   // Who names each id: a channel's pinned id (LAYOUT) and setup's state, by key. A binding whose id another key also
@@ -209,7 +210,8 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
         if (have !== want) patch(`topic of ${label} differs`, { topic: want || null });
         if ((ch.rate_limit_per_user ?? 0) !== (spec.slowmode ?? 0) && spec.type !== 'forum') patch(`slowmode of ${label}: ${ch.rate_limit_per_user ?? 0} → ${spec.slowmode ?? 0}`, { rate_limit_per_user: spec.slowmode ?? 0 });
       }
-      if (wantedOverwrites) {
+      if (wantedOverwrites && voteRooms.includes(String(ch.id))) push(`permission overwrites of ${label}: left as they are (the council's vote)`, 'note', {});
+      else if (wantedOverwrites) {
         const existing = ch.permission_overwrites ?? [];
         const wanted = keepQuarantine(wantedOverwrites(spec, group, 'channel', existing), existing, quarantine);
         const have = overwriteLines(ch.permission_overwrites), want = overwriteLines(wanted);

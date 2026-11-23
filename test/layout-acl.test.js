@@ -129,3 +129,12 @@ test('a copy keeps its own New videos ping option', () => {
   ] };
   assert.deepEqual(onboardingBody({ channels: {} }, undefined, current, id(10)), current);
 });
+
+test("review 2: step layout never plans #horizon-team's overwrites (the council's vote), however far they drifted", async () => {
+  const everyone = HORIZON_GUILD_ID;
+  const { state, ctx } = fixture(everyone, { horizonteam: [role(everyone, '0', '1024'), role(JMOD, '1024')], contributors: [] }, { team: TEAM });
+  const { ops, notes } = await plan('layout', ctx);
+  assert.ok(!aclPatches(ops).some((o) => o.id === state.channels.horizonteam), 'no overwrite patch for #horizon-team');
+  assert.ok(aclPatches(ops).some((o) => o.id === state.channels.contributors), 'the other channels are still planned');
+  assert.ok(notes.some((n) => /horizon-team: left as they are \(the council's vote\)/.test(n)));
+});
