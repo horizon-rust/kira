@@ -91,7 +91,8 @@ async function planLayout(ctx) {
     ? (group.staff ? permissionOverwrites(ids, { staff: true }, undefined) : [])
     : permissionOverwrites(ids, spec, group.staff, { existing }));
   const bitrate = maxBitrate(guild.premium_tier);
-  const all = layoutOps({ layout: LAYOUT, live, state: ctx.state, wantedOverwrites, bitrate, quarantine: quarantineId(ctx.state), trusted: true });
+  const scope = await permissionScope(ctx, live);
+  const all = layoutOps({ layout: LAYOUT, live, state: ctx.state, wantedOverwrites, bitrate, quarantine: quarantineId(ctx.state), trusted: true, scope });
   const ops = all.filter((o) => o.kind !== 'note');
   const resolved = resolveChannels(ctx, live).channels;
   for (const o of ops) {
@@ -458,31 +459,24 @@ const shownOrBody = (b) => (b.message ? { name: b.name, m: shown(b.message) } : 
 // @everyone and every other role or member stay as they are. Never on a protected channel (mod-tiers-kit protection).
 // Each write is recorded in Kira's state before it is made (state.modTiers.records), so step mod-tiers-undo takes back
 // exactly what Kira wrote, and an interrupted one is known.
-function transitionScope(ctx, live) {
+async function permissionScope(ctx, live) {
   const { channels: resolved } = resolveChannels(ctx, live);
   const staffGroup = LAYOUT.find((g) => g.staff);
   const staff = new Set([resolved['cat:' + staffGroup?.key], ...(staffGroup?.channels ?? []).map((c) => resolved[c.key])].filter(Boolean).map(String));
-  // Never: #council and #horizon-team (whether Senior Mods and the Chief get these is the council's vote), #council-votes,
-  // the retired channels and the Archive category with everything in it: by setup's state and by the pinned ids, both.
-  const { excluded } = modTiers.reservedScope(ctx.state, live);
-  if (resolved.horizonteam) excluded.add(String(resolved.horizonteam));
-  const special = new Set([ctx.state.channels?.appeal, specOf('appeal')?.spec.id, resolved.appeal].filter(Boolean).map(String));
-  const teamish = [...new Set([ctx.state.roles?.team, GOVERNANCE.roles.team, ctx.state.roles?.council, GOVERNANCE.roles.council].filter(Boolean).map(String))];
-  return { staff, excluded, special, teamish };
-}
-async function tierScope(ctx) {
-  const live = await liveChannels(ctx);
   const roles = await read(ctx, Routes.guildRoles(ctx.guildId), "the server's roles");
   const everyone = roles.find((r) => String(r.id) === String(ctx.guildId));
-  return { channels: live, guildId: ctx.guildId, everyoneView: !!everyone && (BigInt(everyone.permissions ?? 0) & P.ViewChannel) !== 0n, ...transitionScope(ctx, live) };
+  const everyoneView = !!everyone && (BigInt(everyone.permissions ?? 0) & P.ViewChannel) !== 0n;
+  const scope = modTiers.channelProtectionScope(ctx.state, live, { guildId: ctx.guildId, everyoneView, staff });
+  if (resolved.horizonteam) scope.excluded.add(String(resolved.horizonteam));
+  return { ...scope, special: new Set([ctx.state.channels?.appeal, specOf('appeal')?.spec.id, resolved.appeal].filter(Boolean).map(String)) };
 }
 async function planModTiers(ctx) {
-  const { ops, notes } = modTiers.planTransition({ ...await tierScope(ctx), records: ctx.state.modTiers?.records, tiers: modTiers.tierIds(ctx.state.roles, ctx.guildId) });
+  const { ops, notes } = modTiers.planTransition({ ...await permissionScope(ctx, await liveChannels(ctx)), records: ctx.state.modTiers?.records });
   for (const o of ops) o.fp = { do: o.do, channel: o.channel, role: o.role, body: o.body, expect: o.expect };
   return Object.assign(ops, { notes });
 }
 async function planModTiersUndo(ctx) {
-  const { ops, notes } = modTiers.planUndo({ ...await tierScope(ctx), records: ctx.state.modTiers?.records ?? {}, tiers: modTiers.tierIds(ctx.state.roles, ctx.guildId) });
+  const { ops, notes } = modTiers.planUndo({ ...await permissionScope(ctx, await liveChannels(ctx)), records: ctx.state.modTiers?.records });
   for (const o of ops) o.fp = { do: o.do, channel: o.channel, role: o.role, written: o.written };
   return Object.assign(ops, { notes });
 }
@@ -538,9 +532,10 @@ async function run(o, ctx, made, part) {
     case 'patch': {
       if ('permission_overwrites' in o.body || 'parent_id' in o.body) {
         const live = await liveChannels(ctx);
-        const scope = modTiers.reservedScope(state, live);
+        const scope = await permissionScope(ctx, live);
         const ch = live.find((c) => c.id === o.id);
-        if (!ch || modTiers.protection(ch, scope) || scope.excluded.has(String(o.body.parent_id))) {
+        const parent = o.body.parent_id && live.find((c) => c.id === o.body.parent_id);
+        if (!ch || modTiers.protection(ch, scope) || (o.body.parent_id && (!parent || modTiers.protection(parent, { ...scope, channels: [] })))) {
           throw new Refused('this layout write now affects a reserved channel or category; get a fresh plan');
         }
       }

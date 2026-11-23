@@ -5,7 +5,7 @@
 // - the role id behind a role key for Kira's role changes (roleIdFor), and the rooms the council's vote holds (voteRooms);
 // - /kira-setup step:mod-tiers, which copies each channel's overwrite of the retired role to the tiers, and its undo.
 import { PermissionFlagsBits as P } from 'discord.js';
-import { HORIZON_GUILD_ID, MOD_TIERS, GOVERNANCE, ELECTIONS, ARCHIVE_CATEGORY_ID, UNMANAGED_CHANNEL_IDS } from './config.js';
+import { GUILD_ID, HORIZON_GUILD_ID, MOD_TIERS, GOVERNANCE, ELECTIONS, ARCHIVE_CATEGORY_ID, UNMANAGED_CHANNEL_IDS } from './config.js';
 
 export const TIER_KEYS = ['juniormod', 'seniormod', 'chiefmod'];
 export const SENIOR_KEYS = ['seniormod', 'chiefmod'];
@@ -40,12 +40,16 @@ export const RETIRED_NOTE = 'decided for the retired 🛡️ Mod before the mode
 export const voteRooms = (state = {}) => [...new Set([state.channels?.council, GOVERNANCE.channels.council, state.channels?.horizonteam, ELECTIONS.channels.team].filter(Boolean).map(String))];
 
 // A parent's overwrite edits also affect synced children, including children that layout doesn't manage.
-export const reservedScope = (state, channels) => ({
-  channels,
-  excluded: new Set([
-    ...UNMANAGED_CHANNEL_IDS, ARCHIVE_CATEGORY_ID, ...voteRooms(state), state.channels?.polls, GOVERNANCE.channels.polls,
-  ].filter(Boolean).map(String)),
-});
+export function channelProtectionScope(state, channels, { guildId = GUILD_ID, everyoneView = true, staff } = {}) {
+  const pinned = guildId === HORIZON_GUILD_ID ? GOVERNANCE.roles : {};
+  const teamish = [state.roles?.team, state.roles?.council, pinned.team, pinned.council].filter(Boolean).map(String);
+  return {
+    channels, guildId, everyoneView, staff, teamish, tiers: tierIds(state.roles, guildId),
+    excluded: new Set([
+      ...UNMANAGED_CHANNEL_IDS, ARCHIVE_CATEGORY_ID, ...voteRooms(state), state.channels?.polls, GOVERNANCE.channels.polls,
+    ].filter(Boolean).map(String)),
+  };
+}
 
 // A member's role ids (discord.js member, REST member or a list).
 const roleIdsOf = (m) => (Array.isArray(m) ? m : m?.roles?.cache ? [...m.roles.cache.keys()] : Array.isArray(m?.roles) ? m.roles : []).map(String);
@@ -87,8 +91,10 @@ export const ALLOW = { juniormod: JUNIOR_ALLOW, seniormod: SENIOR_ALLOW, chiefmo
 const TEXT = new Set([0, 5]); // text and announcement channels: where a posting exception means something
 const VOICE = new Set([2, 13]);
 
-const big = (x) => BigInt(x ?? 0);
-const ow = (ch, id) => (ch.permission_overwrites ?? []).find((o) => String(o.id) === String(id) && Number(o.type) === 0) ?? null;
+const big = (x) => (Array.isArray(x) ? x.reduce((a, bit) => a | BigInt(bit), 0n) : BigInt(x?.bitfield ?? x ?? 0));
+// CLI setup uses discord.js channels, while the slash steps use REST objects.
+const aclOf = (ch) => ch.permission_overwrites ?? [...(ch.permissionOverwrites?.cache.values() ?? [])];
+const ow = (ch, id) => aclOf(ch).find((o) => String(o.id) === String(id) && Number(o.type) === 0) ?? null;
 const pair = (o) => (o ? { allow: String(big(o.allow)), deny: String(big(o.deny)) } : null);
 const same = (a, b) => (!a && !b) || (!!a && !!b && big(a.allow) === big(b.allow) && big(a.deny) === big(b.deny));
 const names = (bits) => Object.entries(P).filter(([, b]) => b & bits).map(([n]) => n).join(', ') || 'nothing';
@@ -132,7 +138,7 @@ export function protection(ch, scope) {
   if (skipVoice && VOICE.has(Number(ch.type))) return 'voice or stage channel: no tier changes';
   if (teamish.length && (!everyoneView || hiddenFrom(ch, guildId)) && !staff.has(id)) {
     const mods = [legacy, guildId, ...Object.values(tiers)].filter(Boolean).map(String);
-    const seers = (ch.permission_overwrites ?? []).filter((o) => Number(o.type) === 0 && (big(o.allow) & P.ViewChannel) && !mods.includes(String(o.id))).map((o) => String(o.id));
+    const seers = aclOf(ch).filter((o) => Number(o.type) === 0 && (big(o.allow) & P.ViewChannel) && !mods.includes(String(o.id))).map((o) => String(o.id));
     if (seers.length && seers.every((s) => teamish.includes(s))) return 'private, and only the Team or the council see it';
   }
   if (Number(ch.type) === 4) {
@@ -167,6 +173,8 @@ export function planTransition({ channels, guildId, tiers, legacy = MOD_TIERS.le
     for (const tier of copy ? TIER_KEYS : SENIOR_KEYS) {
       const role = tiers[tier];
       if (!role || unresolved(records[recordKey(ch.id, role)])) continue;
+      const child = interruptedChild(ch, role, channels, records);
+      if (child) { notes.push(`${where(ch)}: ${tier} left alone because ${where(child)} is synced and has an interrupted write`); continue; }
       let want;
       if (copy) {
         const r = tierOverwrite(tier, old, ch, guildId, everyoneView);
@@ -198,6 +206,17 @@ export function planTransition({ channels, guildId, tiers, legacy = MOD_TIERS.le
 export const recordKey = (channel, role) => `${channel}:${role}`;
 const UNSURE = { pending: 'the write', removing: 'the removal' };
 export const unresolved = (record) => !!record && record.status !== 'written';
+
+// A category edit reaches synced children. Compare the complete overwrites, ignoring Discord's ordering.
+function interruptedChild(category, role, channels, records) {
+  if (Number(category.type) !== 4) return null;
+  const parent = aclOf(category);
+  return channels.find((ch) => {
+    if (String(ch.parent_id ?? ch.parentId) !== String(category.id) || !unresolved(records[recordKey(ch.id, role)])) return false;
+    const child = aclOf(ch);
+    return child.length === parent.length && child.every((o) => parent.some((p) => String(o.id) === String(p.id) && Number(o.type) === Number(p.type) && same(o, p)));
+  });
+}
 // A note for each record Kira can't be sure of, in both steps' plans. Resolving one is a person's: they look at that
 // overwrite on Discord, then remove the record from Kira's state (state.modTiers.records) with Kira stopped.
 export const unsure = (records = {}) => Object.entries(records).filter(([, r]) => unresolved(r)).map(([key, r]) => {
@@ -216,6 +235,8 @@ export function planUndo({ channels, records = {}, ...scope }) {
     if (!ch) { notes.push(`channel ${channel} is gone: nothing to remove (its record stays in Kira's state)`); continue; }
     const why = protection(ch, { channels, ...scope, skipVoice: true });
     if (why) { notes.push(`${where(ch)}: left alone (${why})`); continue; }
+    const child = interruptedChild(ch, role, channels, records);
+    if (child) { notes.push(`${where(ch)}: role ${role} left alone because ${where(child)} is synced and has an interrupted write`); continue; }
     const have = pair(ow(ch, role));
     if (!have) { notes.push(`${where(ch)}: the overwrite for role ${role} is already gone`); continue; }
     if (!same(have, r)) { notes.push(`${where(ch)}: the overwrite for role ${role} changed since Kira wrote it; left alone`); continue; }

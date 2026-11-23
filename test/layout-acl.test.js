@@ -44,6 +44,7 @@ function fixture(guildId, acls, roles) {
   const state = { channels, roles: { ...roles, quarantined: QUARANTINE } };
   const get = async (route) => {
     if (route === Routes.guildChannels(guildId)) return live;
+    if (route === Routes.guildRoles(guildId)) return [{ id: guildId, permissions: String(PermissionsBitField.Flags.ViewChannel) }];
     assert.equal(route, Routes.guild(guildId));
     return { id: guildId, premium_tier: 0 };
   };

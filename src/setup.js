@@ -17,7 +17,7 @@ import { overwrites as permissionOverwrites } from './permissions.js';
 import { load, save, claim } from './store.js';
 import { unique, isCopy, ensureThread } from './adopt.js';
 import { howToPost } from './texts.js';
-import { tierIds, allTierIds, protection, reservedScope } from './mod-tiers-kit.js';
+import { tierIds, allTierIds, protection, channelProtectionScope } from './mod-tiers-kit.js';
 import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine } from './layout-diff.js';
 import { TYPES, channelData, hasOnboarding, onboardingBody, textPosts, forumGuides } from './setup-steps.js';
 import { readFileSync } from 'node:fs';
@@ -87,7 +87,11 @@ const overwrites = (guild, spec, staffCategory, existing) => permissionOverwrite
 // The 🔒 Quarantined role (src/features/modcases.js): its deny on an existing channel is kept when LAYOUT is applied.
 const quarantineId = () => state.roles?.quarantined || state.ownRoles?.quarantined || TEAMS.quarantinedRole;
 const existingOverwrites = (ch) => [...(ch?.permissionOverwrites?.cache.values() ?? [])];
-const channelScope = (guild) => reservedScope(state, [...guild.channels.cache.values()]);
+const channelScope = (guild, channels = [...guild.channels.cache.values()]) => {
+  const group = LAYOUT.find((g) => g.staff);
+  const staff = new Set([state.channels['cat:' + group?.key], ...(group?.channels ?? []).flatMap((spec) => [state.channels[spec.key], spec.id])].filter(Boolean));
+  return channelProtectionScope(state, channels, { guildId: guild.id, everyoneView: guild.roles.everyone.permissions.has(P.ViewChannel), staff });
+};
 
 // Channels another one replaced (REPLACED): every message exported to scratch/replaced-channels-<date>/ (not
 // committed), then the channel deleted. A failed export keeps the channel (setup stops, nothing is lost).
@@ -153,7 +157,8 @@ async function ensureChannels(guild, community) {
       // Announcement channels may stand where LAYOUT says text (and the other way round), when Community was off at the time.
       let ch = findChannel(spec, guild.channels.cache.values(), state, { type, skip: (c) => !!state.rooms?.[c.id] });
       if (ch && !state.channels[spec.key]) log('channel found', spec.name);
-      if (ch && (leaveAlone(spec, ch, { apply: APPLY, madeHere }) || protection(ch, channelScope(guild)))) {
+      const scope = channelScope(guild);
+      if (ch && (leaveAlone(spec, ch, { apply: APPLY, madeHere }) || protection(ch, scope) || (ch.parentId !== cat.id && protection(cat, { ...scope, channels: [] })))) {
         state.channels[spec.key] = ch.id;
         save();
         continue;
@@ -393,7 +398,7 @@ async function dryRun(guild) {
   const wantedOverwrites = (spec, group, kind, existing) => kind === 'category'
     ? (group.staff ? permissionOverwrites(ids, { staff: true }, undefined) : [])
     : permissionOverwrites(ids, spec, group.staff, { existing });
-  const lines = [...layoutDiff({ layout: LAYOUT, live, state, wantedOverwrites, bitrate, quarantine: quarantineId() }), ...rolesDiff({ roles: ROLES, live: roles, state, guildId: guild.id })];
+  const lines = [...layoutDiff({ layout: LAYOUT, live, state, wantedOverwrites, bitrate, quarantine: quarantineId(), scope: channelScope(guild, live) }), ...rolesDiff({ roles: ROLES, live: roles, state, guildId: guild.id })];
   for (const l of lines) console.log('~', l);
   console.log(lines.length ? `${lines.length} change(s) to channels and roles.` : 'Channels and roles already match LAYOUT.');
   console.log('Also re-applied by --yes: Onboarding questions, server guide, AutoMod rules, rules screening, Community settings, role order, channel order, retired and replaced channels.');

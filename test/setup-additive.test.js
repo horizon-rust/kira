@@ -15,7 +15,7 @@ const { LAYOUT, ROLES, GUILD_ID, OWNER_ID, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_
 const { parseArgs, findChannel, findCategory, layoutDiff, layoutOps, trustedChannels, rolesDiff, rolesOps, overwriteLines, TYPE_OF, leaveAlone, keepQuarantine, forumTags, requiresTag } = await import('../src/layout-diff.js');
 const { HOWTO } = await import('../src/config.js');
 const { channelData } = await import('../src/setup-steps.js');
-const { protection, reservedScope } = await import('../src/mod-tiers-kit.js');
+const { protection, channelProtectionScope } = await import('../src/mod-tiers-kit.js');
 const { linkify, handles, plain, channelTopic } = await import('../src/texts.js');
 const { applyAutomod, automodRules } = await import('../src/automod.js');
 const { overwrites } = await import('../src/permissions.js');
@@ -51,9 +51,30 @@ test('layout preserves a category ACL when a reserved channel is synced to it', 
     assert.ok(ops.some((o) => o.kind === 'note' && o.line.includes('#council')));
   }
   const native = [cat, { ...child, parent_id: undefined, parentId: cat.id }, other];
-  const scope = reservedScope(bound, native);
+  const scope = channelProtectionScope(bound, native);
   assert.match(protection(cat, scope), /#council/);
   assert.equal(protection(other, scope), null);
+});
+
+test('layout protects unnamed Team-only archives in both REST and discord.js shapes', () => {
+  const { ViewChannel } = PermissionFlagsBits;
+  const team = '700', council = '701';
+  const state = { channels: { 'cat:staff': '901' }, roles: { team, council } };
+  const acl = [{ id: team, type: 0, allow: String(ViewChannel), deny: '0' }];
+  const cat = { id: '901', type: 4, name: 'Staff', permission_overwrites: acl };
+  const child = { id: '902', type: 0, name: 'older Team archive', parent_id: cat.id, permission_overwrites: acl };
+  const channels = [cat, child];
+  const layout = [{ key: 'staff', category: 'Staff', channels: [] }];
+  const wantedOverwrites = () => [{ id: GUILD_ID, type: 0, allow: ViewChannel, deny: 0n }];
+  const scope = channelProtectionScope(state, channels, { guildId: GUILD_ID, everyoneView: false, staff: new Set([cat.id]) });
+  for (const trusted of [true, false]) {
+    const ops = layoutOps({ layout, live: channels, state, trusted, wantedOverwrites, scope });
+    assert.ok(!ops.some((o) => o.body?.permission_overwrites));
+    assert.ok(ops.some((o) => o.kind === 'note' && o.line.includes(child.name)));
+  }
+  const native = { ...child, parent_id: undefined, permission_overwrites: undefined, parentId: cat.id,
+    permissionOverwrites: { cache: new Map([[team, { ...acl[0], allow: { bitfield: ViewChannel, valueOf: () => ViewChannel } }]]) } };
+  assert.match(protection(cat, channelProtectionScope(state, [cat, native], { everyoneView: false, staff: new Set([cat.id]) })), /older Team archive/);
 });
 
 test('arguments: nothing is additive; --apply-layout prints the diff; it only acts with --yes too', () => {

@@ -243,7 +243,7 @@ test('layout never edits, moves or re-permissions a channel or category it only 
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state: { channels: {} } }).some((l) => /not adopted/.test(l)));
 });
 
-test('layout apply refuses a category ACL write if a council channel moved there after planning', async () => {
+test('layout apply refuses a category ACL write if an unbound Team-only room moved there after planning', async () => {
   const rest = mockRest(guild());
   const ctx = ctxOf(rest, freshState());
   const p = await plan('layout', ctx);
@@ -251,8 +251,9 @@ test('layout apply refuses a category ACL write if a council channel moved there
   assert.ok(category);
   const get = rest.get;
   rest.get = async (route) => route === Routes.guildChannels(GUILD_ID)
-    ? [...live.filter((c) => c.id !== GOVERNANCE.channels.council), {
-      id: GOVERNANCE.channels.council, type: 0, name: 'council', parent_id: category.id,
+    ? [...live, {
+      id: '900000000000000509', type: 0, name: 'a-hand-made-team-archive', parent_id: category.id,
+      permission_overwrites: [{ id: GOVERNANCE.roles.team, type: 0, allow: String(permBits(['ViewChannel'])), deny: '0' }],
     }]
     : get(route);
   const result = await apply({ ...p, ops: [category] }, ctx);

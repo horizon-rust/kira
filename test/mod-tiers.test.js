@@ -342,6 +342,43 @@ test('review 3: the undo removes only what Kira recorded as written and still fi
   assert.equal(left, undefined, 'the staff channel was undone (it is not protected itself)');
 });
 
+test('parent writes and undo preserve an interrupted pair on a synced child', async () => {
+  const channels = live();
+  const [category, synced] = channels;
+  synced.permission_overwrites.reverse(); // same ACL, different API order
+  const state = freshState();
+  const rest = mockRest(channels);
+  const ctx = ctxOf(rest, state);
+  const key = kit.recordKey(synced.id, SMOD);
+  const parentKey = kit.recordKey(category.id, SMOD);
+  const records = {};
+  state.modTiers = { records };
+
+  const before = await plan('mod-tiers', ctx);
+  const toParent = before.ops.find((o) => o.channel === category.id && o.role === SMOD);
+  assert.ok(toParent);
+  records[key] = { status: 'pending' };
+  const forward = await plan('mod-tiers', ctx);
+  assert.ok(!forward.ops.some((o) => o.channel === category.id && o.role === SMOD));
+  assert.ok(forward.ops.some((o) => o.channel === category.id && o.role === JMOD));
+  assert.match((await apply({ ...before, ops: [toParent] }, ctx)).failed.error, /fresh plan/);
+  assert.deepEqual(rest.writes, []);
+
+  const allow = bits(P.ViewChannel);
+  category.permission_overwrites.push(ow(SMOD, allow));
+  synced.permission_overwrites.unshift(ow(SMOD, allow));
+  records[parentKey] = { status: 'written', allow, deny: '0' };
+  delete records[key];
+  const undo = await plan('mod-tiers-undo', ctx);
+  assert.ok(undo.ops.some((o) => o.channel === category.id && o.role === SMOD));
+  records[key] = { status: 'removing', allow, deny: '0' };
+  assert.deepEqual((await plan('mod-tiers-undo', ctx)).ops, []);
+  assert.match((await apply(undo, ctx)).failed.error, /fresh plan/);
+  assert.deepEqual(rest.writes, []);
+  synced.permission_overwrites.push(ow(COUNCIL, bits(P.ReadMessageHistory)));
+  assert.ok((await plan('mod-tiers-undo', ctx)).ops.some((o) => o.channel === category.id), 'an unsynced child is unaffected');
+});
+
 test('mod-tier-roles: only the tiers, only their permissions; Team, Founder and the rest are not in the plan', async () => {
   const roles = [
     { id: JMOD, name: '🛡️ Mod', permissions: bits(P.ManageMessages), position: 5 },

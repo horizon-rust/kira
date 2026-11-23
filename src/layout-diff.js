@@ -9,7 +9,7 @@
 // #server-chat). The live server is the truth; LAYOUT follows it.
 import { PermissionsBitField } from 'discord.js';
 import { GENERAL_CHAT_ID, GUILD_ID, PINNED_GENERAL_CHAT_ID, UNMANAGED_CHANNEL_IDS, channelBinding } from './config.js';
-import { tierIds, protection, reservedScope } from './mod-tiers-kit.js';
+import { tierIds, protection, channelProtectionScope } from './mod-tiers-kit.js';
 import { handles, channelTopic } from './texts.js';
 
 // REST channel types.
@@ -134,8 +134,7 @@ export const layoutDiff = (args) => layoutOps(args).map((o) => o.line);
 // or the `id` pinned in LAYOUT); one found by its name alone is a note ({ kind: 'note' }), and nothing is written for
 // it, nor made in it, nor moved among others because of it.
 // Reserved rooms and their categories are protected even when the reserved child is outside LAYOUT.
-export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quarantine, trusted = false }) {
-  const scope = reservedScope(state, live);
+export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quarantine, trusted = false, scope = channelProtectionScope(state, live) }) {
   const out = [];
   const push = (line, kind, op) => out.push({ line, kind, ...op });
   // Who names each id: a channel's pinned id (LAYOUT) and setup's state, by key. A binding whose id another key also
@@ -208,7 +207,7 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
       const patch = (line, body) => push(line, 'edit', { do: 'patch', id: ch.id, body });
       if (ch.name !== spec.name) patch(`rename ${label} → "${spec.name}"`, { name: spec.name });
       if (ch.type !== wantedType) patch(`retype ${label}: ${Object.keys(TYPE_OF).find((k) => TYPE_OF[k] === ch.type) ?? ch.type} → ${spec.type}`, { type: wantedType });
-      if (cat && ch.parent_id !== cat.id) patch(`move ${label} to ${group.category}`, { parent_id: cat.id });
+      if (cat && ch.parent_id !== cat.id && !protection(cat, { ...scope, channels: [] })) patch(`move ${label} to ${group.category}`, { parent_id: cat.id });
       if (spec.type === 'voice') {
         const want = spec.bitrate ?? bitrate;
         if (want && ch.bitrate !== want) patch(`bitrate of ${label}: ${ch.bitrate} → ${want}`, { bitrate: want });
