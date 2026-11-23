@@ -32,7 +32,7 @@ test('server guide: the second FAQ (how to become a mod, where to get help) is i
   for (const [q] of FAQ_MORE) assert.ok(text.includes(`Q: ${q}`), q);
 });
 
-test('server guide: every channel the members see and what it is for, the roles, the rules, help, bugs, ideas, /apply', () => {
+test('server guide: every channel the members see and what it is for, the roles, the rules, help, bugs, ideas and recruitment', () => {
   const g = serverGuideText();
   for (const group of LAYOUT) {
     assert.ok(g.includes(group.category), group.category);
@@ -44,9 +44,10 @@ test('server guide: every channel the members see and what it is for, the roles,
   }
   for (const r of ROLES) assert.ok(g.includes(r.name), r.name);
   RULES.forEach(([title, text], i) => assert.ok(g.includes(`${i + 1}. ${title}: ${text}`), title));
-  for (const piece of ['#support', '#bugs', 'reproducible', '#suggestions', '/play', 'play.playhorizon.dev', '/apply', '/verify-github', '🤝 Support', '🛡️ Mod', '🌌 Horizon Team', '/report', 'DM']) {
+  for (const piece of ['#support', '#bugs', 'reproducible', '#suggestions', '/play', 'play.playhorizon.dev', 'Public applications are closed', '/verify-github', '🤝 Support', '🛡️ Mod', '🌌 Horizon Team', '/report', 'DM']) {
     assert.ok(g.toLowerCase().includes(piece.toLowerCase()), piece);
   }
+  assert.doesNotMatch(g, /\/apply\b/);
   assert.ok(!/<#\d+>/.test(g), 'channels as #names, not mentions');
   assert.ok(g.length < 25_000, `kept short for the cached prompt (${g.length} characters)`);
 });
@@ -59,7 +60,8 @@ test('/help: starts with a short tour of the server, channels as mentions, under
   for (const key of ['welcome', 'rules', 'faq', 'horizonsupport', 'horizonbugs', 'horizonideas', 'general', 'updates', 'releases']) {
     assert.ok(tour.includes(`<#${channels[key]}>`), key);
   }
-  assert.ok(h.includes('/apply') && h.includes('/verify-github'));
+  assert.doesNotMatch(h, /\/apply\b/);
+  assert.ok(h.includes('/verify-github'));
   assert.ok(h.length <= 4096, `an embed description is 4096 characters at most (${h.length})`);
   // Before setup made the channels, the names stay readable.
   assert.ok(helpText({ channels: {} }).includes('#support'));
