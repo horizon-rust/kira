@@ -346,8 +346,7 @@ requests: Read-only**, **Commit statuses: Read-only** and **Checks: Read-only**.
 
 Contributors connect their AI coding agent (Claude Code, Codex, Cursor…) to Kira's MCP server at the
 endpoint `KIRA_MCP_URL` (`https://mcp.playhorizon.dev/mcp`). That one value feeds `/agent connect`, the
-announcement in #announcements and the pinned guide in #contributors (`ONE_OFFS` `agents-live` and
-`agents-contributors`, edited in place at every start): switching domains is setting the variable. The old
+announcement in #announcements (`ONE_OFFS` `agents-live`, edited in place at every start): switching domains is setting the variable. The old
 `kira-production-500e.up.railway.app` address stopped working when Kira left Railway (2026-11-22): agents set up
 with it must use `mcp.playhorizon.dev`.
 with a personal token from `/agent connect`. Streamable HTTP, stateless, the official SDK
