@@ -30,8 +30,9 @@ Kira live. See [CONTRIBUTING.md](CONTRIBUTING.md); security problems go to [SECU
   Contributor, the Team and mods write; #modding, #dev-updates, #horizon-team) · Languages (#translations,
   #translation-teams (a forum, `keep`), then eleven opt-in language channels) · Voice ·
   Staff (with #new-members, `keep`). Channels outside their group's category, or run by hand, carry `keep`: setup
-  records their id and never moves, renames or re-permissions them. A `keep` group with no channels (Official server,
-  Topics) is recorded when it exists and never made, renamed, re-permissioned or reordered. Not in `LAYOUT`, so never
+  records their id and never moves, renames or re-permissions them. A `keep` group with no channels is recorded when it
+  exists and never made, renamed, re-permissioned or reordered (none is configured today: Official server and Topics
+  were deleted on 2026-11-23). Not in `LAYOUT`, so never
   made or touched: the channels archived on 2026-11-22 (#introductions, #horizon-info, #join-server), the group
   channels, #community-polls, #staff-log and #council-votes. Old names stay in `aka`. The old channels (#projects,
   #resources, #help, #beats, …) were deleted
