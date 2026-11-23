@@ -529,7 +529,7 @@ export const commands = enabled() ? [
     .addUserOption((o) => o.setName('member').setDescription('The candidate (or the holder, for a recall)').setRequired(true))
     .addStringOption((o) => o.setName('group').setDescription('For a group lead: which group').addChoices(...groupChoices()))
     .addStringOption((o) => o.setName('action').setDescription('Elect (default) or recall').addChoices({ name: 'elect', value: 'add' }, { name: 'recall', value: 'remove' })),
-  new SlashCommandBuilder().setName('grant').setDescription('A free action: give or take 🤝 Support (mods) or a group\'s helper role (its lead)')
+  new SlashCommandBuilder().setName('grant').setDescription('A free action: give or take 🤝 Support (Senior Mods, the Chief of Mods or the Council)')
     .addStringOption((o) => o.setName('role').setDescription('Which role').setRequired(true).addChoices(...Object.entries(ELECTIONS.grants).map(([value, g]) => ({ name: g.label, value }))))
     .addUserOption((o) => o.setName('member').setDescription('Who').setRequired(true))
     .addStringOption((o) => o.setName('action').setDescription('Give (default) or take').addChoices({ name: 'give', value: 'add' }, { name: 'take', value: 'remove' })),
