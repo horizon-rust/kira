@@ -58,6 +58,7 @@ export const commands = [
         { name: "mod-tier-roles: the moderator tiers' permissions, nothing else (council only)", value: 'mod-tier-roles' },
         { name: "mod-tiers: copy the retired 🛡️ Mod (legacy)'s channel overwrites to the tiers (council only)", value: 'mod-tiers' },
         { name: 'mod-tiers-undo: remove the overwrites step mod-tiers wrote (council only)', value: 'mod-tiers-undo' },
+        { name: 'mod-tier-automod: replace the retired Mod exemption on existing rules (council only)', value: 'mod-tier-automod' },
       )),
 ];
 

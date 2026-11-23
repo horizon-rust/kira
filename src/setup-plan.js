@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { safeError } from './safe-error.js';
 import { Routes, ChannelType, PermissionFlagsBits as P } from 'discord.js';
-import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS } from './config.js';
+import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, MOD_TIERS } from './config.js';
 import * as gk from './governance-kit.js';
 import * as ageKit from './age-kit.js';
 import * as contributorKit from './contributor-kit.js';
@@ -17,7 +17,7 @@ import * as modTiers from './mod-tiers-kit.js';
 import { channelData, hasOnboarding, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, textPosts, forumGuides, TYPES } from './setup-steps.js';
 import { channelTopic, howToPost } from './texts.js';
 
-export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'mod-tier-roles', 'mod-tiers', 'mod-tiers-undo'];
+export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'mod-tier-roles', 'mod-tiers', 'mod-tiers-undo', 'mod-tier-automod'];
 export class Refused extends Error {}
 
 const specs = LAYOUT.flatMap((g) => g.channels.map((spec) => ({ spec, group: g })));
@@ -481,9 +481,33 @@ async function planModTiersUndo(ctx) {
   return Object.assign(ops, { notes });
 }
 
+// Migrate only the exemption on rules that still name the retired role. No rule is created or enabled here.
+async function planModTierAutomod(ctx) {
+  if (ctx.guildId !== HORIZON_GUILD_ID) throw new Refused('moderator AutoMod migration is only for Horizon');
+  const roles = await read(ctx, Routes.guildRoles(ctx.guildId), "the server's roles");
+  const tiers = modTiers.allTierIds(ctx.state.roles, ctx.guildId);
+  if (!tiers.every((id) => roles.some((role) => role.id === id))) throw new Refused('a pinned moderator rank is missing');
+  const rules = await read(ctx, Routes.guildAutoModerationRules(ctx.guildId), "the server's AutoMod rules");
+  const ops = [], notes = [];
+  for (const rule of rules) {
+    if (!rule.exempt_roles.includes(MOD_TIERS.legacy)) continue;
+    const previous = [...rule.exempt_roles].sort();
+    const next = [...new Set([...previous.filter((id) => id !== MOD_TIERS.legacy), ...tiers])].sort();
+    const label = `AutoMod "${short(rule.name, 100)}" (${rule.id})`;
+    if (next.length > 20) {
+      notes.push(`${label}: changing the exemption would exceed Discord's 20-role limit; left alone`);
+      continue;
+    }
+    const body = { exempt_roles: next };
+    const op = { do: 'automodExemptions', id: rule.id, body, previous };
+    ops.push({ line: `${label}: replace the retired Mod exemption with the three moderator ranks`, kind: 'edit', ...op, fp: op });
+  }
+  return Object.assign(ops, { notes });
+}
+
 const PLANNERS = {
   layout: planLayout, seats: planSeats, 'role-definitions': (ctx) => planRoles(ctx), onboarding: planOnboarding, texts: planTexts,
-  'mod-tier-roles': (ctx) => planRoles(ctx, (spec) => !!spec.bind), 'mod-tiers': planModTiers, 'mod-tiers-undo': planModTiersUndo,
+  'mod-tier-roles': (ctx) => planRoles(ctx, (spec) => !!spec.bind), 'mod-tiers': planModTiers, 'mod-tiers-undo': planModTiersUndo, 'mod-tier-automod': planModTierAutomod,
 };
 
 export async function plan(step, ctx) {
@@ -559,6 +583,16 @@ async function run(o, ctx, made, part) {
       return remember('roles', o.key, r.id);
     }
     case 'patchRole': return write('changed', () => rest.patch(Routes.guildRole(guildId, o.id), { body: o.body, reason: 'kira-setup' }));
+    case 'automodExemptions': {
+      const fresh = await planModTierAutomod(ctx);
+      if (!fresh.some((op) => JSON.stringify(op.fp) === JSON.stringify(o.fp))) throw new Refused('the AutoMod exemption plan changed; get a fresh plan');
+      const updated = await write('updated exempt roles', () => rest.patch(Routes.guildAutoModerationRule(guildId, o.id), { body: o.body, reason: 'kira-setup moderator exemption migration' }));
+      return part('verified the returned exemptions', () => {
+        if (JSON.stringify([...(updated?.exempt_roles ?? [])].sort()) !== JSON.stringify(o.body.exempt_roles)) {
+          throw new Refused('Discord returned different exemptions; read the rule before continuing');
+        }
+      });
+    }
     case 'onboarding': return write('replaced', () => rest.put(Routes.guildOnboarding(guildId), { body: o.body, reason: 'kira-setup' }));
     case 'post': {
       const m = await write((r) => (r ? `posted message ${r.id}` : 'posted'), () => rest.post(Routes.channelMessages(o.channel), { body: o.body }));
