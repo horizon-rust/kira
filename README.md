@@ -23,13 +23,12 @@ Kira live. See [CONTRIBUTING.md](CONTRIBUTING.md); security problems go to [SECU
   is, the download, "Play with us" (the address, the SMP's commands and rules, hosted by Sculk), where to post, the role
   buttons, a "Support Horizon" line and the disclaimer; #rules, #faq, #announcements, #releases (the game only),
   #sponsors, last; `LAYOUT` also keeps here #no-text (the honeypot,
-  named so scam bots that skip channels called "do-not-post" still post there; live, above the categories) and
-  #ludovic-videos (live: in Archive)) · Horizon (#general-chat: Horizon and off-topic chat, #support: help, #bugs: reproducible bugs only,
+  named so scam bots that skip channels called "do-not-post" still post there; live, above the categories)) · Horizon (#general-chat: Horizon and off-topic chat, #support: help, #bugs: reproducible bugs only,
   #suggestions, #showcase for videos/clips/screenshots/builds made in Horizon) · Community (#memes, #hall-of-fame,
   #bot-commands, #server-chat: the SMP's chat, posted by the server, pinned by its ID) · Development (#contributors: everyone reads, only 🛠️
   Contributor, the Team and mods write; #modding, #dev-updates, #horizon-team) · Languages (#translations,
   #translation-teams (a forum, `keep`), then eleven opt-in language channels) · Voice ·
-  Staff (with #new-members, `keep`). Channels outside their group's category, or run by hand, carry `keep`: setup
+  Staff. Channels outside their group's category, or run by hand, carry `keep`: setup
   records their id and never moves, renames or re-permissions them. A `keep` group with no channels is recorded when it
   exists and never made, renamed, re-permissioned or reordered (none is configured today: Official server and Topics
   were deleted on 2026-11-23). Not in `LAYOUT`, so never
@@ -50,9 +49,9 @@ Kira live. See [CONTRIBUTING.md](CONTRIBUTING.md); security problems go to [SECU
   game build and launcher version. It is Kira's own
   post: never checked against the template, no reactions, never a GitHub issue, `/done` refuses it.
 - **Roles** (top to bottom): kira · 👑 Founder · 🌌 Horizon Team · 🛡️ Chief of Mods · 🛡️ Senior Mod · 🛡️ Mod · 🤝 Support · 💚 Sponsor · 🧪 Horizon Tester · 💎 Booster · lvl 50 → lvl 5 ·
-  🛠️ Contributor (earned with a merged PR and `/verify-github`, not picked: see [Contributors](#contributors)) · 🧩 Modder · 🎬 Videos · 📣 Big news · 📦 Releases.
+  🛠️ Contributor (earned with a merged PR and `/verify-github`, not picked: see [Contributors](#contributors)) · 🧩 Modder · 📣 Big news · 📦 Releases.
 - **Onboarding** (2 questions when you join: what brings you to Horizon, which pings; a fresh setup includes
-  #general-chat in `DEFAULT_CHANNELS` and leaves #new-members and the language channels out) and the
+  #general-chat in `DEFAULT_CHANNELS` and leaves the language channels out) and the
   **Server Guide** (Discord's newcomer home; bots get "Bots cannot use this endpoint", so Ludovic applies it
   by hand in Server Settings → Onboarding: setup writes the wanted body to `state.serverGuide`), the server icon
   (`assets/horizon-icon.png`, Horizon's mark: the horizon repo's `docs/media/brand/avatar.svg` at 512 px;
@@ -104,7 +103,7 @@ It is **on by default** (no switch) and gated by role id, never by name:
 | --- | --- | --- |
 | `texts` | Kira's own posts under their stored ids (start post, rules, FAQ, pins, forum guides) and the forum guidelines, only in channels bound by id; a copy found without a stored id, or a channel found by name only, is listed and left alone | 🔧 Server Manager, 🏛️ Council |
 | `onboarding` | the Onboarding (default channels, questions) | 🔧 Server Manager, 🏛️ Council |
-| `layout` | the channels and categories `LAYOUT` lists and setup bound by id (state, or the `id` pinned in `LAYOUT`; an id another key also names is left alone): names, types, topics, slowmode, bitrate, overwrites (excluding reserved rooms, private Team or Council rooms, and the categories whose permissions could reach them), order; missing ones made. One found by name only is listed and left alone | 🔧 Server Manager, 🏛️ Council |
+| `layout` | the channels and categories `LAYOUT` lists and setup bound by id (state, or the `id` pinned in `LAYOUT`; an id another key also names is left alone): names, types, topics, slowmode, bitrate, overwrites (excluding reserved rooms, private Team or Council rooms, and the categories whose permissions could reach them), order; missing ones made. One found by name only is listed and left alone | 🔧 Server Manager, 🏛️ Council. Also the channels in `DELETE_CHANNELS` (`config.js`; today the locked voice channel 🎙️ ludovic), each a `delete` line in the plan: deleted only when the owner presses Confirm, and only if the live channel still has the planned name and type |
 | `seats` | gives 🏛️ Council to the council registry and to a seat in `GOVERNANCE.seats` (grant only: it never takes the role from anyone; a seat needs the member's own `/verify-github` proof; one vote, one Discord seat: the decisions log is the authority, an entry naming the seat and the Discord id is appended before any Discord write, and once it is there, or `state.seats` records the seat, the command never grants that seat again; with no log yet its entry starts one, as a first poll's does; it refuses when `data/decisions.json` is unreadable or invalid, or changed or gone since Kira read it) | 🏛️ Council |
 | `role-definitions` | name, colour, hoist, mentionable, permissions of the roles in `ROLES` bound by setup's stored id (an id no other role key names, not @everyone, not managed, below Kira); missing ones made, one found by name only left alone | 🏛️ Council |
 | `migration` | Applies a configured Horizon migration, with a separate preview for undo where supported | 🏛️ Council |
@@ -157,10 +156,9 @@ switches (`KIRA_GOVERNANCE`, `KIRA_AGE_DECLARATION`) and secrets are the host's 
 | Voice rooms | Join **➕ ・Create A Room** → your own channel; `/room lock / unlock / private / public / invite / kick / limit / rename / claim / transfer`; deleted when empty. **🎙️ ludovic** is locked: people wait in **⏳ waiting room** and Ludovic or a mod `/pull`s them in |
 | Forums | Each new post is checked against its template; Kira lists what's missing and closes it after an hour if it's still missing. `/done` closes your post with its tag (solved, taken, found, filled, done) |
 | #support | Help, apart from the bugs (Ludovic, 2026-10-30): can't start, performance, the launcher, sign-in, multiplayer. Everyone opens posts; only the poster, 🤝 **Support** and the staff write in a post (Kira removes other replies, one short note per member every 10 minutes, logged in #mod-log); 🤝 Support has Manage Threads in this forum only (the ✅ solved tag, closing, `/done` on any post). A post that follows the template gets Kira's first answer when her AI is on (from her sources only, nothing posted when they don't settle it) and a note for 🤝 Support, pinging the role at most once every 15 minutes (the next ping names the posts that came in between). Never GitHub issues. `SUPPORT` in `config.js`; [`src/features/support.js`](src/features/support.js) |
-| Community | Welcome in `#new-members` (grouped when many people arrive), role buttons, 👍/👎 on ideas, 🔥 in #showcase, ⭐ hall of fame (5 stars), `/remind` |
+| Community | Role buttons, 👍/👎 on ideas, 🔥 in #showcase, ⭐ hall of fame (5 stars), `/remind` |
 | The hub's verbs | Kira is the front desk of [playhorizon.dev/hub](https://playhorizon.dev/hub) with the same verbs, as slash commands and as `@Kira <verb>`: `report` (a bug form → a post in `#bugs` and a GitHub issue), `roadmap` / `roadmap <area>` (the whole roadmap, or one area in full), `claim`, `status`: see [The hub](#the-hub) |
 | GitHub issues | Posts in `#bugs` that pass their template, and `/report`, become issues in horizon-rust/horizon (a post that reads as a request for help, tagged only install / launch or performance, is pointed to #support instead; the poster's reply **bug** files it); answers on GitHub come back to the post, pinging the poster. `#suggestions` posts go to the suggestion queue instead. `/issue` (staff). Off until its token exists: see below |
-| Ludovic's videos | His YouTube channel (@lu4ovic) → `#ludovic-videos`, a read-only channel: every new video, Short or live stream, once, as `<@&🎬 Videos> 🎬 New video: **title**` and its link (Discord shows the player). Pings only the opt-in **🎬 Videos** role (no button or Onboarding answer since 2026-11-22; the role stays and an old button still toggles it; #ludovic-videos is no longer a default channel; `allowedMentions: { parse: [], roles: [that role] }`, so nothing in a title can ping; the role's key is `newvideos`, not the retired `videos` of the old server). The channel's public Atom feed every 10 minutes ([`src/videos.js`](src/videos.js), channel id in `VIDEOS` in `config.js`); the ids posted are in `state.videos`. The first run only records the videos already out and sets the date before which nothing is ever posted; a feed error is logged and retried 10 minutes later. Giving the role to the members already on the server is a one-off: `scripts/grant-videos-role.js` (below) |
 | Releases | Releases of horizon-rust/horizon → `#releases`: the game (`vX.Y.Z` tags, a summary of New and Fixed); the launcher (`launcher@X.Y.Z`; before 0.2 `launcher-v…`) goes to `#dev-updates` and never pings (`releaseChannel()`); nothing else (REST API every 3 minutes, newest 200; [`src/releases.js`](src/releases.js)). One channel since 2026-10-23: every release gets one post, once by release id (`state.releases`; ids posted as Alpha before that, `state.nightlies`, are never posted again). Every post is silent (no role, Discord's `SUPPRESS_NOTIFICATIONS` flag 4096) except one a day: the first game release published after 20:00 UTC pings the 📦 Releases role and lists the game releases since the last ping ("Out since the last ping"; `state.releasePings`). Launcher releases never ping. No dates in the posts. Drafts never. Hand-written posts: `ONE_OFFS` in `config.js`, each posted once |
 | X | Releases, the weekly summary and announced shipped items, from the same journal, ≤ 240 characters; off without credentials, `X_DRY_RUN=1` prints: see below |
 | `#dev-updates` | One feed generated from the hub's journal: merged work grouped by roadmap item, releases (pointing to `#releases`), shipped items, the weekly summary; the board's summary on top: see below |
@@ -407,17 +405,6 @@ the staff channel `#agent-log` (grouped every 30 s) and the service log.
 | The host is compromised | Kira runs on ludothinkpad as the unprivileged system user `horizon`, in a sandboxed systemd service (read-only system, no home directories, its own data folder only), listening on 127.0.0.1: only the Cloudflare Tunnel reaches it, no port is open. It holds only its own secrets (Discord bot token, GitHub App key, fine-grained GitHub token), never the machine's other credentials |
 | The admin routes (`/admin/backup`, `/admin/restore`: Kira's files, for moving hosts) | **Off**: `KIRA_ADMIN_TOKEN_SHA256` is empty on the host, so the routes don't exist. Turned on only for a move (below), with a separate random token whose secret is only in 1Password; constant-time check; failures rate-limited like logins; a restore must have a well-formed agents.json. A backup holds token hashes, never tokens |
 | Secrets in transit to the host | Sealed: `op read … \| node scripts/seal.mjs <host>/seal-key` encrypts with a key generated on the host's volume; only ciphertext (`FOO_SEALED`) is in the host's environment file and anyone's terminal |
-
-## One-off: the 🎬 Videos role for everyone already here
-
-After setup made the role and Kira is deployed with the ping, give it to the members already on the server
-(bots skipped; from then on it is opt-in). Sequential, honours Discord's 429 `retry_after`, safe to run again
-(members who have it are skipped), prints counts only:
-
-    ~/fleet/op run --env-file .env.op -- node scripts/grant-videos-role.js --dry-run
-    ~/fleet/op run --env-file .env.op -- node scripts/grant-videos-role.js
-
-`--role <id>` skips the lookup by name. The code is [`src/grant.js`](src/grant.js).
 
 ## Triage through Kira
 
@@ -702,7 +689,7 @@ as before. [`src/governance-kit.js`](src/governance-kit.js) holds the rules, `GO
   - **Free actions**: `/grant role: member: [action:]` gives or takes 🤝 Support (a Senior Mod, the Chief of Mods or a
     council member; not any mod), with one line in #staff-log (**`KIRA_STAFF_LOG_CHANNEL`**; until it
     is set, #mod-actions). Hand-made changes of the posts' roles and Support are logged there too, with who
-    did it; bans and unbans once #staff-log is its own channel.
+    did it. Bans and unbans are not: they are numbered cases in #mod-actions.
   - **Monthly**: a reminder in a group's channel only when it has no lead or someone in it meets the lead floor (no
     names), and a private list of people at a floor in #council (the 18+ declaration is left out of it). Kira notes
     when a group role or 🛡️ Mod was picked up, for the 14 days of an active group member and the Chief of Mods' 30 days.

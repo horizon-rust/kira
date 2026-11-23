@@ -31,8 +31,8 @@ const group = (key) => LAYOUT.find((g) => g.key === key);
 const NEW_CHANNELS = [];
 // Made after 2026-11-01 (#modding, the mod-case channels, the two translation channels).
 const SKIPPED = ['appeal', 'joinleave', 'kirahandoffs', 'modactions', 'modding', 'modflags', 'translations', 'translationteams'];
-// Recorded, never moved or edited: outside their group's category (no-text, ludovic-videos) or managed by hand.
-const KEPT = ['honeypot', 'ludovicvideos', 'modding', 'translationteams', 'newmembers'];
+// Recorded, never moved or edited: outside their group's category (no-text) or managed by hand.
+const KEPT = ['honeypot', 'modding', 'translationteams'];
 const structure = (lines) => lines.filter((l) => /^(rename|retype|move|bitrate)/.test(l) || / category /.test(l));
 
 test('layout preserves a category ACL when a reserved channel is synced to it', () => {
@@ -107,7 +107,7 @@ test('setup.js refuses a bad command line before it touches anything', () => {
 test('LAYOUT changes the 2026-11-22 v3 fixture by renaming the existing general chat', () => {
   const state = { channels: {}, roles: {} };
   assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), ['rename #💬・general → "💬・general-chat"']);
-  assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /overwrites|topic of #(🚫・no-text|new-members|ludovic-videos|🌐・translation-teams)/.test(l)));
+  assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /overwrites|topic of #(🚫・no-text|🌐・translation-teams)/.test(l)));
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /category/.test(l)), 'no category to make, rename or reorder');
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => / order /.test(l)), 'categories and channels in the live order');
   // …found by name alone, with an empty state: only the channels added since would be created
@@ -128,11 +128,9 @@ test('the names and types the live server has today', () => {
   assert.equal(name('translationteams'), '🌐・translation-teams');
   assert.equal(spec('translationteams').type, 'forum');
   assert.equal(name('sponsors'), '💚・sponsors');
-  assert.equal(name('ludovicvideos'), 'ludovic-videos');
   assert.equal(name('honeypot'), '🚫・no-text');
   assert.equal(name('serverchat'), '🎮・server-chat');
   assert.equal(spec('welcome').type, 'announcement');
-  assert.equal(spec('ludovicvideos').type, 'announcement');
   assert.deepEqual(LAYOUT.map((g) => g.category), ['Start here', 'Horizon', 'Community', 'Development', 'Languages', 'Voice', 'Staff']);
   // gone from the public layout (2026-11-22): setup neither makes nor unhides them, and posts nothing there
   for (const key of ['introductions', 'horizoninfo', 'officialserver', 'gaming', 'horizonchat', 'ludovic']) assert.ok(!spec(key), key);
@@ -275,42 +273,6 @@ test('keep categories (a kept, empty category such as Official server or Topics)
   const src = readFileSync(new URL('../src/setup.js', import.meta.url), 'utf8');
   assert.match(src, /if \(group\.keep\) \{ if \(cat\) \{ state\.channels\[ckey\] = cat\.id; save\(\); \} continue; \}/);
   assert.match(src, /if \(!group\.keep\) positions\.push/);
-});
-
-// setup's two ensureChannels passes (Community off, then on), mocked: the same decisions on an in-memory guild.
-function mockedSetup(guild, { apply }) {
-  const state = { channels: {} }, madeHere = new Set();
-  let next = 1;
-  const pass = (community) => {
-    for (const spec of specs.filter((s) => s.type !== 'forum' || community)) {
-      const type = !community && spec.type === 'announcement' ? TYPE_OF.text : TYPE_OF[spec.type];
-      let ch = findChannel(spec, guild, state, { type });
-      if (ch && leaveAlone(spec, ch, { apply, madeHere })) { state.channels[spec.key] = ch.id; continue; }
-      if (ch) ch.type = type; // setType + edit
-      else { ch = { id: `new${next++}`, name: spec.name, type }; guild.push(ch); madeHere.add(ch.id); }
-      state.channels[spec.key] = ch.id;
-    }
-  };
-  pass(false);
-  pass(true);
-  return state;
-}
-
-test('keep: a kept announcement channel this run creates ends up an announcement channel once Community is on', () => {
-  assert.equal(spec('ludovicvideos').keep, true);
-  for (const apply of [true, false]) {
-    const guild = structuredClone(live).filter((c) => c.id !== '1563700249724461168'); // #ludovic-videos missing
-    const state = mockedSetup(guild, { apply });
-    const made = guild.find((c) => c.id === state.channels.ludovicvideos);
-    assert.ok(made.id.startsWith('new'), 'made by this run');
-    assert.equal(made.type, TYPE_OF.announcement, `apply: ${apply}`);
-  }
-  // one that existed before the run is left as it is, even with --apply-layout --yes
-  const guild = structuredClone(live);
-  guild.find((c) => c.id === '1563700249724461168').type = TYPE_OF.text;
-  const state = mockedSetup(guild, { apply: true });
-  assert.equal(state.channels.ludovicvideos, '1563700249724461168');
-  assert.equal(guild.find((c) => c.id === '1563700249724461168').type, TYPE_OF.text);
 });
 
 test('findChannel: state, then LAYOUT id, then the only match by name; copies stop setup; temporary rooms are skipped', () => {

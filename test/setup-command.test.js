@@ -84,6 +84,8 @@ function mockRest(g, { failAt = -1 } = {}) {
     if (path === Routes.guildOnboarding(GUILD_ID)) return g.onboarding;
     if (path === Routes.guildActiveThreads(GUILD_ID)) return { threads: [] };
     if (/\/threads\/archived\/public$/.test(path)) return { threads: [] };
+    const chan = path.match(/^\/channels\/(\d+)$/);
+    if (chan && live.some((c) => c.id === chan[1])) return live.find((c) => c.id === chan[1]);
     if (g.messages[path]) return g.messages[path];
     if (g.threads[path]) return g.threads[path];
     if (/\/messages$/.test(path)) return [];
@@ -191,6 +193,7 @@ test('each step writes only its own things; no step deletes a role or touches on
   assert.ok(seen.texts.length > 0 && seen.texts.every((w) => w.route.startsWith('/channels/')), 'texts: messages, pins, threads, forum posts only');
   assert.deepEqual(routes({ writes: seen.onboarding }), [`PUT ${Routes.guildOnboarding(GUILD_ID)}`]);
   assert.ok(seen.layout.length > 0 && seen.layout.every((w) => w.route.startsWith('/channels/') || w.route === Routes.guildChannels(GUILD_ID)), 'layout: channels only');
+  assert.deepEqual(seen.layout.filter((w) => w.method === 'DELETE').map((w) => w.route), [Routes.channel('1559251825683730614')], 'layout: the one channel the owner asked to delete');
   assert.deepEqual(routes({ writes: seen.seats }), [`PUT ${Routes.guildMemberRole(GUILD_ID, DUCKY, COUNCIL)}`]);
   assert.deepEqual(routes({ writes: seen['role-definitions'] }), [`PATCH ${Routes.guildRole(GUILD_ID, roleId('tester'))}`]);
   assert.deepEqual(seen['role-definitions'][0].body, { color: ROLES.find((r) => r.key === 'tester').color });
@@ -282,7 +285,8 @@ test('layout never edits, moves or re-permissions a channel or category it only 
     if (o.do === 'createChannel') assert.equal(o.parent, null, `makes ${o.line} inside a category found by name`);
   }
   await apply(p, ctxOf(rest, freshState({ channels: {} })));
-  const named = live.filter((c) => !pinned.has(c.id)).map((c) => c.id);
+  const asked = new Set((await import('../src/config.js')).DELETE_CHANNELS.map((c) => c.id)); // named by the owner: a delete, not an adoption
+  const named = live.filter((c) => !pinned.has(c.id) && !asked.has(c.id)).map((c) => c.id);
   assert.ok(!rest.writes.some((w) => named.some((id) => w.route === Routes.channel(id))), 'no write to a channel found by name');
   // the command-line setup's diff is as before: it adopts by name
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state: { channels: {} } }).some((l) => /not adopted/.test(l)));

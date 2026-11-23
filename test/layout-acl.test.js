@@ -4,7 +4,7 @@ import { PermissionsBitField, Routes } from 'discord.js';
 import { CHANNEL_MODS, GENERAL_CHAT_ID, HORIZON_GUILD_ID, LAYOUT } from '../src/config.js';
 import { layoutOps, restOverwrites, TYPE_OF } from '../src/layout-diff.js';
 import { overwrites } from '../src/permissions.js';
-import { plan } from '../src/setup-plan.js';
+import { plan, apply } from '../src/setup-plan.js';
 import { channelData, onboardingBody } from '../src/setup-steps.js';
 
 // Synthetic channels and posting exceptions. The production role bindings and masks come from the recovered ACL diff.
@@ -138,4 +138,35 @@ test("review 2: step layout never plans #horizon-team's overwrites (the council'
   assert.ok(!aclPatches(ops).some((o) => o.id === state.channels.horizonteam), 'no overwrite patch for #horizon-team');
   assert.ok(aclPatches(ops).some((o) => o.id === state.channels.contributors), 'the other channels are still planned');
   assert.ok(notes.some((n) => /horizon-team: left as it is \(council, Team, archive or a retired channel\)/.test(n)));
+});
+
+test('step layout: the locked voice channel 🎙️ ludovic is in the plan as a delete, and goes only when the plan is applied (Confirm)', async () => {
+  const VOICE = '1559251825683730614';
+  const { live, state, ctx } = fixture(HORIZON_GUILD_ID, { general: [bot, quarantine] }, {});
+  live.push({ id: VOICE, name: '🎙️ ludovic', type: 2, parent_id: null, position: 99, permission_overwrites: [] });
+  const calls = [];
+  const get0 = ctx.rest.get;
+  ctx.rest = { get: async (route) => (route === Routes.channel(VOICE) ? live.find((c) => c.id === VOICE) : get0(route)), delete: async (route, o) => { calls.push(['delete', route, o.reason]); } };
+  ctx.save = async () => {};
+  const p = await plan('layout', ctx);
+  const del = p.ops.filter((o) => o.kind === 'delete');
+  assert.equal(del.length, 1);
+  assert.match(del[0].line, /delete the voice channel #🎙️ ludovic \(1559251825683730614\)/);
+  assert.equal(p.deletes, 1);
+  assert.deepEqual(calls, [], 'planning deletes nothing');
+  const out = await apply({ ...p, ops: del }, ctx);
+  assert.equal(out.failed, null);
+  assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['delete', Routes.channel(VOICE)]]);
+
+  // renamed or retyped since the plan: nothing is deleted; bound in state: not even planned
+  calls.length = 0;
+  live.find((c) => c.id === VOICE).name = 'lounge';
+  assert.equal((await apply({ ...p, ops: del }, ctx)).failed?.error.includes('not the one the plan named'), true);
+  assert.deepEqual(calls, []);
+  const renamed = await plan('layout', ctx);
+  assert.ok(!renamed.ops.some((o) => o.kind === 'delete') && renamed.notes.some((n) => /not deleted/.test(n)));
+  live.find((c) => c.id === VOICE).name = '🎙️ ludovic';
+  state.channels.something = VOICE;
+  assert.ok(!(await plan('layout', ctx)).ops.some((o) => o.kind === 'delete'));
+  delete state.channels.something;
 });

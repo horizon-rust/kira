@@ -10,8 +10,9 @@
 //   majority); if it passes, Kira undoes what she applied.
 // - `/vote body:mods|team|group` (src/features/poll.js hands it here) runs a body's own decision the same way.
 // - Upkeep: a seat that becomes empty (the Chief of Mods, a group lead) opens 24 hours of nominations, then the vote
-//   with everyone nominated (Kira never picks a candidate); `/grant` gives the free-action roles (🤝 Support by a mod,
-//   a group's helper role by its lead); role changes and bans made by hand go to #staff-log; once a month a group
+//   with everyone nominated (Kira never picks a candidate); `/grant` gives the free-action roles (🤝 Support by a Senior
+//   Mod or the Chief, a group's helper role by its lead); role changes made by hand go to #staff-log (bans are numbered
+//   cases in #mod-actions, not here); once a month a group
 //   with no lead (or with someone at the lead floor) gets a reminder, and #council a private list of suggestions.
 import { SlashCommandBuilder, MessageFlags, AuditLogEvent } from 'discord.js';
 import { GUILD_ID, GOVERNANCE, ELECTIONS, WORK, MOD_TIERS } from '../config.js';
@@ -755,14 +756,6 @@ export async function monthly(now = Date.now()) {
   return { groups: posted, suggestions: suggestions.length };
 }
 
-// Bans and unbans in #staff-log, only once it is its own channel (until then #mod-actions has them already).
-async function banLine(ban, added) {
-  if (ban.guild?.id !== GUILD_ID || !(state.channels?.stafflog || process.env.KIRA_STAFF_LOG_CHANNEL)) return;
-  const logs = await ban.guild.fetchAuditLogs?.({ type: added ? AuditLogEvent.MemberBanAdd : AuditLogEvent.MemberBanRemove, limit: 5 }).catch(() => null);
-  const by = [...(logs?.entries?.values?.() ?? [])].find((x) => x.targetId === ban.user?.id)?.executorId;
-  await logFree(`${by ? `<@${by}>` : 'Someone'} ${added ? 'banned' : 'unbanned'} <@${ban.user?.id}>.`).catch(() => {});
-}
-
 export function setup() {
   if (!enabled()) return;
   poll.onClosed((p, d) => onPollClosed(p, d));
@@ -770,8 +763,6 @@ export function setup() {
     if (i.isButton?.() && (!i.guildId || i.guildId === GUILD_ID) && i.customId.startsWith('elect:')) onButton(i).catch((err) => console.error('elections button', err));
   });
   client.on('guildMemberUpdate', (a, b) => { if (b.guild?.id === GUILD_ID) onMemberUpdate(a, b).catch((err) => console.error('elections member', err.message)); });
-  client.on('guildBanAdd', (ban) => banLine(ban, true));
-  client.on('guildBanRemove', (ban) => banLine(ban, false));
   client.once('clientReady', () => {
     setInterval(() => tick().catch((err) => console.error('elections', err.message)), 60_000).unref?.();
     const hourly = () => sweepSeats().then(() => monthly()).catch((err) => console.error('elections hourly', err.message));

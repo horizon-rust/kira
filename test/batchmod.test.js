@@ -482,3 +482,34 @@ test('a public thread queued before its parent becomes private is dropped at dis
     core.client.channels.cache.delete(retired);
   }
 });
+
+// ── #mod-log's deleted and edited messages: never from a private channel ────
+
+const council = channelOf('1569448273112993836', 'council', { visible: false });
+core.client.channels.cache.set(council.id, council);
+core.client.channels.cache.set('ml', flagsChannel('ml'));
+const privateThread = { ...channelOf('pt', 'ticket'), type: ChannelType.PrivateThread, isThread: () => true, parent: core.client.channels.cache.get('c1') };
+const threadOf = (id, parent) => ({ ...channelOf(id, 'post'), type: ChannelType.PublicThread, isThread: () => true, parent, parentId: parent.id });
+
+test('mod-log: deleted and edited messages from #council, #horizon-team, private channels and threads are never logged; public ones are', async () => {
+  const setInterval0 = globalThis.setInterval; // setup()'s minute timer must not keep the test process alive
+  globalThis.setInterval = (...a) => setInterval0(...a).unref();
+  try { mod.setup(); } finally { globalThis.setInterval = setInterval0; }
+  const logged = () => posted.filter((p) => p.in === 'ml').length;
+  const seen = async (channel, n0 = logged()) => {
+    const msg = { ...message('secret words', { channel: channel.id }), channel, channelId: channel.id, partial: false, attachments: new Collection(), url: 'https://x/1' };
+    const before = { ...msg, content: 'before', partial: false };
+    core.client.emit('messageDelete', msg);
+    core.client.emit('messageUpdate', before, { ...msg, content: 'after' });
+    await new Promise((r) => setTimeout(r, 20));
+    return logged() - n0;
+  };
+  for (const [name, ch] of [['#council by id (even if @everyone could view it)', { ...council, permissionsFor: () => ({ has: () => true }) }],
+    ['#horizon-team', core.client.channels.cache.get('team')], ['a staff-only channel', core.client.channels.cache.get('hidden')],
+    ['a private thread', privateThread], ['a thread of a private channel', threadOf('t3', core.client.channels.cache.get('hidden'))],
+    ['a thread of #council', threadOf('t4', council)], ['a thread whose parent is unknown', { ...threadOf('t5', council), parent: null }]]) {
+    assert.equal(await seen(ch), 0, name);
+  }
+  assert.equal(await seen(core.client.channels.cache.get('c1')), 2, 'a public channel: one line for the delete, one for the edit');
+  assert.equal(await seen(threadOf('t6', core.client.channels.cache.get('c1'))), 2, 'a thread of a public channel');
+});
