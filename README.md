@@ -94,6 +94,16 @@ already exists, and a voice channel's `bitrate` is its own (not "the most the bo
 planner against `test/fixtures/live-channels-2026-11-22-v3.json`: rebuilt from the restructure notes of 2026-11-22
 (names, categories, order, ids), not a REST export, and without topics, so every topic shows as differing there.
 
+### Staff announcements
+
+With `KIRA_ANNOUNCEMENTS=on` on Horizon, senior staff who can write in the destination can use
+`/announce destination:` to open a Markdown draft for #announcements or #dev-updates. Kira shows a private
+preview before posting. Only the drafter can confirm or discard it within five minutes.
+
+The default is no ping. Horizon Team and Council may choose Big News for #announcements. Kira checks
+access and the role again on confirmation and allows only the selected role mention. The command posts
+in the server and returns a link. Discord's separate Publish action controls distribution to following servers.
+
 ### From Discord: /kira-setup
 
 Staff run setup's steps from Discord, one step per call: `/kira-setup step:<texts|onboarding|layout|seats|role-definitions|migration>`.

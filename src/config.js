@@ -376,6 +376,15 @@ export const RELEASE_REPOS = ['horizon'];
 export const RELEASE_EVERY_MS = 3 * 60 * 1000; // one GitHub API request each time
 export const RELEASE_SLOW_MS = 30 * 60 * 1000; // while GitHub's webhook delivers (src/webhook.js): its release events say it at once
 
+// Staff-written announcements. The command only targets these existing Horizon channels.
+export const ANNOUNCE = {
+  on: process.env.KIRA_ANNOUNCEMENTS === 'on',
+  destinations: {
+    announcements: { id: '1559242379163209909', name: '#announcements', bigNews: true },
+    'dev-updates': { id: '1563944017610408096', name: '#dev-updates', bigNews: false },
+  },
+};
+
 // One-off announcements Kira posts once (the key is remembered in state.oneOffs), for big releases.
 // `role`: the only role pinged (none if absent). Posted when Kira starts; written by hand.
 const V2026_10_13_1 = 'https://github.com/horizon-rust/horizon/releases/tag/v2026.10.13.1';

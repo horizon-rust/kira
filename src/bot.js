@@ -46,6 +46,7 @@ import * as batchmod from './features/batchmod.js';
 import * as teamroles from './features/teamroles.js';
 import * as perfsweep from './features/perfsweep.js';
 import * as setupcmd from './features/setupcmd.js';
+import * as announcements from './features/announcements.js';
 import { startServer } from './mcp.js';
 import { adminRoutes } from './admin.js';
 import * as launcherGithub from './launcher-github.js';
@@ -55,7 +56,7 @@ import { dataFile, freeze } from './store.js';
 import { publicKey } from './secrets.js';
 import { applyBrand } from './brand.js';
 
-const FEATURES = [modcases, moderation, batchmod, levels, rooms, community, forums, github, workboard, contributors, notify, site, smp, triage, agents, hub, updates, x, kiraAi, chatclear, sponsors, staff, support, apply, teamroles, teamvote, poll, age, elections, perfsweep, setupcmd];
+const FEATURES = [modcases, moderation, batchmod, levels, rooms, community, forums, github, workboard, contributors, notify, site, smp, triage, agents, hub, updates, x, kiraAi, chatclear, sponsors, staff, support, apply, teamroles, teamvote, poll, age, elections, perfsweep, setupcmd, announcements];
 const DISCORD = process.env.KIRA_DISCORD !== 'off';
 const handlers = Object.assign({}, ...FEATURES.map((f) => f.handlers));
 const commands = FEATURES.flatMap((f) => f.commands);
