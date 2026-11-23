@@ -1,7 +1,7 @@
 // /kira-setup's rules with no Discord connection (src/features/setupcmd.js does the talking): who may run which
 // step, the one-use confirmations, the global lock, the audit line and the plan as text.
 import { randomBytes } from 'node:crypto';
-import { GOVERNANCE, AGE, HORIZON_GUILD_ID } from './config.js';
+import { GOVERNANCE, AGE, HORIZON_GUILD_ID, SETUP_ROLE_GRANTS } from './config.js';
 
 export const CONFIRM_MS = 5 * 60_000;
 // Who may run each step, by role (never by name). `roles` is the council's alone: role rights follow council polls
@@ -10,7 +10,6 @@ export const WHO = {
   texts: ['servermanager', 'council'], onboarding: ['servermanager', 'council'], layout: ['servermanager', 'council'], seats: ['council'], 'role-definitions': ['council'],
   // The moderator tiers (owner, 2026-11-23): their permissions, and the retired 🛡️ Mod (legacy)'s channel overwrites. The council's.
   'mod-tier-roles': ['council'], 'mod-tiers': ['council'], 'mod-tiers-undo': ['council'], 'mod-tier-automod': ['council'],
-  'server-manager': ['council'],
 };
 export const ROLE_NAMES = { servermanager: '🔧 Server Manager', council: '🏛️ Council' };
 
@@ -21,10 +20,10 @@ export const roleIds = (state) => ({
 });
 
 // null when allowed, else why not. `memberRoles`: the caller's role ids.
-export function gate({ step, guildId, wantGuild, memberRoles, ids }) {
+export function gate({ step, roleId, guildId, wantGuild, memberRoles, ids }) {
   if (!guildId) return 'Only in the server, not in DMs.';
   if (guildId !== wantGuild) return 'Not in this server.';
-  if (step === 'server-manager') {
+  if (step === 'role-definitions' && SETUP_ROLE_GRANTS[roleId]) {
     if (guildId !== HORIZON_GUILD_ID) return 'This step only applies to Horizon.';
     ids = { council: GOVERNANCE.roles.council };
   }
@@ -39,10 +38,10 @@ export function gate({ step, guildId, wantGuild, memberRoles, ids }) {
 export function pendings() {
   const map = new Map();
   return {
-    put({ user, step, hash, now = Date.now() }) {
+    put({ user, step, roleId, hash, now = Date.now() }) {
       for (const [k, v] of map) if (v.until <= now) map.delete(k);
       const nonce = randomBytes(12).toString('hex');
-      map.set(nonce, { user, step, hash, until: now + CONFIRM_MS });
+      map.set(nonce, { user, step, roleId, hash, until: now + CONFIRM_MS });
       return nonce;
     },
     // One use: taken by its caller only, deleted before anything is applied. → { ok, record } | { ok: false, why }

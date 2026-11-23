@@ -651,6 +651,10 @@ export const TEAM_VOTE = {
 // role-definitions: the council only). On by default: Kira's host cannot be reached to set a switch. Its audit lines go to #staff-log
 // when Kira can post there, else to #mod-log.
 export const SETUP_COMMAND = { staffLog: '1569665379112853547' };
+// Explicitly scoped role-definitions grants. These roles keep all their other live permissions.
+export const SETUP_ROLE_GRANTS = {
+  '1566158122517790771': { key: 'servermanager', permission: 'ManageGuild', label: 'Manage Server' },
+};
 
 // Governance (horizon-rust/horizon GOVERNANCE.md): a council of equals decides by 24-hour polls, and Kira applies the
 // role outcomes of passed polls. Everything that depends on it is off until the launch: KIRA_GOVERNANCE=on turns it

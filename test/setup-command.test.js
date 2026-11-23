@@ -134,11 +134,11 @@ test('permission matrix: non-staff refused, Server Manager only for texts/onboar
     assert.match(g(step, [COUNCIL], null), /not in DMs/);
   }
   for (const step of ['texts', 'onboarding', 'layout']) assert.equal(g(step, [MANAGER]), null, step);
-  for (const step of ['seats', 'role-definitions', 'server-manager']) assert.match(g(step, [MANAGER]), /Only 🏛️ Council may run/, step);
+  for (const step of ['seats', 'role-definitions']) assert.match(g(step, [MANAGER]), /Only 🏛️ Council may run/, step);
   assert.match(g('roles', [COUNCIL]), /Unknown step/);
   // ids from setup's state win over config, as elsewhere in Kira
   assert.equal(kit.roleIds({ roles: { council: '42' } }).council, '42');
-  const stale = { step: 'server-manager', guildId: GUILD_ID, wantGuild: GUILD_ID, ids: { council: MANAGER } };
+  const stale = { step: 'role-definitions', roleId: MANAGER, guildId: GUILD_ID, wantGuild: GUILD_ID, ids: { council: MANAGER } };
   assert.match(kit.gate({ ...stale, memberRoles: [MANAGER] }), /Only 🏛️ Council may run/);
   assert.equal(kit.gate({ ...stale, memberRoles: [COUNCIL] }), null);
 });
@@ -191,29 +191,39 @@ test('each step writes only its own things; no step deletes a role or touches on
   assert.deepEqual(routes({ writes: seen.seats }), [`PUT ${Routes.guildMemberRole(GUILD_ID, DUCKY, COUNCIL)}`]);
   assert.deepEqual(routes({ writes: seen['role-definitions'] }), [`PATCH ${Routes.guildRole(GUILD_ID, roleId('tester'))}`]);
   assert.deepEqual(seen['role-definitions'][0].body, { color: ROLES.find((r) => r.key === 'tester').color });
-  assert.deepEqual(seen['server-manager'], [{
-    method: 'PATCH', route: Routes.guildRole(GUILD_ID, MANAGER),
-    body: { permissions: String(MANAGER_PERMISSIONS | PermissionsBitField.Flags.ManageGuild) },
-  }]);
 });
 
-test('server-manager: refuses permission drift and a missing pinned role, then leaves a successful grant alone', async () => {
+test('role-definitions with a configured grant: only patches the selected role and refuses stale permissions', async () => {
   const g = guild();
   const rest = mockRest(g);
   const ctx = ctxOf(rest, freshState());
   const manager = g.roles.find((r) => r.id === MANAGER);
-  const pending = await plan('server-manager', ctx);
+  const pending = await plan('role-definitions', ctx, MANAGER);
   manager.permissions = String(MANAGER_PERMISSIONS | PermissionsBitField.Flags.ViewChannel);
   assert.match((await apply(pending, ctx)).failed.error, /permissions changed/);
   assert.deepEqual(rest.writes, []);
-  await assert.rejects(plan('server-manager', { ...ctx, guildId: '123456789012345678' }), /only applies to Horizon/);
-  const next = await plan('server-manager', ctx);
+  await assert.rejects(plan('role-definitions', { ...ctx, guildId: '123456789012345678' }, MANAGER), /only applies to Horizon/);
+  await assert.rejects(plan('layout', ctx, MANAGER), /role option is only/);
+  const next = await plan('role-definitions', ctx, MANAGER);
   assert.equal((await apply(next, ctx)).failed, null);
   assert.equal(manager.permissions, String(MANAGER_PERMISSIONS | PermissionsBitField.Flags.ViewChannel | PermissionsBitField.Flags.ManageGuild));
-  assert.deepEqual((await plan('server-manager', ctx)).ops, []);
+  assert.deepEqual(rest.writes, [{ method: 'PATCH', route: Routes.guildRole(GUILD_ID, MANAGER), body: { permissions: manager.permissions } }]);
+  assert.deepEqual((await plan('role-definitions', ctx, MANAGER)).ops, []);
   manager.id = OTHER;
-  await assert.rejects(plan('server-manager', ctx), /role is missing/);
+  await assert.rejects(plan('role-definitions', ctx, MANAGER), /role is missing/);
   assert.equal(rest.writes.length, 1);
+});
+
+test('role-definitions scoped to a managed role previews its drift only and never recreates it', async () => {
+  const g = guild();
+  const rest = mockRest(g);
+  const ctx = ctxOf(rest, freshState());
+  const id = roleId('tester');
+  g.roles.find((r) => r.id === roleId('sponsor')).color = 123;
+  const p = await plan('role-definitions', ctx, id);
+  assert.deepEqual(p.ops.map((o) => o.id), [id]);
+  g.roles = g.roles.filter((r) => r.id !== id);
+  assert.deepEqual((await plan('role-definitions', ctx, id)).ops, []);
 });
 
 // ── layout: only what is bound by id ───────────────────────────────────────────
@@ -393,16 +403,27 @@ test('the plan hash covers every line and write', () => {
 });
 
 // ── the command ────────────────────────────────────────────────────────────────
-function interaction({ user = CALLER, roles = [COUNCIL], guildId = GUILD_ID, step, customId } = {}) {
+function interaction({ user = CALLER, roles = [COUNCIL], guildId = GUILD_ID, step, roleId, customId } = {}) {
   const said = [];
   return {
     said, user: { id: user }, guildId, customId, member: { roles },
-    options: { getString: () => step },
+    options: { getString: () => step, getRole: () => (roleId ? { id: roleId } : null) },
     reply: async (m) => said.push(['reply', m]), deferReply: async () => said.push(['defer']),
     editReply: async (m) => said.push(['edit', m]), update: async (m) => said.push(['update', m]),
   };
 }
 const button = (i) => i.said.at(-1)[1].components[0].components[0].data.custom_id;
+test('role-definitions confirmation keeps the selected role', async () => {
+  const rest = mockRest(guild());
+  Object.assign(core.state, freshState());
+  cmd.setDeps({ rest: () => rest, meId: () => ME, now: () => 1000, decisions: () => memoryLog() });
+  const preview = interaction({ step: 'role-definitions', roleId: MANAGER });
+  await cmd.start(preview);
+  assert.match(preview.said.at(-1)[1].content, /add Manage Server/);
+  assert.equal(rest.writes.length, 0);
+  await cmd.confirm(interaction({ customId: button(preview), roleId: OTHER }));
+  assert.deepEqual(routes(rest), [`PATCH ${Routes.guildRole(GUILD_ID, MANAGER)}`]);
+});
 test('the command: plan first, only the caller confirms, a changed plan is refused, roles checked fresh, the lock, the audit lines', async () => {
   const logged = [];
   const origLog = console.log;

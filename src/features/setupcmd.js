@@ -25,7 +25,7 @@ const setupSave = () => {
 };
 const ctx = () => (reloadSetup(), { rest: deps.rest(), guildId: GUILD_ID, meId: deps.meId(), ownerId: OWNER_ID, state, save: setupSave, log: console, decisions: deps.decisions() });
 const rolesOf = (member) => [...(member?.roles?.cache?.keys?.() ?? member?.roles ?? [])];
-const check = (i, step) => kit.gate({ step, guildId: i.guildId, wantGuild: GUILD_ID, memberRoles: rolesOf(i.member), ids: kit.roleIds(state) });
+const check = (i, step, roleId) => kit.gate({ step, roleId, guildId: i.guildId, wantGuild: GUILD_ID, memberRoles: rolesOf(i.member), ids: kit.roleIds(state) });
 
 // #staff-log (setup's id, else the one in config.js) if Kira can post there and it is in this server, else #mod-log;
 // and the process log.
@@ -59,8 +59,8 @@ export const commands = [
         { name: "mod-tiers: copy the retired 🛡️ Mod (legacy)'s channel overwrites to the tiers (council only)", value: 'mod-tiers' },
         { name: 'mod-tiers-undo: remove the overwrites step mod-tiers wrote (council only)', value: 'mod-tiers-undo' },
         { name: 'mod-tier-automod: replace the retired Mod exemption on existing rules (council only)', value: 'mod-tier-automod' },
-        { name: 'server-manager: add Manage Server after the council vote (council only)', value: 'server-manager' },
-      )),
+      ))
+    .addRoleOption((o) => o.setName('role').setDescription('Preview one existing role for role-definitions')),
 ];
 
 // The plan, as the reply: the text, or a file when it is long; a Confirm button when there is anything to do.
@@ -89,17 +89,18 @@ function applyReply(step, out) {
 
 async function start(i) {
   const step = i.options.getString('step');
-  const no = check(i, step);
+  const roleId = i.options.getRole('role')?.id;
+  const no = check(i, step, roleId);
   if (no) return i.reply(ephemeral(no));
   if (busy.busy) return i.reply(ephemeral('Another /kira-setup step is being applied right now. Try again when it is done.'));
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   let p;
-  try { p = await plan(step, ctx()); } catch (e) {
+  try { p = await plan(step, ctx(), roleId); } catch (e) {
     const why = e instanceof Refused ? e.message : `planning failed: ${safeError(e)}`;
     await audit(kit.auditLine({ phase: 'plan', step, user: i.user.id, result: `refused: ${why}` }));
     return i.editReply({ content: `Nothing planned: ${why}` });
   }
-  const nonce = p.ops.length ? pending.put({ user: i.user.id, step, hash: p.hash, now: deps.now() }) : null;
+  const nonce = p.ops.length ? pending.put({ user: i.user.id, step, roleId, hash: p.hash, now: deps.now() }) : null;
   await audit(kit.auditLine({ phase: 'plan', step, user: i.user.id, hash: p.hash, counts: p, result: p.ops.length ? 'shown' : 'nothing to do' }));
   return i.editReply(planReply(p, nonce));
 }
@@ -108,27 +109,27 @@ async function confirm(i) {
   if (i.guildId !== GUILD_ID) return i.reply(ephemeral('Not in this server.'));
   const taken = pending.take(i.customId.slice(PREFIX.length), { user: i.user.id, now: deps.now() });
   if (!taken.ok) return i.reply(ephemeral(taken.why));
-  const { step, hash } = taken.record;
-  const no = check(i, step); // again: roles can change in 5 minutes
+  const { step, roleId, hash } = taken.record;
+  const no = check(i, step, roleId); // again: roles can change in 5 minutes
   if (no) return i.reply(ephemeral(no));
   if (!busy.take(i.user.id)) return i.reply(ephemeral('Another /kira-setup step is being applied right now. Nothing was done; run the command again.'));
   try {
     await i.update({ content: `Applying step ${step}…`, components: [], files: [] });
     let p;
-    try { p = await plan(step, ctx()); } catch (e) {
+    try { p = await plan(step, ctx(), roleId); } catch (e) {
       const why = e instanceof Refused ? e.message : `planning failed: ${safeError(e)}`;
       await audit(kit.auditLine({ phase: 'apply', step, user: i.user.id, hash, result: `refused: ${why}` }));
       return i.editReply({ content: `Nothing applied: ${why}` });
     }
     if (p.hash !== hash) {
-      const nonce = p.ops.length ? pending.put({ user: i.user.id, step, hash: p.hash, now: deps.now() }) : null;
+      const nonce = p.ops.length ? pending.put({ user: i.user.id, step, roleId, hash: p.hash, now: deps.now() }) : null;
       await audit(kit.auditLine({ phase: 'apply', step, user: i.user.id, hash, counts: p, result: `refused: plan changed (now ${p.hash.slice(0, 12)})` }));
       const r = planReply(p, nonce);
       return i.editReply({ ...r, content: `Nothing applied: the server or Kira's code changed since the plan you confirmed. The plan now:\n${r.content}` });
     }
     // The caller's roles once more, fresh from Discord, right before the first write.
     const fresh = await deps.rest().get(Routes.guildMember(GUILD_ID, i.user.id)).catch(() => null);
-    const now = fresh ? kit.gate({ step, guildId: i.guildId, wantGuild: GUILD_ID, memberRoles: fresh.roles ?? [], ids: kit.roleIds(state) }) : 'your roles could not be read just now.';
+    const now = fresh ? kit.gate({ step, roleId, guildId: i.guildId, wantGuild: GUILD_ID, memberRoles: fresh.roles ?? [], ids: kit.roleIds(state) }) : 'your roles could not be read just now.';
     if (now) {
       await audit(kit.auditLine({ phase: 'apply', step, user: i.user.id, hash, counts: p, result: `refused: ${now}` }));
       return i.editReply({ content: `Nothing applied: ${now}` });

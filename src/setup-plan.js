@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { safeError } from './safe-error.js';
 import { Routes, ChannelType, PermissionFlagsBits as P } from 'discord.js';
-import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, MOD_TIERS } from './config.js';
+import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, MOD_TIERS, SETUP_ROLE_GRANTS } from './config.js';
 import * as gk from './governance-kit.js';
 import * as ageKit from './age-kit.js';
 import * as contributorKit from './contributor-kit.js';
@@ -17,7 +17,7 @@ import * as modTiers from './mod-tiers-kit.js';
 import { channelData, hasOnboarding, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, textPosts, forumGuides, TYPES } from './setup-steps.js';
 import { channelTopic, howToPost } from './texts.js';
 
-export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'mod-tier-roles', 'mod-tiers', 'mod-tiers-undo', 'mod-tier-automod', 'server-manager'];
+export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'mod-tier-roles', 'mod-tiers', 'mod-tiers-undo', 'mod-tier-automod'];
 export class Refused extends Error {}
 
 const specs = LAYOUT.flatMap((g) => g.channels.map((spec) => ({ spec, group: g })));
@@ -146,7 +146,7 @@ export function roleClaims(state) {
 export const otherClaim = (claims, key, id) => [...(claims.get(String(id)) ?? [])].find((k) => k !== key) ?? null;
 // `only`: which ROLES specs (step mod-tier-roles: the moderator tiers alone, so their permissions can be set without
 // anything else this step would change).
-async function planRoles(ctx, only = () => true) {
+async function planRoles(ctx, only = () => true, existingOnly = false) {
   const { state } = ctx;
   const live = await read(ctx, Routes.guildRoles(ctx.guildId), "the server's roles");
   const me = await read(ctx, Routes.guildMember(ctx.guildId, ctx.meId), "Kira's own roles");
@@ -169,7 +169,7 @@ async function planRoles(ctx, only = () => true) {
     const role = stored ? live.find((r) => r.id === stored) : null;
     if (!role) {
       if (live.some((r) => r.name === spec.name)) { notes.push(`role ${spec.name} found by name, not adopted; not changed`); continue; }
-      if (!spec.managed) ops.push(...rolesOps({ roles: [spec], live: [], state: { roles: {} } }));
+      if (!spec.managed && !existingOnly) ops.push(...rolesOps({ roles: [spec], live: [], state: { roles: {} } }));
       continue;
     }
     const why = role.id === ctx.guildId ? 'it is @everyone'
@@ -505,37 +505,48 @@ async function planModTierAutomod(ctx) {
   return Object.assign(ops, { notes });
 }
 
-async function planServerManager(ctx) {
+async function planRoleGrant(ctx, id) {
   if (ctx.guildId !== HORIZON_GUILD_ID) throw new Refused('this step only applies to Horizon');
-  const id = AGE.extraRoles.servermanager;
+  const grant = SETUP_ROLE_GRANTS[id];
+  const permission = P[grant?.permission];
+  if (!permission) throw new Refused('no permission grant is configured for this role');
   const live = await read(ctx, Routes.guildRoles(ctx.guildId), "the server's roles");
   const role = live.find((item) => item.id === id);
-  if (!role) throw new Refused('the existing 🔧 Server Manager role is missing');
-  if (otherClaim(roleClaims(ctx.state), 'servermanager', id) || role.managed) {
-    throw new Refused('the Server Manager role is managed by Discord or bound to another role');
+  if (!role) throw new Refused('the configured role is missing');
+  if (id === ctx.guildId || otherClaim(roleClaims(ctx.state), grant.key, id) || role.managed) {
+    throw new Refused('the selected role is managed by Discord or bound to another role');
   }
   const previous = BigInt(role.permissions);
-  if (previous & P.ManageGuild) return [];
+  if (previous & permission) return [];
   const me = await read(ctx, Routes.guildMember(ctx.guildId, ctx.meId), "Kira's own roles");
   const botRoles = live.filter((item) => me.roles.includes(item.id));
   const top = Math.max(0, ...botRoles.map((item) => item.position));
-  if (role.position >= top) throw new Refused("the Server Manager role is not below Kira's highest role");
-  const body = { permissions: String(previous | P.ManageGuild) };
-  const op = { do: 'serverManagerPermission', id, body, previous: String(previous) };
-  return [{ line: '🔧 Server Manager: add Manage Server after the council vote', kind: 'edit', ...op, fp: op }];
+  if (role.position >= top) throw new Refused("the selected role is not below Kira's highest role");
+  const body = { permissions: String(previous | permission) };
+  const op = { do: 'grantRolePermission', id, body, previous: String(previous) };
+  return [{ line: `${role.name} (${id}): add ${grant.label}`, kind: 'edit', ...op, fp: op }];
+}
+
+function planRoleDefinitions(ctx, roleId) {
+  if (!roleId) return planRoles(ctx);
+  if (SETUP_ROLE_GRANTS[roleId]) return planRoleGrant(ctx, roleId);
+  const tiers = modTiers.tierIds(ctx.state.roles, ctx.guildId);
+  const spec = ROLES.find((item) => roleId === (item.bind ? tiers[item.key] : ctx.state.roles?.[item.key] ?? ctx.state.roles?.[item.was]));
+  if (!spec) throw new Refused('the selected role has no setup definition');
+  return planRoles(ctx, (item) => item === spec, true);
 }
 
 const PLANNERS = {
-  layout: planLayout, seats: planSeats, 'role-definitions': (ctx) => planRoles(ctx), onboarding: planOnboarding, texts: planTexts,
+  layout: planLayout, seats: planSeats, 'role-definitions': planRoleDefinitions, onboarding: planOnboarding, texts: planTexts,
   'mod-tier-roles': (ctx) => planRoles(ctx, (spec) => !!spec.bind), 'mod-tiers': planModTiers, 'mod-tiers-undo': planModTiersUndo, 'mod-tier-automod': planModTierAutomod,
-  'server-manager': planServerManager,
 };
 
-export async function plan(step, ctx) {
+export async function plan(step, ctx, roleId) {
   if (!STEPS.includes(step)) throw new Refused(`unknown step ${step}`);
-  const ops = await PLANNERS[step](ctx);
+  if (roleId && step !== 'role-definitions') throw new Refused('the role option is only for role-definitions');
+  const ops = await PLANNERS[step](ctx, roleId);
   const notes = ops.notes ?? [];
-  const h = planHash(step, [...ops, ...notes.map((n) => ({ line: `note: ${n}` }))]);
+  const h = planHash(roleId ? `${step}:${roleId}` : step, [...ops, ...notes.map((n) => ({ line: `note: ${n}` }))]);
   return { step, ops: [...ops], notes, hash: h, ...counts(ops) };
 }
 
@@ -604,16 +615,16 @@ async function run(o, ctx, made, part) {
       return remember('roles', o.key, r.id);
     }
     case 'patchRole': return write('changed', () => rest.patch(Routes.guildRole(guildId, o.id), { body: o.body, reason: 'kira-setup' }));
-    case 'serverManagerPermission': {
-      const [fresh] = await planServerManager(ctx);
+    case 'grantRolePermission': {
+      const [fresh] = await planRoleGrant(ctx, o.id);
       if (!fresh || JSON.stringify(fresh.fp) !== JSON.stringify(o.fp)) {
-        throw new Refused('the Server Manager permissions changed; get a fresh plan');
+        throw new Refused('the selected role permissions changed; get a fresh plan');
       }
       const role = await write('permission update acknowledged', () => rest.patch(Routes.guildRole(guildId, fresh.id), {
-        body: fresh.body, reason: 'kira-setup server-manager',
+        body: fresh.body, reason: 'kira-setup role-definitions',
       }));
       if (role.id !== fresh.id || role.permissions !== fresh.body.permissions) {
-        throw new Refused('Discord returned unexpected Server Manager permissions; check the role in Discord');
+        throw new Refused('Discord returned unexpected permissions; check the role in Discord');
       }
       return;
     }
