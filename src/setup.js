@@ -136,7 +136,7 @@ async function ensureChannels(guild, community) {
     if (cat && channelScope(guild).excluded.has(String(cat.id))) continue;
     const catData = { name: group.category, type: ChannelType.GuildCategory, permissionOverwrites: group.staff ? overwrites(guild, { staff: true }) : [] };
     if (cat) {
-      const held = APPLY && syncedKeepChild(group, cat, [...guild.channels.cache.values()], state);
+      const held = APPLY && syncedKeepChild(LAYOUT, cat, [...guild.channels.cache.values()], state);
       if (held) log('category left alone', `${group.category}: #${held.name} is kept and synced to its permissions`);
       if (APPLY && !held && !protection(cat, channelScope(guild))) {
         await cat.edit({ ...catData, permissionOverwrites: keepQuarantine(catData.permissionOverwrites, existingOverwrites(cat), quarantineId()) });

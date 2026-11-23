@@ -620,8 +620,7 @@ async function run(o, ctx, made, part) {
         const parent = o.body.parent_id && live.find((c) => c.id === o.body.parent_id);
         // A category whose overwrites a kept channel (#sponsors, on hold) is synced to: never written, whatever the plan said.
         if (ch?.type === ChannelType.GuildCategory && 'permission_overwrites' in o.body) {
-          const group = LAYOUT.find((g) => findCategory(g, live, state)?.id === ch.id);
-          const held = group && syncedKeepChild(group, ch, live, state);
+          const held = syncedKeepChild(LAYOUT, ch, live, state);
           if (held) throw new Refused(`#${held.name} is kept and synced to ${ch.name}: its overwrites are not written; get a fresh plan`);
         }
         if (!ch || modTiers.protection(ch, scope) || (o.body.parent_id && (!parent || modTiers.protection(parent, { ...scope, channels: [] })))) {

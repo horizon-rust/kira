@@ -51,4 +51,12 @@ test('modlog(): a split-off channel falls back to #mod-log, but the Team-only #k
   core.client.channels.cache.set('KH', { id: 'KH', send: async () => { sent.push('x'); } });
   assert.equal(await core.modlog('handoff', 'x', 0, [], 'kirahandoffs'), null, 'overwrites unavailable: fails closed');
   assert.deepEqual(sent, []);
+  for (const acl of ['member-grant', 'shared-role']) {
+    core.client.channels.cache.set('KH', fakeRoom({ id: 'KH', acl, send: async (m) => { sent.push(['KH', m.embeds[0].data.title]); } }));
+    assert.equal(await core.modlog('handoff', 'x', 0, [], 'kirahandoffs'), null, `${acl}: an ordinary member or a shared role may view it`);
+  }
+  assert.deepEqual(sent, []);
+  core.client.channels.cache.set('KH', fakeRoom({ id: 'KH', acl: 'kira-and-owner', send: async (m) => { sent.push(['KH', m.embeds[0].data.title]); } }));
+  await core.modlog('handoff', 'x', 0, [], 'kirahandoffs');
+  assert.deepEqual(sent, [['KH', 'handoff']], 'Kira herself, the owner and her managed bot role are fine');
 });
