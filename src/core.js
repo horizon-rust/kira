@@ -1,6 +1,7 @@
 // What every feature module shares: the client, the state, channel lookup, the mod log.
 import { Client, GatewayIntentBits, Partials, EmbedBuilder, PermissionFlagsBits as P } from 'discord.js';
-import { channelBinding, GUILD_ID, OWNER_ID, UNMANAGED_CHANNEL_IDS } from './config.js';
+import { channelBinding, GUILD_ID, OWNER_ID, UNMANAGED_CHANNEL_IDS, TEAM_VOTE } from './config.js';
+import { onlyViewableBy } from './room-acl.js';
 import { allTierIds, isSenior } from './mod-tiers-kit.js';
 import { load, save } from './store.js';
 
@@ -57,9 +58,12 @@ export const ago = (date) => {
 
 // Channels only the Horizon Team reads: never fall back to #mod-log, which every mod tier reads.
 const NO_MODLOG_FALLBACK = new Set(['kirahandoffs']);
+// #kira-handoffs is Team-only on the live server: Kira posts there only while its own permission overwrites still say so
+// (a channel that still carries the old Staff ACL, or whose overwrites can't be read, gets nothing).
+export const teamOnly = (ch) => onlyViewableBy(ch, new Set([state.roles?.team || TEAM_VOTE.roleId]));
 export async function modlog(title, description, color = 0x888888, fields = [], key = 'modlog', components = []) {
   const ch = channel(key) ?? (NO_MODLOG_FALLBACK.has(key) ? null : channel('modlog')); // a split-off channel (#mod-actions, #join-leave…) not made yet: #mod-log
-  if (!ch) return null;
+  if (!ch || (NO_MODLOG_FALLBACK.has(key) && !teamOnly(ch))) return null;
   return ch.send({ embeds: [new EmbedBuilder().setColor(color).setTitle(title).setDescription(description).addFields(fields).setTimestamp()], components, allowedMentions: { parse: [] } }).catch((e) => { console.error(e); return null; });
 }
 

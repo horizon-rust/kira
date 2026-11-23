@@ -8,7 +8,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import { SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags } from 'discord.js';
 import { AI, BATCH, GUILD_ID, OWNER_ID } from '../config.js';
-import { client, state, save, isStaff, isSeniorStaff, modlog, clip } from '../core.js';
+import { client, state, save, isStaff, isSeniorStaff, modlog, clip, teamOnly } from '../core.js';
 import { makePublicGitHub } from '../github.js';
 import { appToken } from '../github-app.js';
 import { dataFile } from '../store.js';
@@ -112,7 +112,7 @@ export async function remindHandoffs(now = Date.now()) {
   if (!cfg.on) return null;
   const due = kit.handoffReminder(store.handoffs, now, { ...cfg, lastAt: store.remindedAt ?? 0 });
   const ch = due && state.channels.kirahandoffs && client.channels.cache.get(state.channels.kirahandoffs);
-  if (!ch) return null;
+  if (!ch || !teamOnly(ch)) return null;
   const roles = [state.roles.team, state.roles.support].filter(Boolean);
   const stamp = String(now);
   store.reminders = { ...(store.reminders ?? {}), [stamp]: due.ids };

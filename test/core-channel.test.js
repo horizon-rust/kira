@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-core-')), 'state.json');
 const core = await import('../src/core.js');
+const { room: fakeRoom } = await import('./room-fake.js');
 
 test('channel(): state, then Kira\'s own channels; never the id LAYOUT pins', () => {
   const pinned = { id: '1563944017610408096', name: 'dev-updates' };
@@ -27,9 +28,9 @@ test('channel(): state, then Kira\'s own channels; never the id LAYOUT pins', ()
 
 test('modlog(): a split-off channel falls back to #mod-log, but the Team-only #kira-handoffs never does', async () => {
   const sent = [];
-  const room = (id) => ({ id, send: async (m) => { sent.push([id, m.embeds[0].data.title]); } });
+  const room = (id, acl = 'public') => fakeRoom({ id, acl, send: async (m) => { sent.push([id, m.embeds[0].data.title]); } });
   core.client.channels.cache.set('ML', room('ML'));
-  core.client.channels.cache.set('KH', room('KH'));
+  core.client.channels.cache.set('KH', room('KH', 'team'));
   core.state.channels = { modlog: 'ML' };
   core.state.ownChannels = {};
   await core.modlog('case', 'x', 0, [], 'modactions');
@@ -43,4 +44,11 @@ test('modlog(): a split-off channel falls back to #mod-log, but the Team-only #k
   core.state.channels.kirahandoffs = 'KH';
   await core.modlog('handoff', 'x', 0, [], 'kirahandoffs');
   assert.deepEqual(sent, [['KH', 'handoff']]);
+  core.client.channels.cache.set('KH', fakeRoom({ id: 'KH', acl: 'old-staff', send: async (m) => { sent.push(['KH', m.embeds[0].data.title]); } }));
+  sent.length = 0;
+  assert.equal(await core.modlog('handoff', 'x', 0, [], 'kirahandoffs'), null, 'still carrying the old Staff ACL (a Mod tier may view it): nothing is sent');
+  assert.deepEqual(sent, []);
+  core.client.channels.cache.set('KH', { id: 'KH', send: async () => { sent.push('x'); } });
+  assert.equal(await core.modlog('handoff', 'x', 0, [], 'kirahandoffs'), null, 'overwrites unavailable: fails closed');
+  assert.deepEqual(sent, []);
 });

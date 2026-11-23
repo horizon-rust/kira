@@ -428,23 +428,25 @@ test('#💚・sponsors is on hold (owner): bound, with a different topic and ove
   assert.equal(LAYOUT.flatMap((g) => g.channels).find((c) => c.key === 'sponsors').keep, true);
 });
 
-test('Community updates channel: a hidden text channel only: #staff-log on Horizon, else the #mod-log LAYOUT makes; none is an error, never null', async () => {
+test('Community updates channel: a text channel only staff roles can see: #staff-log on Horizon, else the #mod-log LAYOUT makes; none is an error, never null', async () => {
   const { updatesChannelId } = await import('../src/setup-steps.js');
-  const everyone = { id: GUILD_ID };
-  const room = (type = 0, hidden = true) => ({ type, permissionsFor: () => ({ has: () => !hidden }) });
-  const guild = (rooms) => ({ roles: { everyone }, channels: { cache: new Map(Object.entries(rooms)) } });
+  const { room, overwrite, V } = await import('./room-fake.js');
+  const { MOD_TIERS } = await import('../src/config.js');
+  const guild = (rooms) => ({ id: GUILD_ID, roles: { everyone: { id: GUILD_ID } }, channels: { cache: new Map(Object.entries(rooms)) } });
+  const staff = (o = {}) => room({ acl: 'old-staff', ...o });
   const STAFF_LOG = '1569665379112853547';
-  assert.equal(updatesChannelId(guild({ [STAFF_LOG]: room(), ML: room() }), { channels: { modlog: 'ML' } }), STAFF_LOG, "Horizon's guild");
-  assert.equal(updatesChannelId(guild({ SL: room(), [STAFF_LOG]: room() }), { channels: { stafflog: 'SL' } }), 'SL', "setup's own #staff-log wins");
-  assert.equal(updatesChannelId(guild({ ML: room() }), { channels: { modlog: 'ML' } }), 'ML', 'a fresh guild: the #mod-log its layout made');
-  assert.equal(updatesChannelId(guild({ ML: room() }), { channels: { stafflog: 'GONE', modlog: 'ML' } }), 'ML', 'a stale binding is not used');
-  assert.equal(updatesChannelId(guild({ PUB: room(0, false), ML: room() }), { channels: { stafflog: 'PUB', modlog: 'ML' } }), 'ML', 'a public text channel is skipped');
-  assert.equal(updatesChannelId(guild({ VC: room(2), ML: room() }), { channels: { stafflog: 'VC', modlog: 'ML' } }), 'ML', 'a voice channel is skipped');
-  assert.throws(() => updatesChannelId(guild({ PUB: room(0, false) }), { channels: { modlog: 'PUB' } }), /no staff-only channel/);
+  assert.equal(updatesChannelId(guild({ [STAFF_LOG]: staff(), ML: staff() }), { channels: { modlog: 'ML' } }), STAFF_LOG, "Horizon's guild");
+  assert.equal(updatesChannelId(guild({ SL: staff(), [STAFF_LOG]: staff() }), { channels: { stafflog: 'SL' } }), 'SL', "setup's own #staff-log wins");
+  assert.equal(updatesChannelId(guild({ ML: staff() }), { channels: { modlog: 'ML' } }), 'ML', 'a fresh guild: the #mod-log its layout made');
+  assert.equal(updatesChannelId(guild({ ML: staff() }), { channels: { stafflog: 'GONE', modlog: 'ML' } }), 'ML', 'a stale binding is not used');
+  assert.equal(updatesChannelId(guild({ PUB: room({ acl: 'public' }), ML: staff() }), { channels: { stafflog: 'PUB', modlog: 'ML' } }), 'ML', 'a public text channel is skipped');
+  assert.equal(updatesChannelId(guild({ VC: staff({ type: 2 }), ML: staff() }), { channels: { stafflog: 'VC', modlog: 'ML' } }), 'ML', 'a voice channel is skipped');
+  const optIn = room({ overwrites: [overwrite(GUILD_ID, { deny: V }), overwrite(MOD_TIERS.roles.juniormod, { allow: V }), overwrite('1559242163957534747', { allow: V })] }); // hidden from @everyone, but an ordinary opt-in role sees it
+  assert.equal(updatesChannelId(guild({ OPT: optIn, ML: staff() }), { channels: { stafflog: 'OPT', modlog: 'ML' } }), 'ML', 'a channel an opt-in role may view is skipped');
+  assert.throws(() => updatesChannelId(guild({ OPT: optIn }), { channels: { modlog: 'OPT' } }), /no staff-only channel/);
   assert.throws(() => updatesChannelId(guild({}), { channels: { modlog: 'ML' } }), /no staff-only channel/);
   assert.ok(spec('modlog').staff, '#mod-log is staff-only');
 });
-
 test('#💚・sponsors on hold also keeps its category: Start here is not re-permissioned while sponsors is synced to it', () => {
   const SPONSORS = '1564991842863419537', START = '1559242374948061214';
   const synced = [{ id: GUILD_ID, type: 0, allow: '0', deny: '2048' }];
@@ -456,4 +458,17 @@ test('#💚・sponsors on hold also keeps its category: Start here is not re-per
   assert.deepEqual(touched(plan(make(synced))), [], 'synced: neither is edited');
   assert.ok(plan(make(synced)).some((o) => o.kind === 'note' && /Start here: permission overwrites left alone \(#💚・sponsors is kept and synced/.test(o.line)));
   assert.ok(touched(plan(make([]))).some((o) => o.id === START), 'not synced: the category is still planned as before');
+});
+
+test('syncedKeepChild reads discord.js channels too (the command-line apply): a kept channel with the category\'s overwrites holds it', async () => {
+  const { syncedKeepChild } = await import('../src/layout-diff.js');
+  const { PermissionsBitField } = await import('discord.js');
+  const ow = (allow) => ({ id: GUILD_ID, type: 0, allow: new PermissionsBitField(allow), deny: new PermissionsBitField(0n) });
+  const chan = (id, parentId, name, list) => ({ id, name, parentId, type: 0, permissionOverwrites: { cache: new Map(list.map((o) => [o.id, o])) } });
+  const group = LAYOUT.find((g) => g.channels.some((c) => c.key === 'sponsors'));
+  const cat = chan('CAT', null, 'Start here', [ow(1024n)]);
+  const sponsors = (list) => chan('1564991842863419537', 'CAT', '💚・sponsors', list);
+  const state = { channels: { sponsors: '1564991842863419537' } };
+  assert.equal(syncedKeepChild(group, cat, [cat, sponsors([ow(1024n)])], state)?.name, '💚・sponsors', 'synced');
+  assert.equal(syncedKeepChild(group, cat, [cat, sponsors([ow(2048n)])], state), null, 'its own overwrites');
 });

@@ -1112,3 +1112,24 @@ test('a refreshed plan that gains a channel delete shows a non-owner no Confirm 
     if (!live.some((c) => c.id === VOICE)) live.splice(at, 0, voice);
   }
 });
+
+test('#💚・sponsors synced to Start here between plan and apply: the apply refuses to write the category', async () => {
+  const START = '1559242374948061214', SPONSORS = '1564991842863419537';
+  const category = live.find((c) => c.id === START), sponsors = live.find((c) => c.id === SPONSORS);
+  const saved = [category.permission_overwrites, sponsors.permission_overwrites];
+  try {
+    category.permission_overwrites = [{ id: GUILD_ID, type: 0, allow: '1024', deny: '0' }];
+    sponsors.permission_overwrites = [];
+    const rest = mockRest(guild());
+    Object.assign(core.state, freshState());
+    core.state.channels['cat:start'] = START;
+    // the plan as it was made (the category's overwrites to be replaced); the channel is synced to the category only now
+    const patch = { line: 'category Start here: permission overwrites differ', kind: 'edit', do: 'patch', id: START, body: { permission_overwrites: [] } };
+    sponsors.permission_overwrites = structuredClone(category.permission_overwrites);
+    const out = await apply({ ops: [patch] }, ctxOf(rest, core.state));
+    assert.match(out.failed?.error ?? '', /kept and synced/);
+    assert.ok(!rest.writes.some((w) => w.route === Routes.channel(START)), 'Start here is not patched');
+  } finally {
+    [category.permission_overwrites, sponsors.permission_overwrites] = saved;
+  }
+});

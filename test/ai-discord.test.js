@@ -14,6 +14,7 @@ const { AI, GUILD_ID, OWNER_ID } = await import('../src/config.js');
 const { startServer } = await import('../src/mcp.js');
 const { rateLimiter } = await import('../src/agents.js');
 const core = await import('../src/core.js');
+const { room: teamRoom, overwrite, V } = await import('./room-fake.js');
 const f = await import('../src/features/ai.js');
 const kit = await import('../src/ai-kit.js');
 
@@ -25,7 +26,7 @@ core.state.channels.horizonbugs = 'bugs';
 core.client.channels.cache.set('ml', { send: async (m) => { logs.push(m); return m; } });
 // Kira's answer lines go to #kira-handoffs (Team only) now, never to #mod-log: both channels land in `logs` here.
 core.state.channels.kirahandoffs = 'kh';
-core.client.channels.cache.set('kh', { send: async (m) => { logs.push(m); return m; } });
+core.client.channels.cache.set('kh', teamRoom({ id: 'kh', send: async (m) => { logs.push(m); return m; } }));
 
 const asked = [];
 let next = { status: 'answer', reply: 'No, Horizon is an unofficial fan project.', models: ['claude-haiku-5-5'], cost: 0.0013, input: 2, output: 300, cacheRead: 21000, cacheWrite: 1000, lookups: [] };
@@ -295,7 +296,7 @@ test('a hand-off nobody answered gets one reminder in #kira-handoffs pinging the
   core.state.roles.team = 'teamrole';
   core.state.roles.support = 'supportrole';
   const khBefore = core.client.channels.cache.get('kh');
-  core.client.channels.cache.set('kh', { send: async (m) => { posts.push(m); return m; } });
+  core.client.channels.cache.set('kh', teamRoom({ id: 'kh', overwrites: [overwrite(GUILD_ID, { deny: V }), overwrite('teamrole', { allow: V })], send: async (m) => { posts.push(m); return m; } }));
   f._test.store.remindedAt = 0;
   f._test.store.handoffs = [
     { id: 'old', url: 'https://discord.com/old', channel: 'horizon-chat', author: 'P', question: 'how do I install shaders?', reason: 'x', at: now - 8 * H, done: false },

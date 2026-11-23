@@ -11,7 +11,7 @@ import * as gk from './governance-kit.js';
 import * as ageKit from './age-kit.js';
 import * as contributorKit from './contributor-kit.js';
 import { overwrites as permissionOverwrites } from './permissions.js';
-import { findChannel, findCategory, layoutOps, rolesOps, restOverwrites, trustedChannels } from './layout-diff.js';
+import { findChannel, findCategory, syncedKeepChild, layoutOps, rolesOps, restOverwrites, trustedChannels } from './layout-diff.js';
 import { checkedEntries } from './decisions-kit.js';
 import * as modTiers from './mod-tiers-kit.js';
 import { channelData, hasOnboarding, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, textPosts, forumGuides, TYPES } from './setup-steps.js';
@@ -618,6 +618,12 @@ async function run(o, ctx, made, part) {
         const scope = await permissionScope(ctx, live);
         const ch = live.find((c) => c.id === o.id);
         const parent = o.body.parent_id && live.find((c) => c.id === o.body.parent_id);
+        // A category whose overwrites a kept channel (#sponsors, on hold) is synced to: never written, whatever the plan said.
+        if (ch?.type === ChannelType.GuildCategory && 'permission_overwrites' in o.body) {
+          const group = LAYOUT.find((g) => findCategory(g, live, state)?.id === ch.id);
+          const held = group && syncedKeepChild(group, ch, live, state);
+          if (held) throw new Refused(`#${held.name} is kept and synced to ${ch.name}: its overwrites are not written; get a fresh plan`);
+        }
         if (!ch || modTiers.protection(ch, scope) || (o.body.parent_id && (!parent || modTiers.protection(parent, { ...scope, channels: [] })))) {
           throw new Refused('this layout write now affects a reserved channel or category; get a fresh plan');
         }

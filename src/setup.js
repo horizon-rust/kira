@@ -18,7 +18,7 @@ import { load, save, claim } from './store.js';
 import { unique, isCopy, ensureThread } from './adopt.js';
 import { howToPost } from './texts.js';
 import { tierIds, allTierIds, protection, channelProtectionScope } from './mod-tiers-kit.js';
-import { parseArgs, findChannel, findCategory, layoutDiff, rolesDiff, leaveAlone, keepQuarantine } from './layout-diff.js';
+import { parseArgs, findChannel, findCategory, syncedKeepChild, layoutDiff, rolesDiff, leaveAlone, keepQuarantine } from './layout-diff.js';
 import { TYPES, updatesChannelId, channelData, hasOnboarding, onboardingBody, textPosts, forumGuides } from './setup-steps.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -136,7 +136,9 @@ async function ensureChannels(guild, community) {
     if (cat && channelScope(guild).excluded.has(String(cat.id))) continue;
     const catData = { name: group.category, type: ChannelType.GuildCategory, permissionOverwrites: group.staff ? overwrites(guild, { staff: true }) : [] };
     if (cat) {
-      if (APPLY && !protection(cat, channelScope(guild))) {
+      const held = APPLY && syncedKeepChild(group, cat, [...guild.channels.cache.values()], state);
+      if (held) log('category left alone', `${group.category}: #${held.name} is kept and synced to its permissions`);
+      if (APPLY && !held && !protection(cat, channelScope(guild))) {
         await cat.edit({ ...catData, permissionOverwrites: keepQuarantine(catData.permissionOverwrites, existingOverwrites(cat), quarantineId()) });
       } else if (APPLY && cat.name !== group.category) {
         // Renaming a category does not replace the permissions shared with a reserved child.
