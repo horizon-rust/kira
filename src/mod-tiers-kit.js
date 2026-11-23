@@ -151,14 +151,19 @@ export function protection(ch, scope) {
   return null;
 }
 
-// #staff-log already lets the legacy moderators read it. Copy its exact read-only grant to the ranks, without
-// exempting its parent from protection or treating other private logs as ordinary staff channels.
+// #staff-log already lets the legacy moderators read it. Migrate that access, including a deny on replies.
 const STAFF_LOG = '1569665379112853547', STAFF_CATEGORY = '1559242416345718784';
-const STAFF_LOG_READ_ONLY = { allow: P.ViewChannel | P.ReadMessageHistory, deny: P.SendMessages };
+const STAFF_LOG_LEGACY = { allow: P.ViewChannel | P.ReadMessageHistory, deny: P.SendMessages };
+const STAFF_LOG_RANK = { ...STAFF_LOG_LEGACY, deny: P.SendMessages | P.SendMessagesInThreads };
 
-function staffLogScope(ch, scope, overwrite) {
-  if (scope.guildId !== HORIZON_GUILD_ID || ch.id !== STAFF_LOG || ch.parent_id !== STAFF_CATEGORY ||
-      Number(ch.type) !== 0 || !hiddenFrom(ch, scope.guildId) || !same(overwrite, STAFF_LOG_READ_ONLY)) return scope;
+function staffLogContext(ch, guildId) {
+  const everyone = ow(ch, guildId);
+  if (ch.parent_id !== STAFF_CATEGORY || Number(ch.type) !== 0 ||
+      !hiddenFrom(ch, guildId) || (big(everyone?.allow) & P.ViewChannel)) return null;
+  return { parent: ch.parent_id, everyone: pair(everyone) };
+}
+
+function staffLogScope(scope) {
   return { ...scope, staff: new Set([...(scope.staff ?? []), STAFF_LOG]) };
 }
 
@@ -179,8 +184,14 @@ export function planTransition({ channels, guildId, tiers, legacy = MOD_TIERS.le
     const old = ow(ch, legacy);
     const copy = !!old && (big(old.allow) || big(old.deny));
     const send = !copy && readOnly(ch, guildId, everyoneView);
-    if (!copy && !send) continue;
-    const why = protection(ch, staffLogScope(ch, scope, old));
+    const staffLog = guildId === HORIZON_GUILD_ID && ch.id === STAFF_LOG;
+    if (!copy && !send && !staffLog) continue;
+    const context = staffLog ? staffLogContext(ch, guildId) : null;
+    if (staffLog && (!context || !same(old, STAFF_LOG_LEGACY))) {
+      notes.push(`${where(ch)}: left alone (Staff location, privacy or legacy read-only access changed)`);
+      continue;
+    }
+    const why = protection(ch, context ? staffLogScope(scope) : scope);
     if (why) { notes.push(`${where(ch)}: left alone (${why})`); continue; }
     if (send && !TEXT.has(Number(ch.type))) { notes.push(`${where(ch)}: read-only, but not a text channel: no posting exception`); continue; }
     if (send && special.has(String(ch.id))) { notes.push(`${where(ch)}: read-only, but a room a person decides on (#appeal): no posting exception`); continue; }
@@ -190,7 +201,8 @@ export function planTransition({ channels, guildId, tiers, legacy = MOD_TIERS.le
       const child = interruptedChild(ch, role, channels, records, guildId);
       if (child) { notes.push(`${where(ch)}: ${tier} left alone because ${where(child)} is synced and has an interrupted write`); continue; }
       let want;
-      if (copy) {
+      if (context) want = pair(STAFF_LOG_RANK);
+      else if (copy) {
         const r = tierOverwrite(tier, old, ch, guildId, everyoneView);
         if (r.note) notes.push(r.note);
         if (r.refused) { notes.push(`${where(ch)}: ${tier} not changed: ${r.refused}`); continue; }
@@ -202,12 +214,12 @@ export function planTransition({ channels, guildId, tiers, legacy = MOD_TIERS.le
         if (!same(have, want)) notes.push(`${where(ch)}: ${tier} already has an overwrite (+${names(big(have.allow))} -${names(big(have.deny))}); not changed`);
         continue;
       }
-      const what = copy ? "the old role's overwrite" : 'Send Messages in this read-only channel';
+      const what = context ? 'read-only audit log access' : copy ? "the old role's overwrite" : 'Send Messages in this read-only channel';
       ops.push({
         line: `${where(ch)}: give ${tier} ${what} (allow ${names(big(want.allow))}; deny ${names(big(want.deny))})`,
         kind: 'create', do: 'tierOverwrite', channel: String(ch.id), role, tier,
         body: { type: 0, allow: want.allow, deny: want.deny },
-        expect: { legacy: pair(old), tier: null },
+        expect: { legacy: pair(old), tier: null, ...(context ? { staffLog: context } : {}) },
       });
     }
   }
@@ -248,14 +260,21 @@ export function planUndo({ channels, records = {}, ...scope }) {
     if (r.status !== 'written') continue;
     const ch = channels.find((c) => String(c.id) === channel);
     if (!ch) { notes.push(`channel ${channel} is gone: nothing to remove (its record stays in Kira's state)`); continue; }
-    const why = protection(ch, staffLogScope(ch, { channels, ...scope, skipVoice: true }, r));
+    const staffLog = scope.guildId === HORIZON_GUILD_ID && ch.id === STAFF_LOG;
+    const context = staffLog ? staffLogContext(ch, scope.guildId) : null;
+    if (staffLog && (!context || !same(r, STAFF_LOG_RANK))) {
+      notes.push(`${where(ch)}: left alone (Staff location, privacy or recorded read-only access changed)`);
+      continue;
+    }
+    const protectionScope = { channels, ...scope, skipVoice: true };
+    const why = protection(ch, context ? staffLogScope(protectionScope) : protectionScope);
     if (why) { notes.push(`${where(ch)}: left alone (${why})`); continue; }
     const child = interruptedChild(ch, role, channels, records, scope.guildId);
     if (child) { notes.push(`${where(ch)}: role ${role} left alone because ${where(child)} is synced and has an interrupted write`); continue; }
     const have = pair(ow(ch, role));
     if (!have) { notes.push(`${where(ch)}: the overwrite for role ${role} is already gone`); continue; }
     if (!same(have, r)) { notes.push(`${where(ch)}: the overwrite for role ${role} changed since Kira wrote it; left alone`); continue; }
-    ops.push({ line: `${where(ch)}: remove the overwrite for role ${role} that step mod-tiers wrote`, kind: 'delete', do: 'dropTierOverwrite', channel, role, written: pair(r) });
+    ops.push({ line: `${where(ch)}: remove the overwrite for role ${role} that step mod-tiers wrote`, kind: 'delete', do: 'dropTierOverwrite', channel, role, written: pair(r), ...(context ? { staffLog: context } : {}) });
   }
   return { ops, notes };
 }

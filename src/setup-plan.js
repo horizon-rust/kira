@@ -477,7 +477,7 @@ async function planModTiers(ctx) {
 }
 async function planModTiersUndo(ctx) {
   const { ops, notes } = modTiers.planUndo({ ...await permissionScope(ctx, await liveChannels(ctx)), records: ctx.state.modTiers?.records });
-  for (const o of ops) o.fp = { do: o.do, channel: o.channel, role: o.role, written: o.written };
+  for (const o of ops) o.fp = { do: o.do, channel: o.channel, role: o.role, written: o.written, staffLog: o.staffLog };
   return Object.assign(ops, { notes });
 }
 

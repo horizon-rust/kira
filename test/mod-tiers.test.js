@@ -394,14 +394,29 @@ test('the pinned Staff log keeps its existing read-only access while its parent 
 
   const before = await plan('mod-tiers', ctx);
   assert.deepEqual(before.ops.map((o) => [o.channel, o.role]), [[log.id, JMOD], [log.id, SMOD], [log.id, CHIEF]]);
-  assert.ok(before.ops.every((o) => o.body.allow === bits(P.ViewChannel, P.ReadMessageHistory) && o.body.deny === bits(P.SendMessages)));
+  assert.ok(before.ops.every((o) => o.body.allow === bits(P.ViewChannel, P.ReadMessageHistory) && o.body.deny === bits(P.SendMessages, P.SendMessagesInThreads)));
+  const everyone = audit.find((o) => o.id === G);
+  everyone.deny = '0';
+  assert.ok(!(await plan('mod-tiers', ctx)).ops.some((o) => o.channel === log.id));
+  assert.match((await apply(before, ctx)).failed.error, /fresh plan/);
+  assert.deepEqual(rest.writes, []);
+  everyone.deny = bits(P.ViewChannel);
+  log.parent_id = 'different-category';
+  assert.match((await apply(before, ctx)).failed.error, /fresh plan/);
+  assert.deepEqual(rest.writes, []);
+  log.parent_id = cat.id;
+
   const legacy = audit.find((o) => o.id === LEGACY);
   legacy.allow = VIEW_SEND;
   assert.equal((await plan('mod-tiers', ctx)).ops.length, 0, 'cannot relax a different legacy ACL');
   legacy.allow = bits(P.ViewChannel, P.ReadMessageHistory);
   assert.equal((await apply(before, ctx)).failed, null);
   log.permission_overwrites = log.permission_overwrites.filter((o) => o.id !== LEGACY);
-  assert.equal((await plan('mod-tiers-undo', ctx)).ops.length, 3, 'undo works after the legacy role is gone');
+  const undo = await plan('mod-tiers-undo', ctx);
+  assert.equal(undo.ops.length, 3, 'undo works after the legacy role is gone');
+  everyone.deny = '0';
+  assert.match((await apply(undo, ctx)).failed.error, /fresh plan/);
+  everyone.deny = bits(P.ViewChannel);
   log.parent_id = ARCHIVE_CATEGORY_ID;
   assert.equal((await plan('mod-tiers-undo', ctx)).ops.length, 0, 'archived staff-log is protected again');
 });
