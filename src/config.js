@@ -156,17 +156,11 @@ export function channelBinding(channels, key) {
   return id === GENERAL_CHAT_ID || UNMANAGED_CHANNEL_IDS.has(id) ? undefined : id;
 }
 
-// Regular chat clears (Ludovic, 2026-10-28: "fais un clear du chat souvent"): #general-chat gets thousands
-// of messages a day, so every 6 hours Kira deletes messages older than a day (src/features/chatclear.js). Pinned
-// messages and messages that started a thread stay; nothing else is touched. /clear-chat (mods) runs it now.
+// Defaults for moderator-invoked /clear-chat.
 export const CLEAR = {
-  channels: ['general'], // LAYOUT keys
   olderThanHours: 24,
-  everyMs: 6 * 60 * 60_000,
-  checkEveryMs: 10 * 60_000, // how often Kira looks whether a clear is due (the last one is state.chatClear.lastRun)
-  singlePaceMs: 300,         // between two single deletes (messages over 14 days old can't be bulk-deleted)
+  singlePaceMs: 300, // between single deletes for messages too old for bulk deletion
 };
-const CLEARED = ' Messages older than a day are cleared every 6 hours; pins stay.';
 
 export const LAYOUT = [
   {
@@ -191,7 +185,7 @@ export const LAYOUT = [
   {
     key: 'horizon', was: 'mine', category: 'Horizon', aka: ['🌅 horizon', 'HORIZON-GENERAL', 'Horizon Client'],
     channels: [
-      { key: 'general', id: GENERAL_CHAT_ID, name: '💬・general-chat', aka: ['💬・general', 'general', '☕・general-chat'], type: 'text', denyEmbeds: true, topic: 'Talk about Horizon or anything else: other games, music, AI coding, life. Need help (it won\'t start, it\'s slow, sign-in)? #support. Bugs go in #bugs and ideas in #suggestions. English please, so everyone can follow; other languages have their own channels in Languages.' + CLEARED },
+      { key: 'general', id: GENERAL_CHAT_ID, name: '💬・general-chat', aka: ['💬・general', 'general', '☕・general-chat'], type: 'text', denyEmbeds: true, topic: 'Talk about Horizon or anything else: other games, music, AI coding, life. Need help (it won\'t start, it\'s slow, sign-in)? #support. Bugs go in #bugs and ideas in #suggestions. English please, so everyone can follow; other languages have their own channels in Languages.' },
       {
         // Ludovic, 2026-10-30: help with Horizon, apart from the bugs. Everyone opens posts and writes in their own;
         // 🤝 Support (and the staff) answer in every post, tag them solved and close them (`helpers`, src/permissions.js;

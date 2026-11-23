@@ -1,9 +1,7 @@
-// Regular chat clears (CLEAR in config.js): every 6 hours, the messages older than a day in #general-chat
-// are deleted. Pinned messages and messages that started a thread stay; no other channel, forum or thread is touched.
-// /clear-chat (mods) does the same now in the current channel. Each run is one line in #mod-log.
+// Moderator-invoked /clear-chat. Each clear is recorded in #mod-log.
 import { SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags, ChannelType } from 'discord.js';
 import { CLEAR, LAYOUT, isRetiredChannel, channelBinding } from '../config.js';
-import { client, state, save, channel, modlog, quietDeletes } from '../core.js';
+import { state, modlog, quietDeletes } from '../core.js';
 import { sortForClear, oldestId, batches, clearAllowed, clearLine } from '../clear-kit.js';
 
 const running = new Set(); // channel ids being cleared: one clear at a time per channel
@@ -43,24 +41,6 @@ export async function clearChannel(ch, olderThanMs) {
   return counts;
 }
 
-// The scheduled clear: due when the last one is CLEAR.everyMs old (state.chatClear.lastRun, so a restart doesn't reset it).
-async function scheduled() {
-  state.chatClear ??= {};
-  if (Date.now() - (state.chatClear.lastRun ?? 0) < CLEAR.everyMs) return;
-  state.chatClear.lastRun = Date.now();
-  save();
-  const results = [];
-  for (const key of CLEAR.channels) {
-    const ch = channel(key);
-    if (!ch) { console.log(`chat clear: no #${key} yet`); continue; }
-    const c = await clearChannel(ch, CLEAR.olderThanHours * HOUR);
-    if (c) results.push([ch.id, c]);
-  }
-  const line = clearLine(results, CLEAR.olderThanHours);
-  console.log('chat clear:', line);
-  await modlog('🧹 Chat clear', line, 0x5aa9ff);
-}
-
 const specs = new Map(LAYOUT.flatMap((g) => g.channels.map((c) => [c.key, { ...c, staff: c.staff || g.staff }])));
 const specOf = (id) => id && specs.get([...specs.keys()].find((k) => channelBinding(state.channels, k) === id));
 
@@ -87,11 +67,3 @@ export const handlers = {
     return i.editReply(`Done. ${line}`).catch(() => {}); // the reply can expire (15 minutes) on a long clear
   },
 };
-
-export function setup() {
-  client.once('clientReady', () => {
-    const tick = () => scheduled().catch((e) => console.error('chat clear', e));
-    setTimeout(tick, 60_000);
-    setInterval(tick, CLEAR.checkEveryMs);
-  });
-}
