@@ -130,10 +130,11 @@ async function confirm(i) {
       return i.editReply({ content: `Nothing applied: ${why}` });
     }
     if (p.hash !== hash) {
-      const nonce = p.ops.length ? pending.put({ user: i.user.id, step, selection, hash: p.hash, now: deps.now() }) : null;
+      const refreshedNotOwner = kit.ownerOnly({ ops: p.ops, userId: i.user.id, ownerId: OWNER_ID }); // the new plan may delete a channel
+      const nonce = p.ops.length && !refreshedNotOwner ? pending.put({ user: i.user.id, step, selection, hash: p.hash, now: deps.now() }) : null;
       await audit(kit.auditLine({ phase: 'apply', step, selection, user: i.user.id, hash, counts: p, result: `refused: plan changed (now ${p.hash.slice(0, 12)})` }));
       const r = planReply(p, nonce);
-      return i.editReply({ ...r, content: `Nothing applied: the server or Kira's code changed since the plan you confirmed. The plan now:\n${r.content}` });
+      return i.editReply({ ...r, content: `Nothing applied: the server or Kira's code changed since the plan you confirmed. The plan now:\n${refreshedNotOwner ? `${refreshedNotOwner}\n` : ''}${r.content}`.slice(0, 1990) });
     }
     const notOwner = kit.ownerOnly({ ops: p.ops, userId: i.user.id, ownerId: OWNER_ID });
     if (notOwner) {

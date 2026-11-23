@@ -21,7 +21,7 @@
 import { createHash } from 'node:crypto';
 import {
   SlashCommandBuilder, PermissionFlagsBits as P, MessageFlags, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
-  StringSelectMenuBuilder, ChannelType,
+  StringSelectMenuBuilder, ChannelType, OverwriteType,
 } from 'discord.js';
 import { BATCH, GUILD_ID, LAYOUT, OWNER_ID, GOVERNANCE, TEAM_VOTE, TEAMS, ARCHIVE_CATEGORY_ID } from '../config.js';
 import { client, state, save, channel, canReviewChannel, isStaff, isSeniorStaff, modRoleIds, clip, human, parseDuration, quietDeletes } from '../core.js';
@@ -76,6 +76,7 @@ export function privateChannel(ch, keys = PRIVATE) {
   const everyone = base.guild?.roles?.everyone;
   const perms = everyone && base.permissionsFor?.(everyone);
   if (!perms || !perms.has(SEEN)) return true; // staff channels, tickets, team rooms, voice chats nobody may read back
+  if (base.nsfw === true) return true; // age-restricted
   const parent = base.parentId ? base.parent : null;
   if (base.parentId && !parent) return true;
   const quarantined = state.roles?.quarantined || state.ownRoles?.quarantined || TEAMS.quarantinedRole;
@@ -83,7 +84,13 @@ export function privateChannel(ch, keys = PRIVATE) {
     if (!c) continue;
     const list = c.permissionOverwrites?.cache;
     if (!list) return true;
-    for (const o of list.values()) if (o.id !== quarantined && o.deny?.any?.(SEEN, false)) return true;
+    // A channel built from a payload without `permission_overwrites` looks the same as one with none; Kira writes the
+    // Quarantined deny on every public channel, so a channel with no overwrites at all is not verified public.
+    if (c === base && !list.size) return true;
+    for (const o of list.values()) {
+      if (o.type === OverwriteType.Role && o.id === quarantined) continue; // the Quarantined role is denied everywhere
+      if (o.deny?.any?.(SEEN, false)) return true;
+    }
   }
   return false;
 }

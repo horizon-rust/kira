@@ -24,3 +24,23 @@ test('channel(): state, then Kira\'s own channels; never the id LAYOUT pins', ()
   core.client.channels.cache.delete(pinned.id);
   core.client.channels.cache.delete('5');
 });
+
+test('modlog(): a split-off channel falls back to #mod-log, but the Team-only #kira-handoffs never does', async () => {
+  const sent = [];
+  const room = (id) => ({ id, send: async (m) => { sent.push([id, m.embeds[0].data.title]); } });
+  core.client.channels.cache.set('ML', room('ML'));
+  core.client.channels.cache.set('KH', room('KH'));
+  core.state.channels = { modlog: 'ML' };
+  core.state.ownChannels = {};
+  await core.modlog('case', 'x', 0, [], 'modactions');
+  assert.deepEqual(sent, [['ML', 'case']], 'an ordinary split-off channel not made yet: #mod-log');
+  sent.length = 0;
+  await core.modlog('handoff', 'x', 0, [], 'kirahandoffs');
+  assert.deepEqual(sent, [], 'unbound: nothing, not #mod-log');
+  core.state.channels.kirahandoffs = 'GONE'; // bound, but not cached
+  assert.equal(await core.modlog('handoff', 'x', 0, [], 'kirahandoffs'), null);
+  assert.deepEqual(sent, []);
+  core.state.channels.kirahandoffs = 'KH';
+  await core.modlog('handoff', 'x', 0, [], 'kirahandoffs');
+  assert.deepEqual(sent, [['KH', 'handoff']]);
+});

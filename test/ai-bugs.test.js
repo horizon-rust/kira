@@ -23,6 +23,9 @@ core.state.channels.horizonbugs = 'bugs';
 const logs = [];
 core.state.channels.modlog = 'ml';
 core.client.channels.cache.set('ml', { send: async (m) => { logs.push(m); return m; } });
+// Kira's answer lines go to #kira-handoffs (Team only), never to #mod-log: both land in `logs` here.
+core.state.channels.kirahandoffs = 'kh';
+core.client.channels.cache.set('kh', { send: async (m) => { logs.push(m); return m; } });
 
 const OPEN = { number: 40, title: 'Water renders black on AMD', body: 'Water is black on an RX 7600.', html_url: 'https://github.com/horizon-rust/horizon/issues/40', state: 'open' };
 let writes = [];

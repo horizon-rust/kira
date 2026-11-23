@@ -55,8 +55,10 @@ export const ago = (date) => {
   return d < 1 ? 'less than a day' : d === 1 ? '1 day' : `${d} days`;
 };
 
+// Channels only the Horizon Team reads: never fall back to #mod-log, which every mod tier reads.
+const NO_MODLOG_FALLBACK = new Set(['kirahandoffs']);
 export async function modlog(title, description, color = 0x888888, fields = [], key = 'modlog', components = []) {
-  const ch = channel(key) ?? channel('modlog'); // a split-off channel (#mod-actions, #join-leave…) not made yet: #mod-log
+  const ch = channel(key) ?? (NO_MODLOG_FALLBACK.has(key) ? null : channel('modlog')); // a split-off channel (#mod-actions, #join-leave…) not made yet: #mod-log
   if (!ch) return null;
   return ch.send({ embeds: [new EmbedBuilder().setColor(color).setTitle(title).setDescription(description).addFields(fields).setTimestamp()], components, allowedMentions: { parse: [] } }).catch((e) => { console.error(e); return null; });
 }

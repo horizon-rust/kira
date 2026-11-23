@@ -113,6 +113,9 @@ test('POST /game/ask: 20 questions per player an hour, 60 per server an hour', a
 const logs = [];
 core.state.channels.modlog = 'ml';
 core.client.channels.cache.set('ml', { send: async (m) => { logs.push(m); return m; } });
+// Kira's answer lines go to #kira-handoffs (Team only), never to #mod-log: both land in `logs` here.
+core.state.channels.kirahandoffs = 'kh';
+core.client.channels.cache.set('kh', { send: async (m) => { logs.push(m); return m; } });
 let next;
 let modVerdict = 'ok';
 const turns = [];

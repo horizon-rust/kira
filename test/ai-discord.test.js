@@ -23,6 +23,9 @@ const logs = [];
 core.state.channels.modlog = 'ml';
 core.state.channels.horizonbugs = 'bugs';
 core.client.channels.cache.set('ml', { send: async (m) => { logs.push(m); return m; } });
+// Kira's answer lines go to #kira-handoffs (Team only) now, never to #mod-log: both channels land in `logs` here.
+core.state.channels.kirahandoffs = 'kh';
+core.client.channels.cache.set('kh', { send: async (m) => { logs.push(m); return m; } });
 
 const asked = [];
 let next = { status: 'answer', reply: 'No, Horizon is an unofficial fan project.', models: ['claude-haiku-5-5'], cost: 0.0013, input: 2, output: 300, cacheRead: 21000, cacheWrite: 1000, lookups: [] };
@@ -277,7 +280,7 @@ test('a Team member asking for an action is told it went to Ludovic\'s agent, no
   const member = { displayName: 'levzzz', roles: { cache: new Map([['teamrole', {}]]) } };
   const m = message(`<@${ME}> publish the nightly with its source`, { member });
   await f.onMessage(m);
-  assert.equal(m.replies[0].content, kit.PASSED_TEAM);
+  assert.equal(m.replies[0].content, kit.PASSED_TEAM.replace('#kira-handoffs', '<#kh>')); // the channel is bound here, so the mention is clickable
   assert.ok(!m.replies[0].content.includes('passed this to the team'));
   assert.equal(f.openHandoffs().length, 1, 'still handed off');
   f.closeHandoffs([m.id]);
@@ -291,6 +294,7 @@ test('a hand-off nobody answered gets one reminder in #kira-handoffs pinging the
   core.state.channels.kirahandoffs = 'kh';
   core.state.roles.team = 'teamrole';
   core.state.roles.support = 'supportrole';
+  const khBefore = core.client.channels.cache.get('kh');
   core.client.channels.cache.set('kh', { send: async (m) => { posts.push(m); return m; } });
   f._test.store.remindedAt = 0;
   f._test.store.handoffs = [
@@ -319,4 +323,5 @@ test('a hand-off nobody answered gets one reminder in #kira-handoffs pinging the
   assert.deepEqual(updates[0].components, []);
   assert.match(updates[0].content, /✅ Marked answered by <@\d+> \(1 closed\)\.$/);
   assert.equal(await f.onReminderButton({ customId: 'something-else' }), false, 'other buttons are left alone');
+  core.client.channels.cache.set('kh', khBefore);
 });

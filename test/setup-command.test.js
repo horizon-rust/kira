@@ -1087,3 +1087,28 @@ test('a layout plan that deletes a channel is confirmed by the owner alone, thro
     delete core.state[key].someKey;
   }
 });
+
+test('a refreshed plan that gains a channel delete shows a non-owner no Confirm button', async () => {
+  const VOICE = '1559251825683730614';
+  const at = live.findIndex((c) => c.id === VOICE);
+  const [voice] = live.splice(at, 1); // the channel is gone when the plan is first shown
+  try {
+    const g = guild();
+    g.callers[CALLER] = [MANAGER];
+    const rest = mockRest(g);
+    Object.assign(core.state, freshState());
+    cmd.setDeps({ rest: () => rest, meId: () => ME, now: () => 1000, decisions: () => memoryLog() });
+    // the server changes: the channel is back, so the plan now deletes it
+    live.splice(at, 0, voice);
+    const nonce = cmd.pending.put({ user: CALLER, step: 'layout', selection: {}, hash: 'stale-plan-hash', now: 1000 });
+    const c = interaction({ user: CALLER, roles: [MANAGER], customId: `kira-setup:ok:${nonce}` });
+    await cmd.confirm(c);
+    const out = c.said.at(-1)[1];
+    assert.match(out.content, /Nothing applied: the server or Kira's code changed/);
+    assert.match(out.content, /only the owner can confirm/);
+    assert.deepEqual(out.components, [], 'no Confirm button for a non-owner');
+    assert.equal(rest.writes.length, 0);
+  } finally {
+    if (!live.some((c) => c.id === VOICE)) live.splice(at, 0, voice);
+  }
+});

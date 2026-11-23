@@ -186,7 +186,12 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
         const have = overwriteLines(cat.permission_overwrites), want = overwriteLines(wanted);
         if (have.join('\n') !== want.join('\n')) {
           const why = protection(cat, scope);
+          // A kept channel (on hold, never edited) that is synced to this category: changing the category's overwrites
+          // would change what the kept channel shows, so the category is left alone too.
+          const held = group.channels.filter((s) => s.keep).map((s) => findChannel(s, pool, state))
+            .find((c) => c && c.parent_id === cat.id && overwriteLines(c.permission_overwrites).join('\n') === have.join('\n'));
           if (why) push(`category ${group.category}: permission overwrites left alone (${why})`, 'note', {});
+          else if (held) push(`category ${group.category}: permission overwrites left alone (#${held.name} is kept and synced to them)`, 'note', {});
           else push(`category ${group.category}: permission overwrites differ (now ${have.length}, wanted ${want.length})`, 'edit', { do: 'patch', id: cat.id, body: { permission_overwrites: restOverwrites(wanted) } });
         }
       }
