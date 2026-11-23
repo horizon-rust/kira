@@ -15,7 +15,7 @@ const { findChannel, findCategory, layoutDiff } = await import('../src/layout-di
 const contributorKit = await import('../src/contributor-kit.js');
 const { safeError } = await import('../src/safe-error.js');
 const core = await import('../src/core.js');
-const { _test: cmd } = await import('../src/features/setupcmd.js');
+const { _test: cmd, commands } = await import('../src/features/setupcmd.js');
 
 const COUNCIL = GOVERNANCE.roles.council, MANAGER = AGE.extraRoles.servermanager;
 const ME = '900000000000000001', CALLER = '900000000000000002', OTHER = '900000000000000003';
@@ -72,7 +72,7 @@ function mockRest(g, { failAt = -1 } = {}) {
     if (path === Routes.guildChannels(GUILD_ID)) return live;
     if (path === Routes.guild(GUILD_ID)) return { id: GUILD_ID, premium_tier: 0 };
     if (path === Routes.guildRoles(GUILD_ID)) return g.roles;
-    if (path === Routes.guildAutoModerationRules(GUILD_ID)) return [];
+    if (path === Routes.guildAutoModerationRules(GUILD_ID)) return g.automod ?? [];
     if (path === Routes.guildMembers(GUILD_ID)) return g.members;
     const member = path.match(/^\/guilds\/\d+\/members\/(\d+)$/);
     if (member) {
@@ -94,6 +94,9 @@ function mockRest(g, { failAt = -1 } = {}) {
     writes.push({ method, route, body: opts.body });
     if (method === 'PATCH' && route === Routes.guildRole(GUILD_ID, MANAGER)) {
       return Object.assign(g.roles.find((r) => r.id === MANAGER), opts.body);
+    }
+    if (method === 'PATCH' && route.startsWith(Routes.guildAutoModerationRules(GUILD_ID) + '/')) {
+      return Object.assign(g.automod.find((rule) => route.endsWith('/' + rule.id)), opts.body);
     }
     return { id: String(600000000000000000n + BigInt(writes.length)) };
   };
@@ -134,7 +137,7 @@ test('permission matrix: non-staff refused, Server Manager only for texts/onboar
     assert.match(g(step, [COUNCIL], null), /not in DMs/);
   }
   for (const step of ['texts', 'onboarding', 'layout']) assert.equal(g(step, [MANAGER]), null, step);
-  for (const step of ['seats', 'role-definitions']) assert.match(g(step, [MANAGER]), /Only 🏛️ Council may run/, step);
+  for (const step of ['seats', 'role-definitions', 'migration']) assert.match(g(step, [MANAGER]), /Only 🏛️ Council may run/, step);
   assert.match(g('roles', [COUNCIL]), /Unknown step/);
   // ids from setup's state win over config, as elsewhere in Kira
   assert.equal(kit.roleIds({ roles: { council: '42' } }).council, '42');
@@ -174,7 +177,7 @@ test('each step writes only its own things; no step deletes a role or touches on
     const g = guild();
     const rest = mockRest(g);
     const state = freshState();
-    const p = await plan(step, ctxOf(rest, state));
+    const p = await plan(step, ctxOf(rest, state), step === 'migration' ? { migration: 'mod-tier-automod' } : {});
     assert.equal(rest.writes.length, 0, `${step}: planning writes nothing`);
     const out = await apply(p, ctxOf(rest, state));
     assert.equal(out.failed, null, `${step}: ${out.failed?.error}`);
@@ -198,19 +201,19 @@ test('role-definitions with a configured grant: only patches the selected role a
   const rest = mockRest(g);
   const ctx = ctxOf(rest, freshState());
   const manager = g.roles.find((r) => r.id === MANAGER);
-  const pending = await plan('role-definitions', ctx, MANAGER);
+  const pending = await plan('role-definitions', ctx, { roleId: MANAGER });
   manager.permissions = String(MANAGER_PERMISSIONS | PermissionsBitField.Flags.ViewChannel);
   assert.match((await apply(pending, ctx)).failed.error, /permissions changed/);
   assert.deepEqual(rest.writes, []);
-  await assert.rejects(plan('role-definitions', { ...ctx, guildId: '123456789012345678' }, MANAGER), /only applies to Horizon/);
-  await assert.rejects(plan('layout', ctx, MANAGER), /role option is only/);
-  const next = await plan('role-definitions', ctx, MANAGER);
+  await assert.rejects(plan('role-definitions', { ...ctx, guildId: '123456789012345678' }, { roleId: MANAGER }), /only applies to Horizon/);
+  await assert.rejects(plan('layout', ctx, { roleId: MANAGER }), /role option is only/);
+  const next = await plan('role-definitions', ctx, { roleId: MANAGER });
   assert.equal((await apply(next, ctx)).failed, null);
   assert.equal(manager.permissions, String(MANAGER_PERMISSIONS | PermissionsBitField.Flags.ViewChannel | PermissionsBitField.Flags.ManageGuild));
   assert.deepEqual(rest.writes, [{ method: 'PATCH', route: Routes.guildRole(GUILD_ID, MANAGER), body: { permissions: manager.permissions } }]);
-  assert.deepEqual((await plan('role-definitions', ctx, MANAGER)).ops, []);
+  assert.deepEqual((await plan('role-definitions', ctx, { roleId: MANAGER })).ops, []);
   manager.id = OTHER;
-  await assert.rejects(plan('role-definitions', ctx, MANAGER), /role is missing/);
+  await assert.rejects(plan('role-definitions', ctx, { roleId: MANAGER }), /role is missing/);
   assert.equal(rest.writes.length, 1);
 });
 
@@ -220,10 +223,10 @@ test('role-definitions scoped to a managed role previews its drift only and neve
   const ctx = ctxOf(rest, freshState());
   const id = roleId('tester');
   g.roles.find((r) => r.id === roleId('sponsor')).color = 123;
-  const p = await plan('role-definitions', ctx, id);
+  const p = await plan('role-definitions', ctx, { roleId: id });
   assert.deepEqual(p.ops.map((o) => o.id), [id]);
   g.roles = g.roles.filter((r) => r.id !== id);
-  assert.deepEqual((await plan('role-definitions', ctx, id)).ops, []);
+  assert.deepEqual((await plan('role-definitions', ctx, { roleId: id })).ops, []);
 });
 
 // ── layout: only what is bound by id ───────────────────────────────────────────
@@ -403,11 +406,11 @@ test('the plan hash covers every line and write', () => {
 });
 
 // ── the command ────────────────────────────────────────────────────────────────
-function interaction({ user = CALLER, roles = [COUNCIL], guildId = GUILD_ID, step, roleId, customId } = {}) {
+function interaction({ user = CALLER, roles = [COUNCIL], guildId = GUILD_ID, step, roleId, migration, undo, customId } = {}) {
   const said = [];
   return {
     said, user: { id: user }, guildId, customId, member: { roles },
-    options: { getString: () => step, getRole: () => (roleId ? { id: roleId } : null) },
+    options: { getString: (key) => (key === 'step' ? step : migration), getRole: () => (roleId ? { id: roleId } : null), getBoolean: () => undo },
     reply: async (m) => said.push(['reply', m]), deferReply: async () => said.push(['defer']),
     editReply: async (m) => said.push(['edit', m]), update: async (m) => said.push(['update', m]),
   };
@@ -423,6 +426,33 @@ test('role-definitions confirmation keeps the selected role', async () => {
   assert.equal(rest.writes.length, 0);
   await cmd.confirm(interaction({ customId: button(preview), roleId: OTHER }));
   assert.deepEqual(routes(rest), [`PATCH ${Routes.guildRole(GUILD_ID, MANAGER)}`]);
+});
+
+test('migration confirmation keeps the selected operation and refuses unsupported undo', async () => {
+  const options = commands[0].toJSON().options;
+  assert.deepEqual(options.find((o) => o.name === 'step').choices.map((c) => c.value), [
+    'texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'migration',
+  ]);
+  const g = guild();
+  const rule = { id: OTHER, name: 'Test rule', exempt_roles: [MOD_TIERS.legacy] };
+  g.automod = [rule];
+  const rest = mockRest(g);
+  Object.assign(core.state, freshState());
+  cmd.setDeps({ rest: () => rest, meId: () => ME, now: () => 1000, decisions: () => memoryLog() });
+  const migration = 'mod-tier-automod';
+  const unselected = interaction({ step: 'migration' });
+  await cmd.start(unselected);
+  assert.match(unselected.said.at(-1)[1].content, /choose a configured migration/);
+  const invalid = interaction({ step: 'migration', migration, undo: true });
+  await cmd.start(invalid);
+  assert.match(invalid.said.at(-1)[1].content, /no undo action/);
+  const preview = interaction({ step: 'migration', migration });
+  await cmd.start(preview);
+  assert.match(preview.said.at(-1)[1].content, /step:migration migration:mod-tier-automod/);
+  assert.equal(rest.writes.length, 0);
+  await cmd.confirm(interaction({ customId: button(preview), migration: 'mod-tiers', undo: true }));
+  assert.deepEqual(routes(rest), [`PATCH ${Routes.guildAutoModerationRule(GUILD_ID, OTHER)}`]);
+  assert.deepEqual(rule.exempt_roles, Object.values(MOD_TIERS.roles).sort());
 });
 test('the command: plan first, only the caller confirms, a changed plan is refused, roles checked fresh, the lock, the audit lines', async () => {
   const logged = [];

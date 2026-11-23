@@ -17,7 +17,7 @@ import * as modTiers from './mod-tiers-kit.js';
 import { channelData, hasOnboarding, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, textPosts, forumGuides, TYPES } from './setup-steps.js';
 import { channelTopic, howToPost } from './texts.js';
 
-export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'mod-tier-roles', 'mod-tiers', 'mod-tiers-undo', 'mod-tier-automod'];
+export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'migration'];
 export class Refused extends Error {}
 
 const specs = LAYOUT.flatMap((g) => g.channels.map((spec) => ({ spec, group: g })));
@@ -144,8 +144,7 @@ export function roleClaims(state) {
 }
 // The other key an id is bound to, if any: `binding for <key> points at <other>`.
 export const otherClaim = (claims, key, id) => [...(claims.get(String(id)) ?? [])].find((k) => k !== key) ?? null;
-// `only`: which ROLES specs (step mod-tier-roles: the moderator tiers alone, so their permissions can be set without
-// anything else this step would change).
+// A role selection limits setup to an existing role and its configured fields.
 async function planRoles(ctx, only = () => true, existingOnly = false) {
   const { state } = ctx;
   const live = await read(ctx, Routes.guildRoles(ctx.guildId), "the server's roles");
@@ -457,7 +456,7 @@ const shownOrBody = (b) => (b.message ? { name: b.name, m: shown(b.message) } : 
 // the Chief in the public read-only channels (src/mod-tiers-kit.js planTransition), on every channel and category of the
 // live server, LAYOUT's or not. One overwrite per write, only where the tier has none: the retired role's own overwrite,
 // @everyone and every other role or member stay as they are. Never on a protected channel (mod-tiers-kit protection).
-// Each write is recorded in Kira's state before it is made (state.modTiers.records), so step mod-tiers-undo takes back
+// Each write is recorded in Kira's state before it is made (state.modTiers.records), so undo takes back
 // exactly what Kira wrote, and an interrupted one is known.
 async function permissionScope(ctx, live) {
   const { channels: resolved } = resolveChannels(ctx, live);
@@ -536,18 +535,34 @@ function planRoleDefinitions(ctx, roleId) {
   return planRoles(ctx, (item) => item === spec, true);
 }
 
-const PLANNERS = {
-  layout: planLayout, seats: planSeats, 'role-definitions': planRoleDefinitions, onboarding: planOnboarding, texts: planTexts,
-  'mod-tier-roles': (ctx) => planRoles(ctx, (spec) => !!spec.bind), 'mod-tiers': planModTiers, 'mod-tiers-undo': planModTiersUndo, 'mod-tier-automod': planModTierAutomod,
+export const MIGRATIONS = {
+  'mod-tiers': { label: 'Moderator channel permissions', apply: planModTiers, undo: planModTiersUndo },
+  'mod-tier-automod': { label: 'Moderator AutoMod exemptions', apply: planModTierAutomod },
 };
 
-export async function plan(step, ctx, roleId) {
+function planMigration(ctx, { migration, undo }) {
+  if (ctx.guildId !== HORIZON_GUILD_ID) throw new Refused('setup migrations are only for Horizon');
+  if (!Object.hasOwn(MIGRATIONS, migration)) throw new Refused('choose a configured migration');
+  const action = MIGRATIONS[migration][undo ? 'undo' : 'apply'];
+  if (!action) throw new Refused('this migration has no undo action');
+  return action(ctx);
+}
+
+const PLANNERS = {
+  layout: planLayout, seats: planSeats, 'role-definitions': (ctx, selection) => planRoleDefinitions(ctx, selection.roleId),
+  onboarding: planOnboarding, texts: planTexts, migration: planMigration,
+};
+
+export async function plan(step, ctx, selection = {}) {
+  const { roleId, migration, undo } = selection;
   if (!STEPS.includes(step)) throw new Refused(`unknown step ${step}`);
   if (roleId && step !== 'role-definitions') throw new Refused('the role option is only for role-definitions');
-  const ops = await PLANNERS[step](ctx, roleId);
+  if (step !== 'migration' && (migration || undo !== undefined)) throw new Refused('the migration and undo options are only for step:migration');
+  const ops = await PLANNERS[step](ctx, selection);
   const notes = ops.notes ?? [];
-  const h = planHash(roleId ? `${step}:${roleId}` : step, [...ops, ...notes.map((n) => ({ line: `note: ${n}` }))]);
-  return { step, ops: [...ops], notes, hash: h, ...counts(ops) };
+  const scope = migration ? `${migration}:${undo ? 'undo' : 'apply'}` : roleId;
+  const h = planHash(scope ? `${step}:${scope}` : step, [...ops, ...notes.map((n) => ({ line: `note: ${n}` }))]);
+  return { step, selection, ops: [...ops], notes, hash: h, ...counts(ops) };
 }
 
 // Performs the plan's operations in order. The first failure stops it: → { done, failed, notDone } (lines), so the
@@ -698,11 +713,11 @@ async function run(o, ctx, made, part) {
       if (o.do === 'tierOverwrite') {
         const next = { allow: o.body.allow, deny: o.body.deny, status: 'pending', at: new Date().toISOString() };
         await record("recorded in Kira's state as pending", next);
-        await write('written', () => rest.put(Routes.channelPermission(o.channel, o.role), { body: o.body, reason: 'kira-setup mod-tiers' }));
-        return record('recorded as written (for mod-tiers-undo)', { ...next, status: 'written' });
+        await write('written', () => rest.put(Routes.channelPermission(o.channel, o.role), { body: o.body, reason: 'kira-setup migration mod-tiers' }));
+        return record('recorded as written for migration undo', { ...next, status: 'written' });
       }
       await record("recorded in Kira's state as being removed", { ...records[key], status: 'removing' });
-      await write('removed', () => rest.delete(Routes.channelPermission(o.channel, o.role), { reason: 'kira-setup mod-tiers-undo' }));
+      await write('removed', () => rest.delete(Routes.channelPermission(o.channel, o.role), { reason: 'kira-setup migration mod-tiers undo' }));
       return record("removed from Kira's state", null);
     }
     case 'seat': {

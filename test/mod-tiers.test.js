@@ -1,5 +1,5 @@
 // The moderator tiers (owner, 2026-11-23): 🛡️ Mod, 🛡️ Senior Mod and 🛡️ Chief of Mods replace the retired
-// 🛡️ Mod. Pinned ids, the junior-only refusals, /kira-setup step:mod-tiers and its undo, the retired binding's removal.
+// 🛡️ Mod. Pinned ids, the junior-only refusals, /kira-setup step:migration migration:mod-tiers and its undo, the retired binding's removal.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
@@ -114,7 +114,7 @@ test('appeal decisions require the Discord permission for their effect and are b
   assert.match(refusal({ ...senior, guildId: 'other' }, a, c('ban'), 'lift'), /appeal's own thread/);
 });
 
-// ── /kira-setup step:mod-tiers ─────────────────────────────────────────────────
+// ── /kira-setup step:migration migration:mod-tiers ─────────────────────────────────────────────────
 const VIEW_SEND = bits(P.ViewChannel, P.SendMessages);
 const live = () => [
   // the staff category and a staff channel: everyone hidden, the old role sees and writes
@@ -190,16 +190,19 @@ function mockRest(channels, { everyoneView = true } = {}) {
 }
 const ctxOf = (rest, state, save = () => {}) => { rest.state = state; return { rest, guildId: G, meId: '1', ownerId: '2', state, save, log: { log() {} }, decisions: null }; };
 const freshState = () => ({ roles: { team: TEAM }, channels: { 'cat:staff': '901', modchat: '902', appeal: '914' }, messages: {} });
+const planModMigration = (ctx) => plan('migration', ctx, { migration: 'mod-tiers' });
+const planModUndo = (ctx) => plan('migration', ctx, { migration: 'mod-tiers', undo: true });
+const planAutomodMigration = (ctx) => plan('migration', ctx, { migration: 'mod-tier-automod' });
 const timeout = () => Object.assign(new Error('timed out'), { name: 'AbortError' });
 const http = (status) => Object.assign(new Error(`HTTP ${status}`), { status });
 
-test('the steps are the council\'s alone', () => {
-  for (const s of ['mod-tier-roles', 'mod-tiers', 'mod-tiers-undo', 'mod-tier-automod']) { assert.ok(STEPS.includes(s)); assert.deepEqual(WHO[s], ['council'], s); }
+test('role definitions and migrations are the council\'s alone', () => {
+  for (const s of ['role-definitions', 'migration']) { assert.ok(STEPS.includes(s)); assert.deepEqual(WHO[s], ['council'], s); }
 });
 
 test('mod-tiers: the old role\'s overwrites go to the tiers, one overwrite per write; Mod no posting where members can\'t; Senior and Chief post in public read-only channels; protected rooms are notes', async () => {
   const channels = live();
-  const p = await plan('mod-tiers', ctxOf(mockRest(channels), freshState()));
+  const p = await planModMigration(ctxOf(mockRest(channels), freshState()));
   const by = Object.fromEntries(p.ops.map((o) => [`${o.channel}:${o.tier}`, o.body]));
   // the staff category and channel (hidden, the Team sees them too: staff rooms): all three tiers get exactly the old role's
   for (const ch of ['901', '902']) for (const t of ['juniormod', 'seniormod', 'chiefmod']) assert.deepEqual(by[`${ch}:${t}`], { type: 0, allow: VIEW_SEND, deny: '0' }, `${ch} ${t}`);
@@ -226,7 +229,7 @@ test('mod-tiers: the old role\'s overwrites go to the tiers, one overwrite per w
   assert.ok(p.ops.every((o) => o.do === 'tierOverwrite' && [JMOD, SMOD, CHIEF].includes(o.role)));
   assert.ok(p.ops.filter((o) => !o.expect.legacy).every((o) => o.body.allow === SENIOR_SEND.allow && o.tier !== 'juniormod'));
   // no View for @everyone on the server: nothing is public, no posting exceptions
-  const closed = await plan('mod-tiers', ctxOf(mockRest(live(), { everyoneView: false }), freshState()));
+  const closed = await planModMigration(ctxOf(mockRest(live(), { everyoneView: false }), freshState()));
   assert.ok(!closed.ops.some((o) => ['910', '915'].includes(o.channel)));
   assert.ok(closed.notes.some((n) => /no channel counts as public/.test(n)));
 });
@@ -243,7 +246,7 @@ test('review 2: every write is planned again from the live server first; a chang
     const channels = live();
     const rest = mockRest(channels);
     const state = freshState();
-    const p = await plan('mod-tiers', ctxOf(rest, state));
+    const p = await planModMigration(ctxOf(rest, state));
     p.ops = p.ops.filter((o) => o.channel === target);
     assert.ok(p.ops.length, name);
     change(channels, state);
@@ -261,7 +264,7 @@ test('review 3: the record is saved as pending before each PUT and as written af
   const state = freshState();
   const saves = [];
   const save = () => { saves.push(structuredClone(state.modTiers?.records ?? {})); };
-  const p = await plan('mod-tiers', ctxOf(rest, state, save));
+  const p = await planModMigration(ctxOf(rest, state, save));
   const first = p.ops[0], key = kit.recordKey(first.channel, first.role);
   // the intent is on disk before the PUT
   const one = { ...p, ops: [first] };
@@ -280,7 +283,7 @@ test('review 3: the record is saved as pending before each PUT and as written af
   assert.match((await apply(second, ctxOf(rest, state))).failed.error, /403/);
   const k2 = kit.recordKey(p.ops[1].channel, p.ops[1].role);
   assert.equal(state.modTiers.records[k2].status, 'pending');
-  const retry = await plan('mod-tiers', ctxOf(rest, state));
+  const retry = await planModMigration(ctxOf(rest, state));
   assert.ok(!retry.ops.some((o) => kit.recordKey(o.channel, o.role) === k2));
   assert.match((await apply(second, ctxOf(rest, state))).failed.error, /fresh plan/);
   assert.equal(rest.writes.length, 1);
@@ -290,28 +293,28 @@ test('review 3: the record is saved as pending before each PUT and as written af
   assert.match((await apply(third, ctxOf(rest, state))).failed.error, /timed out/);
   assert.equal(state.modTiers.records[k3].status, 'pending');
   assert.ok(channels.find((c) => c.id === p.ops[2].channel).permission_overwrites.some((o) => o.id === p.ops[2].role), 'it did land');
-  const u = await plan('mod-tiers-undo', ctxOf(rest, state));
+  const u = await planModUndo(ctxOf(rest, state));
   assert.deepEqual(u.ops.map((o) => kit.recordKey(o.channel, o.role)), [key], 'only the one recorded as written');
   assert.ok(u.notes.some((n) => n.includes(`channel ${p.ops[2].channel}, role ${p.ops[2].role}: the write was interrupted`)));
-  assert.ok((await plan('mod-tiers', ctxOf(rest, state))).notes.some((n) => n.includes(`role ${p.ops[2].role}: the write was interrupted`)), 'shown in the forward plan too');
+  assert.ok((await planModMigration(ctxOf(rest, state))).notes.some((n) => n.includes(`role ${p.ops[2].role}: the write was interrupted`)), 'shown in the forward plan too');
   rest.fail = { error: timeout(), after: true };
   assert.match((await apply(u, ctxOf(rest, state))).failed.error, /timed out/);
   assert.equal(state.modTiers.records[key].status, 'removing');
-  const afterUndo = await plan('mod-tiers', ctxOf(rest, state));
+  const afterUndo = await planModMigration(ctxOf(rest, state));
   assert.ok(!afterUndo.ops.some((o) => kit.recordKey(o.channel, o.role) === key));
   assert.ok(afterUndo.ops.some((o) => o.channel === '910'), 'other pairs remain actionable');
-  assert.equal((await plan('mod-tiers-undo', ctxOf(rest, state))).ops.length, 0);
+  assert.equal((await planModUndo(ctxOf(rest, state))).ops.length, 0);
 });
 
 test('review 3: the undo removes only what Kira recorded as written and still finds exactly so; never somebody else\'s identical overwrite', async () => {
   const channels = live();
   const rest = mockRest(channels);
   const state = freshState();
-  const p = await plan('mod-tiers', ctxOf(rest, state));
+  const p = await planModMigration(ctxOf(rest, state));
   // somebody else gives a tier on #deutsch the same overwrite the plan would: the plan no longer has it, nothing recorded
   const theirs = ow(SMOD, bits(P.ViewChannel));
   channels.find((c) => c.id === '904').permission_overwrites.push(theirs);
-  const fresh = await plan('mod-tiers', ctxOf(rest, state));
+  const fresh = await planModMigration(ctxOf(rest, state));
   assert.ok(!fresh.ops.some((o) => o.channel === '904' && o.tier === 'seniormod'), 'not adopted');
   const out = await apply(fresh, ctxOf(rest, state));
   assert.equal(out.failed, null, JSON.stringify(out.failed));
@@ -319,14 +322,14 @@ test('review 3: the undo removes only what Kira recorded as written and still fi
   assert.equal(Object.keys(state.modTiers.records).length, rest.writes.length);
   assert.ok(Object.values(state.modTiers.records).every((r) => r.status === 'written'));
   for (const c of channels) assert.equal(c.permission_overwrites.filter((o) => o.id === LEGACY).length, live().find((x) => x.id === c.id).permission_overwrites.filter((o) => o.id === LEGACY).length, `the old role's overwrite on ${c.name} stays`);
-  assert.equal((await plan('mod-tiers', ctxOf(rest, state))).ops.length, 0, 'nothing left to do');
+  assert.equal((await planModMigration(ctxOf(rest, state))).ops.length, 0, 'nothing left to do');
   // a tier overwrite changed by hand; and the staff category became protected (a Council grant on a private channel in it)
   channels.find((c) => c.id === '903').permission_overwrites.find((o) => o.id === SMOD).allow = bits(P.SendMessages);
   const de = channels.find((c) => c.id === '904');
   de.parent_id = '901';
   de.permission_overwrites = de.permission_overwrites.filter((o) => o.id !== '777');
   de.permission_overwrites.push(ow(COUNCIL, bits(P.ViewChannel)));
-  const u = await plan('mod-tiers-undo', ctxOf(rest, state));
+  const u = await planModUndo(ctxOf(rest, state));
   assert.ok(u.notes.some((n) => /server-chat.*changed since Kira wrote it/.test(n)));
   assert.ok(u.notes.some((n) => /category Staff.*left alone.*deutsch.*in it is protected/.test(n)));
   assert.ok(u.ops.every((o) => o.kind === 'delete' && o.do === 'dropTierOverwrite' && !['901', '904'].includes(o.channel)));
@@ -356,11 +359,11 @@ test('parent writes and undo preserve an interrupted pair on a synced child', as
   const records = {};
   state.modTiers = { records };
 
-  const before = await plan('mod-tiers', ctx);
+  const before = await planModMigration(ctx);
   const toParent = before.ops.find((o) => o.channel === category.id && o.role === SMOD);
   assert.ok(toParent);
   records[key] = { status: 'pending' };
-  const forward = await plan('mod-tiers', ctx);
+  const forward = await planModMigration(ctx);
   assert.ok(!forward.ops.some((o) => o.channel === category.id && o.role === SMOD));
   assert.ok(forward.ops.some((o) => o.channel === category.id && o.role === JMOD));
   assert.match((await apply({ ...before, ops: [toParent] }, ctx)).failed.error, /fresh plan/);
@@ -372,14 +375,14 @@ test('parent writes and undo preserve an interrupted pair on a synced child', as
   synced.permission_overwrites = [ow(SMOD, allow), ...synced.permission_overwrites.filter((o) => o.id !== G)];
   records[parentKey] = { status: 'written', allow, deny: '0' };
   delete records[key];
-  const undo = await plan('mod-tiers-undo', ctx);
+  const undo = await planModUndo(ctx);
   assert.ok(undo.ops.some((o) => o.channel === category.id && o.role === SMOD));
   records[key] = { status: 'removing', allow, deny: '0' };
-  assert.deepEqual((await plan('mod-tiers-undo', ctx)).ops, []);
+  assert.deepEqual((await planModUndo(ctx)).ops, []);
   assert.match((await apply(undo, ctx)).failed.error, /fresh plan/);
   assert.deepEqual(rest.writes, []);
   synced.permission_overwrites.push(ow(COUNCIL, bits(P.ReadMessageHistory)));
-  assert.ok((await plan('mod-tiers-undo', ctx)).ops.some((o) => o.channel === category.id), 'an unsynced child is unaffected');
+  assert.ok((await planModUndo(ctx)).ops.some((o) => o.channel === category.id), 'an unsynced child is unaffected');
 });
 
 test('the pinned Staff log keeps its existing read-only access while its parent and other logs stay protected', async () => {
@@ -392,12 +395,12 @@ test('the pinned Staff log keeps its existing read-only access while its parent 
   const rest = mockRest(channels);
   const ctx = ctxOf(rest, state);
 
-  const before = await plan('mod-tiers', ctx);
+  const before = await planModMigration(ctx);
   assert.deepEqual(before.ops.map((o) => [o.channel, o.role]), [[log.id, JMOD], [log.id, SMOD], [log.id, CHIEF]]);
   assert.ok(before.ops.every((o) => o.body.allow === bits(P.ViewChannel, P.ReadMessageHistory) && o.body.deny === bits(P.SendMessages, P.SendMessagesInThreads)));
   const everyone = audit.find((o) => o.id === G);
   everyone.deny = '0';
-  assert.ok(!(await plan('mod-tiers', ctx)).ops.some((o) => o.channel === log.id));
+  assert.ok(!(await planModMigration(ctx)).ops.some((o) => o.channel === log.id));
   assert.match((await apply(before, ctx)).failed.error, /fresh plan/);
   assert.deepEqual(rest.writes, []);
   everyone.deny = bits(P.ViewChannel);
@@ -408,17 +411,17 @@ test('the pinned Staff log keeps its existing read-only access while its parent 
 
   const legacy = audit.find((o) => o.id === LEGACY);
   legacy.allow = VIEW_SEND;
-  assert.equal((await plan('mod-tiers', ctx)).ops.length, 0, 'cannot relax a different legacy ACL');
+  assert.equal((await planModMigration(ctx)).ops.length, 0, 'cannot relax a different legacy ACL');
   legacy.allow = bits(P.ViewChannel, P.ReadMessageHistory);
   assert.equal((await apply(before, ctx)).failed, null);
   log.permission_overwrites = log.permission_overwrites.filter((o) => o.id !== LEGACY);
-  const undo = await plan('mod-tiers-undo', ctx);
+  const undo = await planModUndo(ctx);
   assert.equal(undo.ops.length, 3, 'undo works after the legacy role is gone');
   everyone.deny = '0';
   assert.match((await apply(undo, ctx)).failed.error, /fresh plan/);
   everyone.deny = bits(P.ViewChannel);
   log.parent_id = ARCHIVE_CATEGORY_ID;
-  assert.equal((await plan('mod-tiers-undo', ctx)).ops.length, 0, 'archived staff-log is protected again');
+  assert.equal((await planModUndo(ctx)).ops.length, 0, 'archived staff-log is protected again');
 });
 
 test('a synced Staff log blocks parent migration and undo even when a separate role can see the log', async () => {
@@ -430,7 +433,7 @@ test('a synced Staff log blocks parent migration and undo even when a separate r
   const rest = mockRest([category, log]);
   const ctx = ctxOf(rest, state);
 
-  const p = await plan('mod-tiers', ctx);
+  const p = await planModMigration(ctx);
   assert.deepEqual(p.ops.map((o) => o.channel), [log.id, log.id, log.id]);
   assert.ok(p.ops.every((o) => o.body.deny === bits(P.SendMessages, P.SendMessagesInThreads)));
   assert.match(p.notes.join('\n'), /category Staff.*staff-log.*in it is protected/);
@@ -438,7 +441,7 @@ test('a synced Staff log blocks parent migration and undo even when a separate r
   category.permission_overwrites.push(ow(SMOD, allow, deny));
   log.permission_overwrites.push(ow(SMOD, allow, deny));
   state.modTiers = { records: { [kit.recordKey(category.id, SMOD)]: { status: 'written', allow, deny } } };
-  const u = await plan('mod-tiers-undo', ctx);
+  const u = await planModUndo(ctx);
   assert.deepEqual(u.ops, []);
   assert.match(u.notes.join('\n'), /category Staff.*staff-log.*in it is protected/);
   assert.deepEqual(rest.writes, []);
@@ -465,7 +468,7 @@ test('AutoMod migration patches only existing legacy exemptions and retains ever
     },
   };
   const ctx = ctxOf(rest, freshState());
-  const p = await plan('mod-tier-automod', ctx);
+  const p = await planAutomodMigration(ctx);
   assert.deepEqual(p.ops.map((o) => o.id), [rule.id]);
   assert.match(p.notes.join(' '), /full rule.*20-role limit/);
   const expected = { exempt_roles: [JMOD, SMOD, CHIEF, TEAM].sort() };
@@ -481,14 +484,14 @@ test('AutoMod migration patches only existing legacy exemptions and retains ever
   assert.deepEqual(rule.exempt_channels, ['901']);
   assert.deepEqual(rule.actions, [{ type: 1 }]);
   assert.deepEqual(unchanged.exempt_roles, [TEAM]);
-  assert.equal((await plan('mod-tier-automod', ctx)).ops.length, 0);
+  assert.equal((await planAutomodMigration(ctx)).ops.length, 0);
 
   roles.pop();
-  await assert.rejects(plan('mod-tier-automod', ctx), /pinned moderator rank is missing/);
-  await assert.rejects(plan('mod-tier-automod', { ...ctx, guildId: '42' }), /only for Horizon/);
+  await assert.rejects(planAutomodMigration(ctx), /pinned moderator rank is missing/);
+  await assert.rejects(planAutomodMigration({ ...ctx, guildId: '42' }), /only for Horizon/);
 });
 
-test('mod-tier-roles: only the tiers, only their permissions; Team, Founder and the rest are not in the plan', async () => {
+test('scoped role-definitions edits only the selected moderator tier permissions', async () => {
   const roles = [
     { id: JMOD, name: '🛡️ Mod', permissions: bits(P.ManageMessages), position: 5 },
     { id: SMOD, name: '🛡️ Senior Mod', permissions: '0', position: 6 },
@@ -497,10 +500,14 @@ test('mod-tier-roles: only the tiers, only their permissions; Team, Founder and 
     { id: 'kira', name: 'Kira', permissions: '8', position: 100, managed: true },
   ];
   const rest = { get: async (route) => (route === Routes.guildRoles(G) ? roles : route === Routes.guildMember(G, '1') ? { roles: ['kira'] } : null) };
-  const p = await plan('mod-tier-roles', ctxOf(rest, { roles: {} }));
-  assert.deepEqual(p.ops.map((o) => [o.id, Object.keys(o.body)]), [[JMOD, ['permissions']], [SMOD, ['permissions']]]);
-  assert.ok(p.notes.some((n) => /Chief of Mods.*not on the server; Kira never makes it/.test(n)));
-  assert.ok(!p.ops.some((o) => o.do === 'createRole'));
+  const ctx = ctxOf(rest, { roles: {} });
+  for (const roleId of [JMOD, SMOD]) {
+    const p = await plan('role-definitions', ctx, { roleId });
+    assert.deepEqual(p.ops.map((o) => [o.id, Object.keys(o.body)]), [[roleId, ['permissions']]]);
+  }
+  const missing = await plan('role-definitions', ctx, { roleId: MOD_TIERS.roles.chiefmod });
+  assert.ok(missing.notes.some((n) => /Chief of Mods.*not on the server; Kira never makes it/.test(n)));
+  assert.deepEqual(missing.ops, []);
 });
 
 test('Kira acting as Administrator never stands in for the member: a Mod is refused kick, ban, unban, lock, slowmode and quarantine', async () => {
