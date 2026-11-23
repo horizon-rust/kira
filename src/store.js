@@ -39,6 +39,7 @@ export function load() {
 // After a restore (src/admin.js) the process exits without writing its old state over the new files.
 let frozen = false;
 export const freeze = () => { frozen = true; };
+export const isFrozen = () => frozen;
 
 // /kira-setup (src/features/setupcmd.js) writes setup's keys from the bot: before it plans it takes them fresh from disk
 // (a CLI run may have changed them since), and its saves (`setup: true`) put its copy, then the newest, on disk.

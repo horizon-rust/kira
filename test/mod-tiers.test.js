@@ -121,6 +121,8 @@ const live = () => [
   { id: '914', name: 'appeal', type: 0, position: 16, permission_overwrites: [ow(G, '0', bits(P.SendMessages))] },
   // a Senior Mod's posting already there by hand (the same): only the Chief's is written
   { id: '915', name: 'rules', type: 0, position: 17, permission_overwrites: [ow(G, '0', bits(P.SendMessages)), ow(SMOD, bits(P.SendMessages, P.SendMessagesInThreads))] },
+  // a language chat as LAYOUT makes it: hidden, its language role and the Team see it: the language's room, copied
+  { id: '916', name: 'nederlands', type: 0, position: 18, permission_overwrites: [ow(G, '0', bits(P.ViewChannel)), ow('888', bits(P.ViewChannel)), ow(TEAM, bits(P.ViewChannel)), ow(LEGACY, bits(P.ViewChannel))] },
 ];
 
 // A server over REST: the channels, @everyone with View Channel, PUT and DELETE of one overwrite. `fail`: an error the
@@ -184,12 +186,13 @@ test('mod-tiers: the old role\'s overwrites go to the tiers, one overwrite per w
   assert.deepEqual(p.ops.filter((o) => o.channel === '915').map((o) => o.tier), ['chiefmod'], "a Senior Mod's own overwrite stays as it is");
   // a hidden language chat outside LAYOUT: all three see it, exactly as the old role did; nothing more in a private room
   for (const t of ['juniormod', 'seniormod', 'chiefmod']) assert.deepEqual(by[`904:${t}`], { type: 0, allow: bits(P.ViewChannel), deny: '0' }, t);
+  for (const t of ['juniormod', 'seniormod', 'chiefmod']) assert.deepEqual(by[`916:${t}`], { type: 0, allow: bits(P.ViewChannel), deny: '0' }, `a language chat the Team also sees: ${t}`);
   // review 2: nothing on the excluded channels, a Team-granted room, the category it is in, the beyond-tier grant,
   // a stage, #appeal, or over a tier's own overwrite
   for (const ch of [GOVERNANCE.channels.council, GOVERNANCE.channels.polls, ELECTIONS.channels.team, ARCHIVE_CATEGORY_ID, ...UNMANAGED_CHANNEL_IDS, '905', '906', '907', '909', '911', '912', '913', '914']) assert.ok(!p.ops.some((o) => o.channel === ch), ch);
   assert.ok(!p.ops.some((o) => o.channel === '908' && o.tier === 'seniormod'));
   assert.ok(p.ops.some((o) => o.channel === '908' && o.tier === 'juniormod'), 'the other tiers on that channel still get theirs');
-  for (const re of [/council .*left alone/, /horizon-team.*left alone/, /in-archive.*left alone/, /team-only.*Team or the council are granted it/,
+  for (const re of [/council .*left alone/, /horizon-team.*left alone/, /in-archive.*left alone/, /team-only.*only the Team or the council see it/,
     /category Mixed.*team-room.*in it is protected/, /hooks.*ManageWebhooks/, /pinned-by-hand.*seniormod already has an overwrite/, /stage.*not a text channel/, /appeal.*a person decides/]) assert.ok(p.notes.some((n) => re.test(n)), String(re));
   // every write: one tier's own overwrite, never the old role, @everyone or anyone else, and never View for a new room
   assert.ok(p.ops.every((o) => o.do === 'tierOverwrite' && [JMOD, SMOD, CHIEF].includes(o.role)));
@@ -204,7 +207,7 @@ test('review 2: every write is planned again from the live server first; a chang
   const get = (chs, id) => chs.find((c) => c.id === id);
   for (const [name, target, change] of [
     ["the old role's overwrite changed", '902', (chs) => { get(chs, '902').permission_overwrites.find((o) => o.id === LEGACY).allow = bits(P.ViewChannel); }],
-    ['a private channel in the category was granted to the Team', '901', (chs) => { get(chs, '904').parent_id = '901'; get(chs, '904').permission_overwrites.push(ow(TEAM, bits(P.ViewChannel))); }],
+    ['a private channel only the Team sees moved into the category', '901', (chs) => { get(chs, '906').parent_id = '901'; }],
     ['the channel moved into the Archive', '902', (chs) => { get(chs, '902').parent_id = ARCHIVE_CATEGORY_ID; }],
     ['the channel is #horizon-team now (setup bound it)', '904', (chs, state) => { state.channels.horizonteam = '904'; }],
     ['someone gave the tier an identical overwrite', '902', (chs) => { get(chs, '902').permission_overwrites.push(ow(JMOD, VIEW_SEND)); }],
@@ -243,8 +246,8 @@ test('review 3: the record is saved as pending before each PUT and as written af
   const out = await apply(second, ctxOf(rest, state, () => { throw new Error('disk full'); }));
   assert.match(out.failed.error, /disk full/);
   assert.equal(rest.writes.length, 1, 'nothing written without the record');
+  assert.deepEqual(Object.keys(state.modTiers.records), [key], 'and the unsaved record is not left in memory either');
   // Discord refused for sure (403): nothing written, the record goes
-  state.modTiers.records = { [key]: state.modTiers.records[key] };
   rest.fail = { error: http(403) };
   assert.match((await apply(second, ctxOf(rest, state))).failed.error, /403/);
   assert.equal(state.modTiers.records[kit.recordKey(p.ops[1].channel, p.ops[1].role)], undefined);
@@ -257,6 +260,7 @@ test('review 3: the record is saved as pending before each PUT and as written af
   const u = await plan('mod-tiers-undo', ctxOf(rest, state));
   assert.deepEqual(u.ops.map((o) => kit.recordKey(o.channel, o.role)), [key], 'only the one recorded as written');
   assert.ok(u.notes.some((n) => n.includes(`channel ${p.ops[2].channel}, role ${p.ops[2].role}: the write was interrupted`)));
+  assert.ok((await plan('mod-tiers', ctxOf(rest, state))).notes.some((n) => n.includes(`role ${p.ops[2].role}: the write was interrupted`)), 'shown in the forward plan too');
 });
 
 test('review 3: the undo removes only what Kira recorded as written and still finds exactly so; never somebody else\'s identical overwrite', async () => {
@@ -278,8 +282,10 @@ test('review 3: the undo removes only what Kira recorded as written and still fi
   assert.equal((await plan('mod-tiers', ctxOf(rest, state))).ops.length, 0, 'nothing left to do');
   // a tier overwrite changed by hand; and the staff category became protected (a Council grant on a private channel in it)
   channels.find((c) => c.id === '903').permission_overwrites.find((o) => o.id === SMOD).allow = bits(P.SendMessages);
-  channels.find((c) => c.id === '904').parent_id = '901';
-  channels.find((c) => c.id === '904').permission_overwrites.push(ow(COUNCIL, bits(P.ViewChannel)));
+  const de = channels.find((c) => c.id === '904');
+  de.parent_id = '901';
+  de.permission_overwrites = de.permission_overwrites.filter((o) => o.id !== '777');
+  de.permission_overwrites.push(ow(COUNCIL, bits(P.ViewChannel)));
   const u = await plan('mod-tiers-undo', ctxOf(rest, state));
   assert.ok(u.notes.some((n) => /server-chat.*changed since Kira wrote it/.test(n)));
   assert.ok(u.notes.some((n) => /category Staff.*left alone.*deutsch.*in it is protected/.test(n)));
@@ -352,6 +358,9 @@ test('mod-tiers and the layout agree: on LAYOUT\'s channels, what the step copie
     const { c, g } = spec(key);
     const wanted = overwrites({ everyone: G, kira: '1', owner: '2', roles }, c, g.staff);
     const ch = { id: '1', name: key, type: 0, permission_overwrites: [...wanted.filter((o) => o.id === G).map((o) => ({ id: G, type: 0, allow: bits(...(o.allow ?? [])), deny: bits(...(o.deny ?? [])) })), ow(LEGACY, allow)] };
+    // the whole layout ACL plus the old role: no LAYOUT room is protected (a language chat or #appeal the Team also sees)
+    const full = { ...ch, permission_overwrites: [...wanted.map((o) => ({ id: o.id, type: o.type ?? 0, allow: bits(...(o.allow ?? [])), deny: bits(...(o.deny ?? [])) })), ow(LEGACY, allow)] };
+    assert.equal(kit.protection(full, { guildId: G, teamish: [TEAM, COUNCIL], tiers: MOD_TIERS.roles, staff: new Set(g.staff ? ['1'] : []) }), null, key);
     for (const [tier, id] of Object.entries(MOD_TIERS.roles)) {
       const layoutWants = wanted.find((o) => o.id === id);
       const want = layoutWants ? { allow: bits(...(layoutWants.allow ?? [])), deny: bits(...(layoutWants.deny ?? [])) } : null;

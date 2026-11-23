@@ -481,10 +481,11 @@ async function tierScope(ctx) {
 async function planModTiers(ctx) {
   const { ops, notes } = modTiers.planTransition({ ...await tierScope(ctx), tiers: modTiers.tierIds(ctx.state.roles, ctx.guildId) });
   for (const o of ops) o.fp = { do: o.do, channel: o.channel, role: o.role, body: o.body, expect: o.expect };
+  notes.push(...modTiers.unsure(ctx.state.modTiers?.records ?? {}));
   return Object.assign(ops, { notes });
 }
 async function planModTiersUndo(ctx) {
-  const { ops, notes } = modTiers.planUndo({ ...await tierScope(ctx), records: ctx.state.modTiers?.records ?? {} });
+  const { ops, notes } = modTiers.planUndo({ ...await tierScope(ctx), records: ctx.state.modTiers?.records ?? {}, tiers: modTiers.tierIds(ctx.state.roles, ctx.guildId) });
   for (const o of ops) o.fp = { do: o.do, channel: o.channel, role: o.role, written: o.written };
   return Object.assign(ops, { notes });
 }
@@ -601,19 +602,23 @@ async function run(o, ctx, made, part) {
       if (!again.some((x) => JSON.stringify(x.fp) === JSON.stringify(o.fp))) throw new Error("not in a fresh plan any more (the channel, its category or Kira's record changed): not changed; run the step again for a new plan");
       const key = modTiers.recordKey(o.channel, o.role);
       const records = ((state.modTiers ??= {}).records ??= {});
+      const prev = records[key];
+      const back = () => { if (prev) records[key] = prev; else delete records[key]; };
+      // The intent first: saved, or nothing is sent (and the record is as it was, in memory too).
+      const intent = (label, change) => part(label, () => { change(); try { return ctx.save(); } catch (e) { back(); throw e; } });
       // Discord refused for sure (a 4xx): nothing changed, the record goes back. Anything else (a timeout, a 5xx, a crash)
-      // leaves it pending or removing, which the undo leaves to a person.
-      const refused = (e, back) => {
-        if (e?.status >= 400 && e.status < 500) { back(); try { ctx.save(); } catch { /* the record stays as it was on disk: still safe */ } }
+      // leaves it pending or removing, which neither step acts on again: a person checks it.
+      const refused = (e) => {
+        if (e?.status >= 400 && e.status < 500) { back(); try { ctx.save(); } catch { /* on disk it stays pending or removing: still safe */ } }
         throw e;
       };
       if (o.do === 'tierOverwrite') {
-        await save("recorded in Kira's state as pending", () => { records[key] = { allow: o.body.allow, deny: o.body.deny, status: 'pending', at: new Date().toISOString() }; });
-        await write('written', () => rest.put(Routes.channelPermission(o.channel, o.role), { body: o.body, reason: 'kira-setup mod-tiers' })).catch((e) => refused(e, () => { delete records[key]; }));
+        await intent("recorded in Kira's state as pending", () => { records[key] = { allow: o.body.allow, deny: o.body.deny, status: 'pending', at: new Date().toISOString() }; });
+        await write('written', () => rest.put(Routes.channelPermission(o.channel, o.role), { body: o.body, reason: 'kira-setup mod-tiers' })).catch(refused);
         return save('recorded as written (for mod-tiers-undo)', () => { records[key].status = 'written'; });
       }
-      await save("recorded in Kira's state as being removed", () => { records[key].status = 'removing'; });
-      await write('removed', () => rest.delete(Routes.channelPermission(o.channel, o.role), { reason: 'kira-setup mod-tiers-undo' })).catch((e) => refused(e, () => { records[key].status = 'written'; }));
+      await intent("recorded in Kira's state as being removed", () => { records[key] = { ...records[key], status: 'removing' }; });
+      await write('removed', () => rest.delete(Routes.channelPermission(o.channel, o.role), { reason: 'kira-setup mod-tiers-undo' })).catch(refused);
       return save("removed from Kira's state", () => { delete records[key]; });
     }
     case 'seat': {
