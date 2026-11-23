@@ -1,7 +1,7 @@
 // What `npm run setup` (src/setup.js) and `/kira-setup` (src/features/setupcmd.js) both build from config.js: a
 // channel's settings, the Onboarding body, Kira's own text posts. Pure: no Discord connection, nothing runs on import.
 import { ChannelType, ForumLayoutType, SortOrderType, ChannelFlags, EmbedBuilder } from 'discord.js';
-import { COLOR, RULES, RULES_FOOTER, LAYOUT, PINS, HOWTO, DEFAULT_CHANNELS, RETIRED_DEFAULT_IDS, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_ID } from './config.js';
+import { COLOR, RULES, RULES_FOOTER, LAYOUT, PINS, HOWTO, GUILD_ID, HORIZON_GUILD_ID, DEFAULT_CHANNELS, RETIRED_DEFAULT_IDS, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_ID } from './config.js';
 import { linkify, faqMessages, channelTopic, startPost, linkRows } from './texts.js';
 import { keepQuarantine, forumTags, requiresTag } from './layout-diff.js';
 
@@ -29,11 +29,11 @@ export function channelData({ spec, cat, ch, state, overwrites, existing = [], q
 // Onboarding PUT replaces the whole document. GET nests each option's emoji.
 // Preserve the live prompts and their IDs so existing members keep their answers.
 export const hasOnboarding = (current) => current.enabled || current.prompts.length > 0 || current.default_channel_ids.length > 0;
-export function onboardingBody(state, id, current) {
+export function onboardingBody(state, id, current, guildId = GUILD_ID) {
   if (current && hasOnboarding(current)) {
     const prompts = current.prompts.map(({ options, ...prompt }) => ({
       ...prompt,
-      options: options.filter((o) => !(prompt.title === 'Want to be pinged?' && o.title === 'New videos')).map(({ emoji, ...option }) => {
+      options: options.filter((o) => !(guildId === HORIZON_GUILD_ID && prompt.title === 'Want to be pinged?' && o.title === 'New videos')).map(({ emoji, ...option }) => {
         if (emoji) Object.assign(option, { emoji_id: emoji.id, emoji_name: emoji.name, emoji_animated: emoji.animated });
         if (option.channel_ids.includes(FORMER_HORIZON_CHAT_ID)) {
           if (state.channels.general !== GENERAL_CHAT_ID) throw new Error('Onboarding needs the recorded general-chat channel to redirect horizon-chat');

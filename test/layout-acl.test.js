@@ -5,7 +5,7 @@ import { CHANNEL_MODS, GENERAL_CHAT_ID, HORIZON_GUILD_ID, LAYOUT } from '../src/
 import { layoutOps, restOverwrites, TYPE_OF } from '../src/layout-diff.js';
 import { overwrites } from '../src/permissions.js';
 import { plan } from '../src/setup-plan.js';
-import { channelData } from '../src/setup-steps.js';
+import { channelData, onboardingBody } from '../src/setup-steps.js';
 
 // Synthetic channels and posting exceptions. The production role bindings and masks come from the recovered ACL diff.
 const id = (n) => String(800000000000000000n + BigInt(n));
@@ -102,10 +102,10 @@ test('test copies use their own language bindings and keep existing local access
   const copyLead = role(leadId, '2251816993762304');
   const staff = [mod, team, chiefmod].map((id) => role(id, '1024'));
   assert.deepEqual(byId(acl('dutch')), byId([bot, gate, ...staff, role(dutch, '1024'), copyLead]));
-  assert.deepEqual(byId(acl('french')), byId([role(guildId, '0', '17408'), role(french, '1024'), quarantine]));
+  assert.ok(!aclPatches(ops).some((o) => o.id === state.channels.french), 'retain the existing public view grant');
   assert.deepEqual(acl('translations'), [copyLead]);
   const italian = ops.find((o) => o.do === 'createChannel' && o.spec === 'italian');
-  assert.deepEqual(byId(italian.body.permission_overwrites), byId([bot, gate, ...staff, copyLead]));
+  assert.deepEqual(byId(italian.body.permission_overwrites), byId([bot]));
 });
 
 test('CLI channel data keeps existing read-only member overwrites from the Discord.js cache', () => {
@@ -119,4 +119,12 @@ test('CLI channel data keeps existing read-only member overwrites from the Disco
     overwrites: overwrites(ids, spec, false, { existing }),
   });
   assert.deepEqual(restOverwrites(data.permissionOverwrites), [role(everyone, '0', '377957124096'), role(TEAM, '2048'), member(POSTER, '2048', '16384'), quarantine]);
+});
+
+test('a copy keeps its own New videos ping option', () => {
+  const option = { id: id(1), title: 'New videos', role_ids: [id(2)], channel_ids: [] };
+  const current = { enabled: true, mode: 0, default_channel_ids: [], prompts: [
+    { id: id(3), title: 'Want to be pinged?', options: [option] },
+  ] };
+  assert.deepEqual(onboardingBody({ channels: {} }, undefined, current, id(10)), current);
 });

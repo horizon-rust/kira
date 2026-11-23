@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ChannelType } from 'discord.js';
+import { ChannelType, PermissionsBitField } from 'discord.js';
 import { sortForClear, oldestId, batches, clearAllowed, clearLine, BULK_MAX_AGE_MS } from '../src/clear-kit.js';
-import { CLEAR, LAYOUT, MOD, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_ID, UNMANAGED_CHANNEL_IDS } from '../src/config.js';
+import { CLEAR, LAYOUT, MOD, HORIZON_GUILD_ID, GOVERNANCE, GENERAL_CHAT_ID, FORMER_HORIZON_CHAT_ID, UNMANAGED_CHANNEL_IDS } from '../src/config.js';
 
 const H = 3_600_000, D = 24 * H;
 const now = Date.parse('2026-10-28T12:00:00Z');
@@ -93,4 +93,23 @@ test('chat clear: one line for #mod-log', () => {
   assert.equal(clearLine([['10', { deleted: 1234, pinned: 2, failed: 0 }], ['11', { deleted: 5, pinned: 1, failed: 3 }]], 24),
     'Older than 24 h: <#10> 1,234 deleted · <#11> 5 deleted (3 failed) · 3 pinned kept');
   assert.equal(clearLine([], 24), 'Older than 24 h: no channel');
+});
+
+test('quarantine setup protects a public retired channel and leaves its Team-only archive ACL intact', async () => {
+  const { _test: { hide } } = await import('../src/features/modcases.js');
+  const { isTeamArchive } = await import('../src/permissions.js');
+  const view = new PermissionsBitField(['ViewChannel']), none = new PermissionsBitField();
+  const role = (id, allow, deny) => [id, { id, allow, deny }];
+  for (const id of UNMANAGED_CHANNEL_IDS) {
+    const writes = [];
+    const cache = new Map([role(GOVERNANCE.roles.team, view, none)]);
+    const channel = { id, permissionOverwrites: { cache, create: (...args) => writes.push(args) } };
+    assert.equal(await hide(channel, 'quarantine'), true);
+    cache.set(...role(HORIZON_GUILD_ID, none, view));
+    assert.equal(await hide(channel, 'quarantine'), false);
+    assert.equal(isTeamArchive({ id: 'thread', parentId: id, isThread: () => true, parent: channel }), true);
+    cache.set(...role('another-role', view, none));
+    assert.equal(isTeamArchive(channel), false);
+    assert.equal(writes.length, 1);
+  }
 });

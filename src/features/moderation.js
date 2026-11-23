@@ -4,7 +4,7 @@ import {
   SlashCommandBuilder, ContextMenuCommandBuilder, ApplicationCommandType, PermissionFlagsBits as P,
   MessageFlags, GuildVerificationLevel, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
 } from 'discord.js';
-import { GUILD_ID, OWNER_ID, MOD, LAYOUT, AI, RULES, UNMANAGED_CHANNEL_IDS, channelBinding } from '../config.js';
+import { GUILD_ID, OWNER_ID, MOD, LAYOUT, AI, RULES, isRetiredChannel, channelBinding } from '../config.js';
 import { client, state, save, channel, isStaff, clip, ago, modlog, parseDuration, human, quietDeletes } from '../core.js';
 import { linkify } from '../texts.js';
 import * as kiraAi from './ai.js';
@@ -151,7 +151,7 @@ export const handlers = {
     return i.reply(ephemeral(`Unbanned ${id} (if they were banned).`));
   },
   async purge(i) {
-    if ([i.channel.id, i.channel.parentId].some((id) => UNMANAGED_CHANNEL_IDS.has(id))) return i.reply(ephemeral('This channel is outside chat cleanup.'));
+    if (isRetiredChannel(i.channel)) return i.reply(ephemeral('This channel is outside chat cleanup.'));
     const count = i.options.getInteger('count');
     const only = i.options.getUser('member');
     await i.deferReply({ flags: MessageFlags.Ephemeral });
@@ -584,12 +584,12 @@ export function setup() {
   });
   client.on('messageDelete', async (msg) => {
     if (quietDeletes.delete(msg.id)) return; // a chat clear
-    if (msg.guildId !== GUILD_ID || msg.author?.bot || msg.partial || [state.channels.modlog, state.channels.reports].includes(msg.channelId)) return;
+    if (isRetiredChannel(msg.channel) || msg.guildId !== GUILD_ID || msg.author?.bot || msg.partial || [state.channels.modlog, state.channels.reports].includes(msg.channelId)) return;
     const files = msg.attachments.map((a) => a.name).join(', ');
     await modlog('🗑️ Message deleted', `<@${msg.author.id}> in <#${msg.channelId}>:\n${clip(msg.content)}${files ? `\n📎 ${files}` : ''}`);
   });
   client.on('messageUpdate', async (before, after) => {
-    if (after.guildId !== GUILD_ID || after.author?.bot || before.partial || before.content === after.content) return;
+    if (isRetiredChannel(after.channel) || after.guildId !== GUILD_ID || after.author?.bot || before.partial || before.content === after.content) return;
     await modlog('✏️ Message edited', `<@${after.author.id}> in <#${after.channelId}> · [jump](${after.url})`, 0x5aa9ff,
       [{ name: 'Before', value: clip(before.content) }, { name: 'After', value: clip(after.content) }]);
   });

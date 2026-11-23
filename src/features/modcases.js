@@ -19,7 +19,7 @@ import { randomBytes } from 'node:crypto';
 import { GUILD_ID, OWNER_ID, LAYOUT, LINKS } from '../config.js';
 import { client, state, save, channel, isStaff, clip, modlog, parseDuration } from '../core.js';
 import { findChannel } from '../layout-diff.js';
-import { overwrites } from '../permissions.js';
+import { overwrites, isTeamArchive } from '../permissions.js';
 import { failures } from '../staff-http.js';
 import * as kit from '../modcase-kit.js';
 import { liftStrike } from '../spam-kit.js';
@@ -193,7 +193,7 @@ export async function unquarantine(userId, { by, reason, about = null }) {
 const DENY = { ViewChannel: false, SendMessages: false, SendMessagesInThreads: false, CreatePublicThreads: false, CreatePrivateThreads: false, AddReactions: false, Connect: false, Speak: false };
 // The one overwrite the Quarantined role needs on each channel; added where it's missing, nothing else touched.
 async function hide(ch, qid) {
-  if (!ch?.permissionOverwrites || ch.isThread?.() || ch.id === channel('appeal')?.id) return false;
+  if (!ch?.permissionOverwrites || isTeamArchive(ch) || ch.isThread?.() || ch.id === channel('appeal')?.id) return false;
   if (ch.permissionOverwrites.cache.has(qid)) return false;
   await ch.permissionOverwrites.create(qid, DENY, { reason: 'the 🔒 Quarantined role sees only #appeal' });
   return true;
@@ -700,6 +700,6 @@ export function setup() {
   setInterval(() => remind().catch((e) => console.error('appeal reminders', e.message)), 15 * kit.MIN).unref?.();
 }
 
-export const _test = { mc, exp, onAudit, applyDecision, routes, ensure };
+export const _test = { mc, exp, onAudit, applyDecision, routes, ensure, hide };
 // Exported for the counters in staff.js (appeal threads in #mod-mail are not mod-mail conversations).
 export const isAppealThread = (thread) => /^⚖️/u.test(thread?.name ?? '');

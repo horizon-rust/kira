@@ -146,6 +146,8 @@ export const FORMER_HORIZON_CHAT_ID = '1559242412121919620';
 // These channels keep their history and are managed outside Kira's layout.
 export const UNMANAGED_CHANNEL_IDS = new Set([FORMER_HORIZON_CHAT_ID, '1559251825683730614']);
 
+export const isRetiredChannel = (ch) => UNMANAGED_CHANNEL_IDS.has(ch?.id) || UNMANAGED_CHANNEL_IDS.has(ch?.parentId);
+
 // Horizon's general chat has a fixed identity. A separate guild can still set up and use its own chat.
 export function channelBinding(channels, key) {
   if (key === 'horizonchat' || key === 'ludovic') return undefined;

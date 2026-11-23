@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { safeError } from './safe-error.js';
 import { Routes, ChannelType } from 'discord.js';
-import { LAYOUT, ROLES, HOWTO, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG } from './config.js';
+import { LAYOUT, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG } from './config.js';
 import * as gk from './governance-kit.js';
 import * as ageKit from './age-kit.js';
 import * as contributorKit from './contributor-kit.js';
@@ -300,7 +300,7 @@ async function planOnboarding(ctx) {
     checkRoleIds(ctx, ONBOARDING_ROLES, 'the Onboarding');
   }
   let n = 0;
-  const want = onboardingBody({ channels: resolved, roles: ctx.state.roles }, () => String(1n << 40n | BigInt(n++)), current);
+  const want = onboardingBody({ channels: resolved, roles: ctx.state.roles }, () => String(1n << 40n | BigInt(n++)), current, ctx.guildId);
   const name = (id) => `#${live.find((c) => c.id === id)?.name ?? id}`;
   const have = new Set(current?.default_channel_ids ?? []), wanted = new Set(want.default_channel_ids);
   const lines = [
@@ -310,7 +310,7 @@ async function planOnboarding(ctx) {
   if (hasOnboarding(current)) {
     for (const prompt of current.prompts) {
       for (const option of prompt.options) {
-        if (prompt.title === 'Want to be pinged?' && option.title === 'New videos') lines.push('remove "New videos" from "Want to be pinged?"');
+        if (ctx.guildId === HORIZON_GUILD_ID && prompt.title === 'Want to be pinged?' && option.title === 'New videos') lines.push('remove "New videos" from "Want to be pinged?"');
         else if (option.channel_ids.includes(FORMER_HORIZON_CHAT_ID)) lines.push(`"${prompt.title}" → "${option.title}": redirect horizon-chat to general-chat`);
       }
     }

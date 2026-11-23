@@ -2,11 +2,22 @@
 // `ids`: { everyone, mod, kira, owner, roles } (the IDs of @everyone, 🛡️ Mod, Kira, Ludovic, and state.roles by key).
 // `existing`: current channel overwrites, including an empty list when the channel already exists.
 import { PermissionFlagsBits as P, OverwriteType } from 'discord.js';
-import { CHANNEL_MODS, GOVERNANCE, HORIZON_GUILD_ID, LANGUAGE_ROLES } from './config.js';
+import { CHANNEL_MODS, GOVERNANCE, HORIZON_GUILD_ID, LANGUAGE_ROLES, isRetiredChannel } from './config.js';
 import { restOverwrites } from './layout-diff.js';
 
 const role = (id, extra) => ({ id, type: OverwriteType.Role, ...extra });
 const leadPermissions = [P.ViewChannel, P.SendMessages, P.ManageMessages, P.ReadMessageHistory, P.MentionEveryone, P.ManageThreads, P.PinMessages];
+
+// Until staff restrict the retired channel, ordinary messages there still receive moderation.
+export function isTeamArchive(channel) {
+  if (!isRetiredChannel(channel)) return false;
+  const ch = channel.isThread?.() ? channel.parent : channel;
+  const acl = ch?.permissionOverwrites?.cache;
+  const team = GOVERNANCE.roles.team;
+  return !!acl?.get(HORIZON_GUILD_ID)?.deny.has(P.ViewChannel)
+    && !!acl.get(team)?.allow.has(P.ViewChannel)
+    && [...acl.values()].every((o) => o.id === team || !o.allow.has(P.ViewChannel));
+}
 
 export function overwrites(ids, spec, staffCategory, { existing, mods } = {}) {
   const { everyone, mod, kira, owner, roles = {} } = ids;
@@ -36,21 +47,16 @@ export function overwrites(ids, spec, staffCategory, { existing, mods } = {}) {
     ow.splice(0, 1, role(lead, { allow: leadPermissions }));
   } else if (Object.hasOwn(LANGUAGE_ROLES, spec.key)) {
     const language = (horizon ? LANGUAGE_ROLES : roles)[spec.key];
-    // Copies can have their own language roles without a stored binding. Keep their access while denying public view.
-    if (!language && existing) {
-      const current = restOverwrites(existing);
-      const base = current.find((o) => o.id === everyone);
-      return [
-        role(everyone, { allow: BigInt(base?.allow ?? 0) & ~P.ViewChannel, deny: BigInt(base?.deny ?? 0) | P.ViewChannel }),
-        ...current.filter((o) => o.id !== everyone),
-      ];
+    // Until a copy binds a local language role, retain its current access. New channels use ordinary public access.
+    if (!language && existing) return restOverwrites(existing);
+    if (language) {
+      const staff = horizon ? GOVERNANCE.roles : { ...roles, mod };
+      ow.push(
+        role(everyone, { deny: [P.ViewChannel] }),
+        ...[staff.mod, staff.team, staff.chiefmod, language].filter(Boolean).map((id) => role(id, { allow: [P.ViewChannel] })),
+      );
+      if (lead) ow.push(role(lead, { allow: leadPermissions }));
     }
-    const staff = horizon ? GOVERNANCE.roles : { ...roles, mod };
-    ow.push(
-      role(everyone, { deny: [P.ViewChannel] }),
-      ...[staff.mod, staff.team, staff.chiefmod, language].filter(Boolean).map((id) => role(id, { allow: [P.ViewChannel] })),
-    );
-    if (lead) ow.push(role(lead, { allow: leadPermissions }));
   } else if (spec.denyEmbeds) {
     ow.push(role(everyone, { deny: [P.EmbedLinks] }));
   } else if (spec.members) {

@@ -3,8 +3,9 @@
 // new host. PORT or KIRA_HTTP_PORT: where the MCP server listens (HOST: on which address, 0.0.0.0 by default);
 // none, no server.
 import { MessageFlags, MessageType } from 'discord.js';
-import { LAYOUT, GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE } from './config.js';
+import { LAYOUT, GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, VIDEOS, RELEASE_REPOS, ONE_OFFS, COLOR, WORK, AGENTS, GITHUB, ORG, OWNER_ID, GOVERNANCE, isRetiredChannel } from './config.js';
 import { client, state, save, channel } from './core.js';
+import { isTeamArchive } from './permissions.js';
 import { safeError } from './safe-error.js';
 import { newReleases } from './feeds.js';
 import { deliver, launcherChannel } from './releases.js';
@@ -201,6 +202,7 @@ client.on('interactionCreate', async (i) => {
   const run = handlers[i.commandName];
   if (!run) return;
   try {
+    if (isRetiredChannel(i.channel)) return i.reply({ content: 'Use a managed channel for Kira commands.', flags: MessageFlags.Ephemeral });
     await run(i);
   } catch (e) {
     // Never the error itself: a discord.js error carries the request URL, and an interaction's holds its token.
@@ -213,8 +215,10 @@ client.on('interactionCreate', async (i) => {
 client.on('messageCreate', async (msg) => {
   if (msg.author.bot || msg.guildId !== GUILD_ID) return;
   try {
+    if (isTeamArchive(msg.channel)) return;
     if (await moderation.moderate(msg)) return; // removed: no XP, no thread
     if (await batchmod.onMessage(msg)) return; // read in its channel's next window; `undo case #N` from a mod
+    if (isRetiredChannel(msg.channel)) return;
     await levels.onMessage(msg);
     if (await kiraAi.onMessage(msg)) return; // a question to Kira (when KIRA_AI is on)
     if (await hub.onMessage(msg)) return; // "@Kira <verb>"

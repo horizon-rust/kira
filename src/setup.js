@@ -292,7 +292,7 @@ async function onboarding(guild) {
   if (!APPLY && hasOnboarding(current)) return log('onboarding: left as it is');
   let n = 0;
   const id = () => String(((BigInt(Date.now()) - 1420070400000n) << 22n) + BigInt(n++));
-  const body = onboardingBody(state, id, current);
+  const body = onboardingBody(state, id, current, guild.id);
   await client.rest.put(Routes.guildOnboarding(guild.id), { body });
   log('onboarding:', body.prompts.length, 'questions');
 }
