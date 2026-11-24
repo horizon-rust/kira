@@ -339,7 +339,8 @@ export const LAYOUT = [
 export const HOWTO = { name: '📌 How to post here: read me first', tag: ['📌', 'read me', true], mention: 'the 📌 **How to post here** post' };
 
 // What everyone sees in the channel list from the start; the Onboarding answers add the rest.
-export const DEFAULT_CHANNELS = ['welcome', 'rules', 'honeypot', 'faq', 'announcements', 'contributors', 'horizonbugs', 'horizonsupport', 'horizonideas', 'showcase', 'releases', 'updates', 'general', 'halloffame', 'memes', 'botcommands'];
+// `#🚫・no-text` (honeypot) is intentionally omitted so humans don't see it in their sidebar while scam bots still hit it via the public API.
+export const DEFAULT_CHANNELS = ['welcome', 'rules', 'faq', 'announcements', 'contributors', 'horizonbugs', 'horizonsupport', 'horizonideas', 'showcase', 'releases', 'updates', 'general', 'halloffame', 'memes', 'botcommands'];
 
 // Existing Onboarding is managed in Discord. Retire only these verified defaults.
 export const RETIRED_DEFAULT_IDS = [
