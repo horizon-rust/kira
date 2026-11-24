@@ -151,6 +151,7 @@ export const MOD_TIERS = {
 // Archived on 2026-11-23 too (private, in Archive): #new-members, #discord-updates, #roadmap-suggestions, #agent-log.
 
 const LINK_OR_FILE = 'a file or a link';
+const HARDWARE_RE = /\b(os|windows|win\s?\d+|linux|mac|macos|osx|ubuntu|arch|fedora|debian|steamos|nixos|bazzite|gpu|cpu|ram|specs?|nvidia|amd|intel|radeon|geforce|rtx|gtx|rx\s?\d{3,4}|ryzen|core\s*i[3579]|i[3579]-?\d{3,5}|apple\s*m[1-5]|m[1-5]\s*(?:pro|max|ultra)?)\b/i;
 
 // #staff-log (made by hand): Discord's "Community Updates" channel, since #discord-updates was archived (2026-11-23).
 export const STAFF_LOG_CHANNEL_ID = '1569665379112853547';
@@ -217,21 +218,21 @@ export const LAYOUT = [
         key: 'horizonsupport', name: '🆘・support', aka: ['horizon-support'], type: 'forum', helpers: ['support'], replies: 'helpers', done: '✅ solved',
         topic: 'Help with Horizon: it won\'t start, it runs slowly, the launcher, sign-in, multiplayer. One post per problem, with the template. Kira gives a first answer, 🤝 Support helps.',
         tags: [['🚀', 'launcher'], ['⛔', "can't start"], ['⚡', 'performance'], ['👤', 'account'], ['🌐', 'multiplayer'], ['❓', 'other'], ['✅', 'solved', true]],
-        guide: 'Something not working? Ask here: Horizon or the launcher won\'t start or install, it runs slowly, sign-in fails, you can\'t join a server. **One problem per post**, and **search first**: someone may have had the same one. Title: the problem in a few words ("Black screen after Play on Windows 11"). Pick a tag. Kira may give a first answer from the FAQ and Horizon\'s docs; then a 🤝 Support member or a mod helps you. Only you and 🤝 Support write in your post. Solved? Type `/done` in it. A bug you can make happen again, with the steps, goes in #bugs instead.',
-        template: '**What\'s wrong:**\n**What I tried:**\n**Game build / launcher version:** the Nightly next to the instance in the launcher / the launcher\'s version, bottom left\n**OS, CPU, GPU:**\n**Log:** attach latest.log (launcher → Open logs folder)\n**Official Horizon builds only:** release, Nightly, or main. Fork builds are not supported here.\n+ a screenshot if you have one',
+        guide: '**Official Horizon builds only** (release, Nightly, or `horizon-rust/horizon` `main` — third-party forks are not supported here). Something not working? Ask here: Horizon or the launcher won\'t start or install, it runs slowly, sign-in fails, you can\'t join a server. **One problem per post**, and **search first**: someone may have had the same one. Title: the problem in a few words ("Black screen after Play on Windows 11"). Pick a tag. Kira may give a first answer from the FAQ and Horizon\'s docs; then a 🤝 Support member or a mod helps you. Only you and 🤝 Support write in your post. Solved? Type `/done` in it. A bug you can make happen again, with the steps, goes in #bugs instead.',
+        template: '**What\'s wrong:**\n**What I tried:**\n**Game build / launcher version:** the Nightly next to the instance in the launcher / the launcher\'s version, bottom left\n**OS, CPU, GPU:**\n**Log:** attach latest.log (launcher → Open logs folder)\n+ a screenshot if you have one',
         // Lag or low FPS (2026-11-22): its own template, in the same post check (it starts with "What's wrong" and has the
         // system line). Shown after the main one in the guide, the how-to post and the forum's post guidelines.
         templates: [['Lag or low FPS? Use this one, and tag it ⚡ performance', '**What\'s wrong:** lag or low FPS\n**Where it lags:** menu / loading a world / in the world\n**FPS:** the F3 number, or "unplayable"\n**Settings:** render distance, fullscreen or window, any shader or resource pack\n**Game build / launcher version:**\n**OS, CPU, GPU, RAM:**\n**Laptop on battery, or two GPUs?**\n+ latest.log']],
-        check: { min: 40, needs: [["What's wrong", /what'?s wrong|wrong|problem|issue/i], ['OS, CPU, GPU', /\b(os|windows|linux|mac|macos|gpu|nvidia|amd|intel|radeon|geforce)\b/i]] },
+        check: { min: 40, needs: [["What's wrong", /what'?s wrong|wrong|problem|issue|crash|error|lag|fps|won'?t|can'?t|cannot|fail|stuck|help|broken|not working|black screen|login|sign[\s-]?in/i], ['OS, CPU, GPU', HARDWARE_RE]] },
       },
       {
         key: 'horizonbugs', name: '🐞・bugs', aka: ['horizon-bugs'], type: 'forum',
         // Ludovic, 2026-10-30: confirmed, reproducible bugs only; "I can't start or play" goes to #support.
         topic: 'Reproducible bugs in the game or the launcher: something that goes wrong every time you do the same thing. One bug per post, with the template. Can\'t start or play, or need help? #support. Search first: if it\'s already reported, add your details in that post.',
         tags: [['💥', 'crash'], ['🖼️', 'rendering'], ['🎮', 'gameplay'], ['🌍', 'world gen'], ['⚡', 'performance'], ['🔊', 'sound'], ['🖥️', 'install / launch'], ['🔍', 'confirmed', true], ['🔁', 'duplicate', true], ['✅', 'fixed', true], ['📝', 'via /report', true]],
-        guide: 'For **bugs you can make happen again** in the game or the launcher, with the steps. Horizon won\'t start, runs slowly, sign-in fails, or you\'re not sure it\'s a bug? Ask in #support: posts here that are requests for help are pointed there. One bug per post. **Search first**: if someone already reported it, reply in their post instead. Update first: the launcher installs the newest Nightly by itself, and many bugs are already fixed there. Title: what\'s broken, in a few words ("Water renders black on AMD"). Pick a tag. Kira checks that the template is filled in; posts without it are closed after an hour. Each post becomes a GitHub issue, and you are pinged here when it is answered or fixed. `/report` (anywhere) opens a form that makes the post for you.',
-        template: '**What I did:** the steps that make it happen, one per line\n**What happened:**\n**What I expected:**\n**Does it happen every time?**\n**Game build / launcher version:** as the game shows it (Nightly <date> · <commit>) / the launcher\'s version, bottom left\n**OS, CPU, GPU:**\n**Log:** attach latest.log (launcher → Open logs folder)\n**Official Horizon builds only:** release, Nightly, or main. Fork builds are not triaged here.\n+ a screenshot or a video if you have one',
-        check: { min: 80, needs: [['What I did', /what i did|steps/i], ['What happened', /what happened|happen/i], ['What I expected', /expect/i], ['OS, CPU, GPU', /\b(os|windows|linux|mac|macos|gpu|nvidia|amd|intel|radeon|geforce)\b/i]] },
+        guide: '**Official Horizon builds only** (release, Nightly, or `horizon-rust/horizon` `main` — third-party forks are not triaged here). For **bugs you can make happen again** in the game or the launcher, with the steps. Horizon won\'t start, runs slowly, sign-in fails, or you\'re not sure it\'s a bug? Ask in #support: posts here that are requests for help are pointed there. One bug per post. **Search first**: if someone already reported it, reply in their post instead. Update first: the launcher installs the newest Nightly by itself, and many bugs are already fixed there. Title: what\'s broken, in a few words ("Water renders black on AMD"). Pick a tag. Kira checks that the template is filled in; posts without it are closed after an hour. Each post becomes a GitHub issue, and you are pinged here when it is answered or fixed. `/report` (anywhere) opens a form that makes the post for you.',
+        template: '**What I did:** the steps that make it happen, one per line\n**What happened:**\n**What I expected:**\n**Does it happen every time?**\n**Game build / launcher version:** as the game shows it (Nightly <date> · <commit>) / the launcher\'s version, bottom left\n**OS, CPU, GPU:**\n**Log:** attach latest.log (launcher → Open logs folder)\n+ a screenshot or a video if you have one',
+        check: { min: 80, needs: [['What I did', /what i did|steps|repro(duce)?/i], ['What happened', /what happened|happen|actual|crash(es|ed|ing)?|freez(e|es|ing)|froze/i], ['What I expected', /expect|should\b/i], ['OS, CPU, GPU', HARDWARE_RE]] },
       },
       {
         key: 'horizonideas', name: '💡・suggestions', aka: ['horizon-ideas'], type: 'forum', react: ['👍', '👎'],
@@ -804,6 +805,14 @@ export const TRIAGE = {
     translations: [{ login: 'CocofireHD', title: 'Translations coordinator (interim)' }], // 2026-11-22
   },
   labelPings: ['1', 'on', 'true', 'yes'].includes((process.env.KIRA_LABEL_PINGS ?? '').trim().toLowerCase()),
+};
+
+// Third-party forks not supported in #support or triaged in #bugs (2026-11-24).
+// Posts naming one of these are held from GitHub filing and pointed to the fork's own support/tracker
+// unless the poster confirms an official Horizon build or staff answers.
+export const FORKS = {
+  forums: ['horizonsupport', 'horizonbugs'],
+  names: ['Starling'],
 };
 
 // Moderation knobs.
