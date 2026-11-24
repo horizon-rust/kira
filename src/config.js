@@ -352,8 +352,12 @@ export const RETIRED_DEFAULT_IDS = [
 ];
 
 // A channel's own moderators, by Discord user id: setup gives each one Manage Messages, Manage Threads and Pin
-// Messages in that channel only (src/permissions.js). yn4p moderates #nederlands (Ludovic, 2026-10-30).
-export const CHANNEL_MODS = { dutch: ['1308764088444260455'] };
+// Messages in that channel only (src/permissions.js). yn4p moderates #nederlands (Ludovic, 2026-10-30);
+// Coco (CocofireHD) moderates #translations (Nikita, 2026-11-24).
+export const CHANNEL_MODS = {
+  dutch: ['1308764088444260455'],
+  translations: ['1255914081618235408'],
+};
 
 // Existing opt-in roles, keyed by their language chat. A copy uses its own state.roles bindings for these keys.
 export const LANGUAGE_ROLES = {
