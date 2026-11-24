@@ -11,8 +11,9 @@ import { channelData, onboardingBody } from '../src/setup-steps.js';
 const id = (n) => String(800000000000000000n + BigInt(n));
 const KIRA = id(1), OWNER = id(2), POSTER = id(3), LIMITED = id(4), QUARANTINE = id(5);
 // The moderator tiers by their pinned ids (owner, 2026-11-23); the retired 🛡️ Mod (legacy) gets nothing from the layout.
-const JMOD = '1574263454804746270', SMOD = '1574263940219928696', TEAM = '1564768999655481485', CHIEF = '1566825954792181864';
+const JMOD = '1574263454804746270', SMOD = '1574263940219928696', TEAM = '1564768999655481485', CHIEF = '1566825954792181864', COUNCIL = '1569448235008004291';
 const SENIOR_POST = String(2048n | 274877906944n); // Send Messages and Send Messages in Threads
+const ANNOUNCE_POST = String(2048n | 8192n | 131072n); // Send Messages, Manage Messages, Mention Everyone
 const LEAD = '1569448246449930300', CONTRIBUTOR = '1559242162733056051';
 const LANGUAGE = {
   russian: '1569411948641001522', portuguese: '1569411949983305819', spanish: '1569411951111569443',
@@ -66,7 +67,9 @@ test('both layout planners preserve the recovered language and posting ACLs and 
   exact.dutch.push(member(CHANNEL_MODS.dutch[0], '2251816993562624'));
   const readonly = ['welcome', 'rules', 'faq', 'announcements', 'releases', 'halloffame', 'updates', 'serverchat'];
   for (const key of readonly) {
-    exact[key] = [role(everyone, '0', '377957124096'), role(TEAM, '2048'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), quarantine];
+    exact[key] = key === 'announcements'
+      ? [role(everyone, '0', '377957124096'), role(TEAM, ANNOUNCE_POST), role(COUNCIL, ANNOUNCE_POST), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), quarantine]
+      : [role(everyone, '0', '377957124096'), role(TEAM, '2048'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), quarantine];
     if (key !== 'serverchat') exact[key].push(bot, member(POSTER, '2048'), member(LIMITED, '0', '2048'));
   }
   const recorded = { ...exact,
@@ -120,7 +123,7 @@ test('CLI channel data keeps existing read-only member overwrites from the Disco
   const data = channelData({ spec, cat: { id: id(30) }, state: { channels: {} }, existing, quarantine: QUARANTINE,
     overwrites: overwrites(ids, spec, false, { existing }),
   });
-  assert.deepEqual(restOverwrites(data.permissionOverwrites), [role(everyone, '0', '377957124096'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), role(TEAM, '2048'), member(POSTER, '2048', '16384'), quarantine]);
+  assert.deepEqual(restOverwrites(data.permissionOverwrites), [role(everyone, '0', '377957124096'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), role(TEAM, ANNOUNCE_POST), role(COUNCIL, ANNOUNCE_POST), member(POSTER, '2048', '16384'), quarantine]);
 });
 
 test('a copy keeps its own New videos ping option', () => {
@@ -166,6 +169,10 @@ test('step layout: the locked voice channel 🎙️ ludovic is in the plan as a 
   const renamed = await plan('layout', ctx);
   assert.ok(!renamed.ops.some((o) => o.kind === 'delete') && renamed.notes.some((n) => /not deleted/.test(n)));
   live.find((c) => c.id === VOICE).name = '🎙️ ludovic';
+  // Retired state key (`ludovic`) does not block deleting the channel; an active layout key still blocks it.
+  state.channels.ludovic = VOICE;
+  assert.equal((await plan('layout', ctx)).ops.filter((o) => o.kind === 'delete').length, 1);
+  delete state.channels.ludovic;
   state.channels.something = VOICE;
   assert.ok(!(await plan('layout', ctx)).ops.some((o) => o.kind === 'delete'));
   delete state.channels.something;
@@ -181,4 +188,36 @@ test('#kira-handoffs (Development, 2026-11-23): the Horizon Team, Kira and the o
   for (const tier of [JMOD, SMOD, CHIEF]) assert.ok(!ow.some((o) => o.id === tier && BigInt([].concat(o.allow ?? 0).reduce((a, b) => a | BigInt(b), 0n)) & 1024n), `a tier (${tier}) can view it`);
   const everyone = ow.find((o) => o.id === HORIZON_GUILD_ID);
   assert.ok(everyone && [].concat(everyone.deny ?? 0).reduce((a, b) => a | BigInt(b), 0n) & 1024n, '@everyone cannot view it');
+});
+
+test('creating a missing category moves an existing eligible child into the created category in the same apply', async () => {
+  const guildId = id(50);
+  const devCatId = id(51), childId = id(52), newCatId = id(53);
+  const live = [
+    { id: devCatId, name: 'Development', type: 4, parent_id: null, position: 0, permission_overwrites: [] },
+    { id: childId, name: 'kira-handoffs', type: 0, parent_id: devCatId, position: 0, topic: "Kira's AI: the questions she passes to the team, her answers and their cost.", permission_overwrites: [] },
+  ];
+  const state = { channels: { 'cat:contributing': devCatId, kirahandoffs: childId }, roles: { team: TEAM } };
+  const patches = [];
+  const rest = {
+    get: async (route) => {
+      if (route === Routes.guildChannels(guildId)) return live;
+      if (route === Routes.guildRoles(guildId)) return [{ id: guildId, permissions: String(PermissionsBitField.Flags.ViewChannel) }];
+      return { id: guildId, premium_tier: 0 };
+    },
+    post: async (route, { body }) => {
+      assert.equal(route, Routes.guildChannels(guildId));
+      const created = { id: newCatId, ...body };
+      live.push(created);
+      return created;
+    },
+    patch: async (route, { body }) => { patches.push({ route, body }); return {}; },
+  };
+  const ctx = { guildId, state, meId: KIRA, ownerId: OWNER, rest, save: async () => {} };
+  const p = await plan('layout', ctx);
+  const teamOps = p.ops.filter((o) => (o.do === 'createCategory' && o.group === 'team') || (o.do === 'patch' && o.id === childId && 'parent_id' in o.body));
+  assert.equal(teamOps.length, 2, 'plans both createCategory Team and move #kira-handoffs to Team');
+  const out = await apply({ ...p, ops: teamOps }, ctx);
+  assert.equal(out.failed, null);
+  assert.deepEqual(patches, [{ route: Routes.channel(childId), body: { parent_id: newCatId } }]);
 });

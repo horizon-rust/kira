@@ -146,7 +146,8 @@ export const MOD_TIERS = {
 // alone, even with --apply-layout (no move, rename, topic or permission change); made in the group only when missing.
 // `keep` on a category (no channels): recorded when it exists, never made, edited, moved or deleted.
 // Not in LAYOUT, so never made or touched: the channels archived on 2026-11-22 (introductions, horizon-info,
-// join-server, in Archive), the seven group channels and #community-polls (made by hand), #staff-log, #council-votes.
+// join-server, in Archive), the Work groups category and its seven opt-in channels, #community-polls (made by hand),
+// #staff-log, #council, #council-votes.
 // Archived on 2026-11-23 too (private, in Archive): #new-members, #discord-updates, #roadmap-suggestions, #agent-log.
 
 const LINK_OR_FILE = 'a file or a link';
@@ -187,7 +188,8 @@ export const LAYOUT = [
   {
     key: 'start', category: 'Start here', aka: ['👋 start here', 'PLAYHORIZON.DEV', 'Horizon Info'],
     channels: [
-      { key: 'welcome', id: '1559242376747286549', name: '👋・start-here', aka: ['welcome', '🔔・ping-roles', 'ping-roles'], type: 'announcement', readonly: true, topic: 'Start here: what Horizon is, where everything is, how to play on the official server, and your roles (buttons below).' },
+      // Text (not announcement) so it works as a Server Guide Resource Page (2026-11-23).
+      { key: 'welcome', id: '1559242376747286549', name: '👋・start-here', aka: ['welcome', '🔔・ping-roles', 'ping-roles'], type: 'text', readonly: true, topic: 'Start here: what Horizon is, where everything is, how to play on the official server, and your roles (buttons below).' },
       { key: 'rules', name: '📜・rules', type: 'text', readonly: true, topic: 'The rules. Kira enforces them, day and night.' },
       { key: 'faq', name: '📋・faq', type: 'text', readonly: true, topic: 'Every question you might have, answered: downloading Horizon, posting a bug, contributing, roles, the mods.' },
       { key: 'announcements', name: '📢・announcements', aka: ['📢│announcements'], type: 'announcement', readonly: true, topic: 'Big Horizon news. Pick the 📣 Big news role to get pinged.' },
@@ -262,18 +264,21 @@ export const LAYOUT = [
     ],
   },
   {
-    // Ludovic, 2026-10-28 ("rethink the architecture"): the contributors and the Team get a place of their own, apart
-    // from the players' channels (horizon-parity agent-state/discord-arch-1.md).
+    key: 'voice', category: 'Voice', aka: ['🔊 voice'],
+    channels: [
+      { key: 'lounge', name: '🎤・Lounge', type: 'voice', bitrate: 256000 },
+      { key: 'lobby', name: '➕ ・Create A Room', aka: ['➕ create your room'], type: 'voice', bitrate: 256000, lobby: true },
+    ],
+  },
+  {
+    // Ludovic, 2026-10-28 ("rethink the architecture"): the contributors get a public dev area apart from players.
+    // Private Team channels moved to Team (2026-11-23); opt-in work groups live in unmanaged Work groups.
     key: 'contributing', category: 'Development', aka: ['🛠️ contributing', '🛠️ CONTRIBUTORS'],
     channels: [
       // writers: everyone reads; only the mods and these roles write, open threads and write in them (src/permissions.js).
       { key: 'contributors', name: '🛠️・contributors', type: 'text', writers: ['contributor', 'team'], topic: "Where Horizon's contributors talk. Everyone can read. To write: have a merged PR, then `/link-github` + `/verify-github`." },
       { key: 'modding', id: '1566806648712855683', keep: true, name: '🧩・modding', aka: ['🧩│modding'], type: 'text', topic: 'Making Horizon mods: content mods (.hmod), native mods, porting Java mods, the registry. Ask for help, share work in progress, compare notes. Finished mods go in #showcase; published ones on playhorizon.dev/mods. Guides: docs/mods.md and docs/native-mods.md.' },
       { key: 'updates', id: '1563944017610408096', name: '📰・dev-updates', aka: ['📰│updates', '📰・updates', 'updates'], type: 'text', readonly: true, topic: 'What changed in Horizon: merged work grouped by roadmap item, releases, the weekly summary, and the board at a glance. The full kanban and roadmap: playhorizon.dev/hub. Talk about it in #general-chat.' },
-      // members: only these roles (and Kira, Ludovic) see it, write and open threads (src/permissions.js).
-      { key: 'horizonteam', name: '🌌・horizon-team', type: 'text', members: ['team'], topic: 'Horizon Team only: the maintainers and the core contributors.' },
-      // Horizon Team only (and Kira, the owner), moved here from Staff on 2026-11-23: the mods and Chief of Mods no longer read it.
-      { key: 'kirahandoffs', id: '1566489498056134771', name: 'kira-handoffs', type: 'text', members: ['team'], topic: "Kira's AI: the questions she passes to the team, her answers and their cost." },
     ],
   },
   {
@@ -299,10 +304,13 @@ export const LAYOUT = [
     ],
   },
   {
-    key: 'voice', category: 'Voice', aka: ['🔊 voice'],
+    // Private Team & Council channels grouped above Staff (2026-11-23); #council lives here too (unmanaged).
+    key: 'team', id: '1574559677839056998', category: 'Team',
     channels: [
-      { key: 'lounge', name: '🎤・Lounge', type: 'voice', bitrate: 256000 },
-      { key: 'lobby', name: '➕ ・Create A Room', aka: ['➕ create your room'], type: 'voice', bitrate: 256000, lobby: true },
+      // members: only these roles (and Kira, owner) see it, write and open threads (src/permissions.js).
+      { key: 'horizonteam', name: '🌌・horizon-team', type: 'text', members: ['team'], topic: 'Horizon Team only: the maintainers and the core contributors.' },
+      // Horizon Team only (and Kira, the owner), moved out of Staff on 2026-11-23: the mods and Chief of Mods no longer read it.
+      { key: 'kirahandoffs', id: '1566489498056134771', name: 'kira-handoffs', type: 'text', members: ['team'], topic: "Kira's AI: the questions she passes to the team, her answers and their cost." },
     ],
   },
   {
@@ -495,7 +503,7 @@ export const HUB = {
   journalJson: process.env.HUB_JOURNAL_URL || 'https://playhorizon.dev/data/journal.json',
   suggestionsChannel: process.env.ROADMAP_SUGGESTIONS_CHANNEL_ID?.trim() || null,
   cacheMs: 5 * 60_000, // the roadmap is fetched again at most every 5 minutes
-  journalEveryMs: 10 * 60_000, // the journal, for #dev-updates
+  journalEveryMs: 60 * 60_000, // hourly journal batch for #dev-updates
   reportPerHour: 3, // bugs per member an hour (/report); the GitHub limits of GITHUB.rate apply too
 };
 

@@ -51,12 +51,15 @@ export function findChannel(spec, channels, state, { type = TYPE_OF[spec.type], 
 export function trustedChannels(layout, live, state) {
   const claims = new Map();
   const claim = (key, id) => { if (id) claims.set(id, new Set([...(claims.get(id) ?? []), key])); };
-  for (const g of layout) for (const c of g.channels) claim(c.key, c.id);
+  for (const g of layout) {
+    if (g.id) claim('cat:' + g.key, g.id);
+    for (const c of g.channels) claim(c.key, c.id);
+  }
   for (const k of Object.keys(state.channels ?? {})) claim(k, channelBinding(state.channels, k));
   const other = (key, id) => [...(claims.get(id) ?? [])].find((k) => k !== key) ?? null;
   const channels = {}, notes = [];
-  const bind = (key, ids, named) => {
-    const id = ids.find((x) => x && live.some((c) => c.id === x));
+  const bind = (key, ids, named, filter = () => true) => {
+    const id = ids.find((x) => x && live.some((c) => c.id === x && filter(c)));
     if (id) {
       const o = other(key, id);
       if (o) notes.push(`binding for ${key} points at ${o}; not changed`);
@@ -68,7 +71,7 @@ export function trustedChannels(layout, live, state) {
     if (found) notes.push(`${key.startsWith('cat:') ? `category "${found.name}"` : `#${found.name}`} found by name, not adopted; not changed`);
   };
   for (const g of layout) {
-    bind('cat:' + g.key, [state.channels?.['cat:' + g.key], state.channels?.['cat:' + g.was]], () => findCategory(g, live, { channels: {} }));
+    bind('cat:' + g.key, [state.channels?.['cat:' + g.key], state.channels?.['cat:' + g.was], g.id], () => findCategory(g, live, { channels: {} }), (c) => c.type === TYPE_OF.category);
     for (const spec of g.channels) bind(spec.key, [channelBinding(state.channels, spec.key), spec.id], () => findChannel(spec, live, { channels: {} }));
   }
   return { channels, notes };
@@ -79,10 +82,10 @@ export function trustedChannels(layout, live, state) {
 // Community on, turns the text channel it made for an announcement entry into an announcement channel.
 export const leaveAlone = (spec, ch, { apply, madeHere }) => !madeHere.has(ch.id) && (!apply || !!spec.keep);
 
-// The category of a group: state, else a category with its name (or old name).
+// The category of a group: state, else its pinned id, else a category with its name (or old name).
 export function findCategory(group, channels, state) {
   const all = [...channels].filter((c) => c.type === TYPE_OF.category);
-  const hit = all.find((c) => c.id === (state.channels?.['cat:' + group.key] ?? state.channels?.['cat:' + group.was]));
+  const hit = [state.channels?.['cat:' + group.key], state.channels?.['cat:' + group.was], group.id].map((id) => id && all.find((c) => c.id === id)).find(Boolean);
   if (hit) return hit;
   const names = [group.category, ...(group.aka ?? [])];
   const found = all.filter((c) => names.includes(c.name));
@@ -153,7 +156,10 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
   // names (a stale state entry pointing at a pinned or kept channel) is a note, and nothing is written for that key.
   const claims = new Map();
   const claim = (key, id) => { if (id) claims.set(id, new Set([...(claims.get(id) ?? []), key])); };
-  for (const g of layout) for (const c of g.channels) claim(c.key, c.id);
+  for (const g of layout) {
+    if (g.id) claim('cat:' + g.key, g.id);
+    for (const c of g.channels) claim(c.key, c.id);
+  }
   for (const k of Object.keys(state.channels ?? {})) claim(k, channelBinding(state.channels, k));
   const other = (key, id) => [...(claims.get(id) ?? [])].find((k) => k !== key) ?? null;
   const conflicts = new Set();
@@ -162,7 +168,7 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
     if (o && !conflicts.has(key)) { conflicts.add(key); push(`binding for ${key} points at ${o}; not changed`, 'note', {}); }
     return !!o;
   };
-  const catBound = (group, cat) => !trusted || (!!cat && [state.channels?.['cat:' + group.key], state.channels?.['cat:' + group.was]].includes(cat.id) && !conflict('cat:' + group.key, cat.id));
+  const catBound = (group, cat) => !trusted || (!!cat && [state.channels?.['cat:' + group.key], state.channels?.['cat:' + group.was], group.id].includes(cat.id) && !conflict('cat:' + group.key, cat.id));
   const chBound = (spec, ch) => !trusted || (!!ch && [channelBinding(state.channels, spec.key), spec.id].includes(ch.id) && !conflict(spec.key, ch.id));
   const byName = (what) => push(`${what} found by name, not adopted; not changed`, 'note', {});
   const rooms = state.rooms ?? {};
@@ -224,6 +230,7 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
       if (ch.name !== spec.name) patch(`rename ${label} → "${spec.name}"`, { name: spec.name });
       if (ch.type !== wantedType) patch(`retype ${label}: ${Object.keys(TYPE_OF).find((k) => TYPE_OF[k] === ch.type) ?? ch.type} → ${spec.type}`, { type: wantedType });
       if (cat && ch.parent_id !== cat.id && !protection(cat, { ...scope, channels: [] })) patch(`move ${label} to ${group.category}`, { parent_id: cat.id });
+      else if (!cat) push(`move ${label} to ${group.category}`, 'edit', { do: 'patch', id: ch.id, group: group.key, body: { parent_id: null } });
       if (spec.type === 'voice') {
         const want = spec.bitrate ?? bitrate;
         if (want && ch.bitrate !== want) patch(`bitrate of ${label}: ${ch.bitrate} → ${want}`, { bitrate: want });
@@ -292,7 +299,8 @@ export function rolesOps({ roles, live, state, guildId = GUILD_ID }) {
     }
     const patch = (line, body) => out.push({ line, kind: 'edit', do: 'patchRole', id: role.id, key: spec.key, body });
     if (role.name !== spec.name) patch(`rename role "${role.name}" → "${spec.name}"`, { name: spec.name });
-    if (role.color !== spec.color) patch(`colour of role ${role.name}: ${role.color} → ${spec.color}`, { color: spec.color });
+    const hasGradient = role.colors?.secondary_color != null || role.colors?.tertiary_color != null;
+    if (!hasGradient && role.color !== spec.color) patch(`colour of role ${role.name}: ${role.color} → ${spec.color}`, { color: spec.color });
     if (!!role.hoist !== !!spec.hoist) patch(`hoist of role ${role.name}: ${!!role.hoist} → ${!!spec.hoist}`, { hoist: !!spec.hoist });
     if (!!role.mentionable !== !!spec.mentionable) patch(`mentionable of role ${role.name}: ${!!role.mentionable} → ${!!spec.mentionable}`, { mentionable: !!spec.mentionable });
     if (!spec.managed && BigInt(role.permissions) !== want) {

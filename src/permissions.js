@@ -41,10 +41,14 @@ export function overwrites(ids, spec, staffCategory, { existing, mods } = {}) {
     // The staff channels: the mods and the Horizon Team (who moderate too).
     ow.push(role(everyone, { deny: [P.ViewChannel] }), ...[...tiers, roles.team].filter(Boolean).map((id) => role(id, { allow: [P.ViewChannel, P.SendMessages] })));
   } else if (spec.readonly) {
+    const announce = spec.key === 'announcements';
+    const council = announce ? (horizon ? GOVERNANCE.roles : roles).council : null;
+    const teamPerms = announce ? [P.SendMessages, P.ManageMessages, P.MentionEveryone] : [P.SendMessages];
     const posting = [
       role(everyone, { deny: [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads] }),
       ...seniors.filter(Boolean).map((id) => role(id, { allow: [P.SendMessages, P.SendMessagesInThreads] })),
-      ...[roles.team].filter(Boolean).map((id) => role(id, { allow: [P.SendMessages] })),
+      ...[roles.team].filter(Boolean).map((id) => role(id, { allow: teamPerms })),
+      ...[council].filter(Boolean).map((id) => role(id, { allow: [P.SendMessages, P.ManageMessages, P.MentionEveryone] })),
     ];
     // The existing member exceptions are decided separately from layout, even if they name a previous owner.
     if (existing) return [...posting, ...restOverwrites(existing).filter((o) => o.type === OverwriteType.Member)];
