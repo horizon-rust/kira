@@ -65,6 +65,7 @@ test('both layout planners preserve the recovered language and posting ACLs and 
     exact[key] = [bot, role(everyone, '0', '1024'), ...[JMOD, SMOD, TEAM, CHIEF, language].map((id) => role(id, '1024')), lead, quarantine];
   }
   exact.dutch.push(member(CHANNEL_MODS.dutch[0], '2251816993562624'));
+  exact.translations.push(member(CHANNEL_MODS.translations[0], '2251816993562624'));
   const readonly = ['welcome', 'rules', 'faq', 'announcements', 'releases', 'halloffame', 'updates', 'serverchat'];
   for (const key of readonly) {
     exact[key] = key === 'announcements'
