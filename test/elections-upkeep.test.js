@@ -37,7 +37,7 @@ member(CHIEF, [R.seniormod, R.chiefmod]);
 for (const c of [T1, T2, T3]) member(c, [R.team]);
 member(LEADM, [R['lead-modding']]);
 for (const c of [A, B, PLAIN]) member(c);
-member(G1, [ELECTIONS.groups.ui.role]);
+member(G1, [ELECTIONS.groups.gui.role]);
 member(BOT);
 const audit = []; // { targetId, executorId, changes }
 core.client.guilds.cache.set(GUILD_ID, {
@@ -125,9 +125,9 @@ test('hand-made changes of a watched role go to #staff-log with who did it; grou
   assert.deepEqual(lines, [`<@${CHIEF}> gave 🛡️ Mod to <@${PLAIN}> by hand.`]);
   assert.equal(core.state.elections.roleSince[`mod:${PLAIN}`], NOW);
   const g = snap(members.get(B));
-  members.get(B).set.add(ELECTIONS.groups.ui.role);
+  members.get(B).set.add(ELECTIONS.groups.gui.role);
   assert.deepEqual(await el.onMemberUpdate(g, snap(members.get(B)), NOW), [], 'a group role is not a watched role');
-  assert.equal(core.state.elections.roleSince[`ui:${B}`], NOW);
+  assert.equal(core.state.elections.roleSince[`gui:${B}`], NOW);
   assert.deepEqual(await el.onMemberUpdate({ partial: true }, snap(members.get(B)), NOW), [], 'an uncached member: nothing');
 });
 
@@ -149,9 +149,9 @@ test('monthly: a reminder only where a group has no lead, a private list in #cou
   cards.set(A, { merged: 55, reviews: 25, declared: false });
   const r = await el.monthly(NOW);
   assert.ok(!r.groups.includes('modding'), 'Modding has a lead and nobody at the floor');
-  assert.ok(r.groups.includes('ui'));
-  assert.match(lastIn(ELECTIONS.groups.ui.channel).content, /This group has no lead yet/);
-  assert.doesNotMatch(lastIn(ELECTIONS.groups.ui.channel).content, /<@\d/, 'no names in public');
+  assert.ok(r.groups.includes('gui'));
+  assert.match(lastIn(ELECTIONS.groups.gui.channel).content, /This group has no lead yet/);
+  assert.doesNotMatch(lastIn(ELECTIONS.groups.gui.channel).content, /<@\d/, 'no names in public');
   const list = lastIn(COUNCIL).content;
   assert.match(list, new RegExp(`<@${A}>: 🌌 Horizon Team \\(55 merged, 25 reviews\\)`), 'listed although undeclared: the list never hints at age');
   assert.doesNotMatch(list, /18|age|declar/i);

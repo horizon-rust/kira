@@ -42,7 +42,7 @@ export function hoursFor(kind, long, on) {
   return { why: '48 hours is only for this document, the licence, money and the GitHub organisation\'s ownership.' };
 }
 
-export const LEAD_ROLES = ['lead-modding', 'lead-rendering', 'lead-performance', 'lead-launcher', 'lead-server', 'lead-translations', 'lead-website', 'lead-parity', 'lead-ui'];
+export const LEAD_ROLES = ['lead-modding', 'lead-rendering', 'lead-performance', 'lead-gui', 'lead-server', 'lead-translations', 'lead-website', 'lead-parity'];
 export const ROLE_KEYS = ['council', 'team', 'chiefmod', 'seniormod', 'juniormod', 'support', ...LEAD_ROLES];
 
 const rolesOf = (spec) => (spec === 'lead' ? LEAD_ROLES : spec === 'any' ? ROLE_KEYS : spec);
@@ -148,8 +148,9 @@ export function remindersDue(poll, ids, now) {
 const ROLE_NAMES = {
   council: '🏛️ Council', team: '🌌 Horizon Team', chiefmod: '🛡️ Chief of Mods', seniormod: '🛡️ Senior Mod', juniormod: '🛡️ Mod', support: '🤝 Support',
   mod: '🛡️ Mod (legacy)', // a decision taken before the tiers (2026-11-23): its summary keeps naming the role it was about
-  'lead-modding': '🧭 Modding lead', 'lead-rendering': '🧭 Rendering lead', 'lead-performance': '🧭 Performance lead', 'lead-launcher': '🧭 Launcher lead',
-  'lead-server': '🧭 Server lead', 'lead-translations': '🧭 Translations lead', 'lead-website': '🧭 Website lead', 'lead-parity': '🧭 Parity lead', 'lead-ui': '🧭 UI lead',
+  'lead-modding': '🧭 Modding lead', 'lead-rendering': '🧭 Rendering lead', 'lead-performance': '🧭 Performance lead', 'lead-gui': '🧭 Horizon GUI lead',
+  'lead-server': '🧭 Server lead', 'lead-translations': '🧭 Translations lead', 'lead-website': '🧭 Website lead', 'lead-parity': '🧭 Parity lead',
+  'lead-launcher': '🧭 Launcher lead (legacy)', 'lead-ui': '🧭 UI lead (legacy)',
 };
 export const roleName = (key) => ROLE_NAMES[key] ?? key;
 export const thresholdText = (t) => (t === 'two-thirds' ? `two thirds of Yes + No, and at least ${POLL.minYesTwoThirds} Yes` : 'more Yes than No');

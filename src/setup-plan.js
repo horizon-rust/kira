@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { safeError } from './safe-error.js';
 import { Routes, ChannelType, PermissionFlagsBits as P } from 'discord.js';
-import { LAYOUT, DELETE_CHANNELS, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, MOD_TIERS, SETUP_ROLE_GRANTS } from './config.js';
+import { LAYOUT, DELETE_CHANNELS, ROLES, HOWTO, HORIZON_GUILD_ID, FORMER_HORIZON_CHAT_ID, LANGUAGE_ROLES, TEAMS, GOVERNANCE, AGE, WORK, ORG, ELECTIONS, MOD_TIERS, SETUP_ROLE_GRANTS, HORIZON_GUI_MERGE } from './config.js';
 import * as gk from './governance-kit.js';
 import * as ageKit from './age-kit.js';
 import * as contributorKit from './contributor-kit.js';
@@ -548,9 +548,76 @@ function planRoleDefinitions(ctx, roleId) {
   return planRoles(ctx, (item) => item === spec, true);
 }
 
+async function botTopPosition(ctx, roles) {
+  const me = await read(ctx, Routes.guildMember(ctx.guildId, ctx.meId), "Kira's own roles");
+  const botRoles = roles.filter((item) => (me.roles ?? []).includes(item.id));
+  return Math.max(0, ...botRoles.map((item) => item.position));
+}
+
+async function planHorizonGuiMerge(ctx) {
+  if (ctx.guildId !== HORIZON_GUILD_ID) throw new Refused('Horizon GUI merge migration is only for Horizon');
+  const { fromRole, toRole, retiredLeadRole, guiChannel, archivedChannel, archivedName, archiveCategory, batchSize } = HORIZON_GUI_MERGE;
+  const roles = await read(ctx, Routes.guildRoles(ctx.guildId), "the server's roles");
+  const channels = await liveChannels(ctx);
+  const members = await allMembers(ctx);
+  const botTop = await botTopPosition(ctx, roles);
+  const ops = [], notes = [];
+
+  const archived = channels.find((c) => c.id === archivedChannel);
+  const archiveCat = channels.find((c) => c.id === archiveCategory && c.type === ChannelType.GuildCategory);
+  if (archived && archived.parent_id !== archiveCategory) {
+    if (!archiveCat) notes.push(`Archive category (${archiveCategory}) is missing; #${archived.name} not moved`);
+    else if (archived.name !== archivedName) notes.push(`#${archived.name} (${archived.id}) is not named ${archivedName}; not moved to Archive`);
+    else {
+      const op = { do: 'archiveChannel', id: archived.id, name: archivedName, parentId: archiveCategory };
+      ops.push({ line: `move #${archived.name} (${archived.id}) to ${archiveCat.name} (${archiveCat.id})`, kind: 'edit', ...op, fp: op });
+    }
+  }
+
+  const from = roles.find((r) => r.id === fromRole);
+  const to = roles.find((r) => r.id === toRole);
+  if (from) {
+    if (!to || to.managed || to.position >= botTop) {
+      throw new Refused('the target Horizon GUI role is missing, managed, or not below Kira');
+    }
+    const missing = members.filter((m) => (m.roles ?? []).includes(fromRole) && !(m.roles ?? []).includes(toRole));
+    if (missing.length > 0) {
+      const op = { do: 'migrateRoleHolders', from: fromRole, to: toRole, batchSize };
+      ops.push({ line: `grant ${to.name} (${to.id}) to holders of ${from.name} (${from.id}) who lack it (up to ${batchSize} per run)`, kind: 'edit', ...op, fp: op });
+    } else {
+      const guiCh = channels.find((c) => c.id === guiChannel);
+      const guiHasTo = !!guiCh?.permission_overwrites?.some((ow) => ow.id === toRole && (BigInt(ow.allow ?? 0) & P.ViewChannel) !== 0n);
+      if (!guiHasTo) {
+        notes.push(`kept ${from.name} (${from.id}): #horizon-gui (${guiChannel}) does not grant View Channel to ${to.name} (${to.id}) yet`);
+      } else if (from.managed || from.position >= botTop) {
+        notes.push(`kept ${from.name} (${from.id}): role is managed or not below Kira`);
+      } else {
+        const op = { do: 'deleteRole', id: from.id, name: from.name, requireMigratedTo: to.id, guiChannel };
+        ops.push({ line: `delete retired role ${from.name} (${from.id}) (all holders already have ${to.name})`, kind: 'delete', ...op, fp: op });
+      }
+    }
+  }
+
+  const lead = roles.find((r) => r.id === retiredLeadRole);
+  if (lead) {
+    const leadHolders = members.filter((m) => (m.roles ?? []).includes(retiredLeadRole));
+    if (leadHolders.length > 0) {
+      notes.push(`kept ${lead.name} (${lead.id}): still has holders; migrate them first`);
+    } else if (lead.managed || lead.position >= botTop) {
+      notes.push(`kept ${lead.name} (${lead.id}): role is managed or not below Kira`);
+    } else {
+      const op = { do: 'deleteRole', id: lead.id, name: lead.name, requireEmpty: true };
+      ops.push({ line: `delete retired empty role ${lead.name} (${lead.id})`, kind: 'delete', ...op, fp: op });
+    }
+  }
+
+  return Object.assign(ops, { notes });
+}
+
 export const MIGRATIONS = {
   'mod-tiers': { label: 'Moderator channel permissions', apply: planModTiers, undo: planModTiersUndo },
   'mod-tier-automod': { label: 'Moderator AutoMod exemptions', apply: planModTierAutomod },
+  'horizon-gui-merge': { label: 'Merge Launcher and UI into Horizon GUI', apply: planHorizonGuiMerge },
 };
 
 function planMigration(ctx, { migration, undo }) {
@@ -748,6 +815,65 @@ async function run(o, ctx, made, part) {
       await record("recorded in Kira's state as being removed", { ...records[key], status: 'removing' });
       await write('removed', () => rest.delete(Routes.channelPermission(o.channel, o.role), { reason: 'kira-setup migration mod-tiers undo' }));
       return record("removed from Kira's state", null);
+    }
+    case 'archiveChannel': {
+      const ch = await part('read the channel again', () => rest.get(Routes.channel(o.id)));
+      if (!ch || ch.name !== o.name || (ch.guild_id && ch.guild_id !== guildId)) {
+        throw new Refused('the channel is not the one the plan named any more; get a fresh plan');
+      }
+      if (ch.parent_id === o.parentId) return;
+      return write('moved to Archive', () => rest.patch(Routes.channel(o.id), {
+        body: { parent_id: o.parentId }, reason: 'kira-setup migration horizon-gui-merge',
+      }));
+    }
+    case 'migrateRoleHolders': {
+      const roles = await read(ctx, Routes.guildRoles(guildId), "the server's roles");
+      const botTop = await botTopPosition(ctx, roles);
+      const to = roles.find((r) => r.id === o.to);
+      if (!to || to.managed || to.position >= botTop) {
+        throw new Refused('the target role is missing, managed, or not below Kira');
+      }
+      const members = await allMembers(ctx);
+      const missing = members
+        .filter((m) => (m.roles ?? []).includes(o.from) && !(m.roles ?? []).includes(o.to))
+        .map((m) => m.user.id)
+        .sort();
+      const slice = missing.slice(0, o.batchSize);
+      return part((r) => (r ? `granted ${r.granted} member${r.granted === 1 ? '' : 's'}${r.skipped ? `, ${r.skipped} left` : ''} (${r.remaining} remaining)` : 'migrating role holders'), async () => {
+        let granted = 0, skipped = 0;
+        for (const userId of slice) {
+          try {
+            await rest.put(Routes.guildMemberRole(guildId, userId, o.to), { reason: 'kira-setup migration horizon-gui-merge' });
+            granted++;
+          } catch (e) {
+            if (e?.code === 10007) { skipped++; continue; } // member left between fetch and grant
+            e.stage = `after granting ${granted} of ${slice.length}`;
+            throw e;
+          }
+        }
+        return { granted, skipped, remaining: missing.length - slice.length };
+      });
+    }
+    case 'deleteRole': {
+      const roles = await read(ctx, Routes.guildRoles(guildId), "the server's roles");
+      const botTop = await botTopPosition(ctx, roles);
+      const role = roles.find((r) => r.id === o.id);
+      if (!role) return;
+      if (role.managed || role.position >= botTop) throw new Refused('the role is managed or not below Kira');
+      const members = await allMembers(ctx);
+      if (o.requireEmpty && members.some((m) => (m.roles ?? []).includes(o.id))) {
+        throw new Refused('the role still has holders; get a fresh plan');
+      }
+      if (o.requireMigratedTo) {
+        if (members.some((m) => (m.roles ?? []).includes(o.id) && !(m.roles ?? []).includes(o.requireMigratedTo))) {
+          throw new Refused('some holders do not have the target role yet; run the migration again');
+        }
+        const channels = await liveChannels(ctx);
+        const guiCh = channels.find((c) => c.id === o.guiChannel);
+        const guiHasTo = !!guiCh?.permission_overwrites?.some((ow) => ow.id === o.requireMigratedTo && (BigInt(ow.allow ?? 0) & P.ViewChannel) !== 0n);
+        if (!guiHasTo) throw new Refused('the target channel does not grant View Channel to the target role; get a fresh plan');
+      }
+      return write('deleted', () => rest.delete(Routes.guildRole(guildId, o.id), { reason: 'kira-setup migration horizon-gui-merge' }));
     }
     case 'seat': {
       const d = await logSeat(ctx, o, part);
