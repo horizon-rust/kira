@@ -587,6 +587,7 @@ function archiveAclUpdate(ch, guildId, stripRoleIds) {
     changed = true;
     next.push({ id: String(guildId), type: 0, allow: '0', deny: String(ARCHIVE_LOCK_BITS) });
   }
+  next.sort((a, b) => a.id.localeCompare(b.id));
   return changed ? next : null;
 }
 

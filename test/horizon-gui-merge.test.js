@@ -188,6 +188,11 @@ test('horizon-gui-merge: locks thread posting in Archive and refuses archive app
   const plannedCouncil = p.ops[0].body.permission_overwrites.find((o) => o.id === councilId);
   assert.equal(BigInt(plannedCouncil.allow) & ARCHIVE_WRITE_BITS, 0n, 'thread posting cleared');
 
+  // Reordering Discord's returned permission_overwrites produces the exact same plan hash.
+  g.channels.find((c) => c.id === archivedChannel).permission_overwrites.reverse();
+  const pReversed = await plan('migration', g.ctx, { migration: 'horizon-gui-merge' });
+  assert.equal(pReversed.hash, p.hash, 'overwrite order from Discord must not change the plan hash');
+
   // A newer staff ViewChannel deny added after planning must cause apply to refuse rather than overwrite it.
   g.channels.find((c) => c.id === archivedChannel).permission_overwrites.find((o) => o.id === councilId).deny = String(P.ViewChannel);
   const r = await apply(p, g.ctx);
