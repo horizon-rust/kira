@@ -54,10 +54,10 @@ test('release notes lose the banner, the disclaimer and the thanks', () => {
 });
 
 test('replies: Horizon\'s own links pass, every other link stops the reply', () => {
-  for (const ok of ['Get it at https://playhorizon.dev.', 'See playhorizon.dev/hub and <https://playhorizon.dev/docs/mods>.', 'Issues: https://github.com/horizon-rust/horizon/issues/12', 'Join https://discord.gg/playhorizon', '[the launcher](https://github.com/horizon-rust/horizon/releases?q=launcher)', 'Put it in pack.zip, then restart.', 'Enter the code at microsoft.com/link.']) {
+  for (const ok of ['Get it at https://playhorizon.dev.', 'See playhorizon.dev/hub and <https://playhorizon.dev/docs/mods>.', 'Issues: https://github.com/horizon-rust/horizon/issues/12', 'Join https://discord.gg/playhorizon', '[the launcher](https://github.com/horizon-rust/horizon/releases?q=launcher)', 'Put it in pack.zip, then restart.', 'Enter the code at microsoft.com/link.', 'Translate at https://crowdin.com/project/horizon-client or https://crowdin.com/project/horizon-client/de.', 'Support Horizon at https://opencollective.com/horizonrust.']) {
     assert.equal(kit.checkReply(ok).ok, true, ok);
   }
-  for (const bad of ['Download it from https://evil.example/horizon.exe', 'see github.com/someone-else/horizon', 'free nitro at discord.gg/abcdef', 'try bit.ly/x', '[playhorizon.dev](https://evil.com)', 'https://playhorizon.dev.evil.com/x', 'www.google.com', 'microsoft.com/download/x']) {
+  for (const bad of ['Download it from https://evil.example/horizon.exe', 'see github.com/someone-else/horizon', 'free nitro at discord.gg/abcdef', 'try bit.ly/x', '[playhorizon.dev](https://evil.com)', 'https://playhorizon.dev.evil.com/x', 'www.google.com', 'microsoft.com/download/x', 'https://crowdin.com/project/other-project', 'https://crowdin.com/project/horizon-client-fake', 'https://opencollective.com/other', 'https://opencollective.com/horizonrust-fake']) {
     const r = kit.checkReply(bad);
     assert.equal(r.ok, false, bad);
     assert.match(r.reason, /^link /, bad);
