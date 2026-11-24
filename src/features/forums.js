@@ -12,8 +12,7 @@ state.forkChecks ??= {}; // threadId → { forum, owner, at, notice, fork }
 const forums = LAYOUT.flatMap((g) => g.channels).filter((c) => c.type === 'forum');
 const forumOf = (parentId) => forums.find((f) => state.channels[f.key] === parentId);
 const LINK = /https?:\/\/\S+/i;
-const NEGATED_OFFICIAL = /\b(?:not|no|isn'?t|aren'?t|wasn'?t|never|non)[\s-]+(?:an?\s+)?official\b/i;
-const AFFIRMATIVE_OFFICIAL = /^(?:i(?:'m| am)\s+(?:on|using)\s+)?(?:an?\s+)?official(?:\s+(?:horizon\s*)?(?:build|nightly|release|client|version))?(?:[\s,.:;!-].*)?$/i;
+const EXACT_OFFICIAL = /^!?official[!.]?$/i;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // A member of one of the forum's `helpers` roles (🤝 Support in #support): closes posts there like a mod.
 export const isHelper = (spec, member) => !!spec?.helpers?.some((k) => state.roles[k] && member?.roles?.cache?.has(state.roles[k]));
@@ -33,15 +32,9 @@ export function matchedFork(spec, msg, forks = FORKS) {
   return null;
 }
 
-// Whether the poster explicitly confirmed an official Horizon build in a follow-up reply.
-// Rejects negations ("not an official build") and replies that still name a configured fork.
-export const confirmedOfficialReply = (spec, starter, replies, forks = FORKS) =>
-  replies.some((m) => {
-    if (m.id === starter.id || m.author?.id !== starter.author.id) return false;
-    const text = (m.content ?? '').trim();
-    if (!text || NEGATED_OFFICIAL.test(text) || matchedFork(spec, { channel: {}, content: text }, forks)) return false;
-    return AFFIRMATIVE_OFFICIAL.test(text);
-  });
+// Whether the poster sent an exact standalone `official` (or `!official`) confirmation reply.
+export const confirmedOfficialReply = (_spec, starter, replies) =>
+  replies.some((m) => m.id !== starter.id && m.author?.id === starter.author.id && EXACT_OFFICIAL.test((m.content ?? '').trim()));
 
 // What a post is missing, as the template's labels.
 export function missing(spec, msg) {

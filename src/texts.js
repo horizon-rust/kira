@@ -158,7 +158,7 @@ export function forkMessage(spec, forkName, userId) {
         '',
         `**#${plain(spec.name)}** only covers official Horizon builds from playhorizon.dev (release, Nightly, or \`horizon-rust/horizon\` \`main\`). Please ask for help or report bugs for **${forkName}** in its own server or issue tracker.`,
         '',
-        'Using an official Horizon build instead? Reply starting with **official** (with your official build/commit) and I\'ll clear this notice. Otherwise, this post will be closed in an hour.',
+        'Using an official Horizon build instead? Reply with just **official** (by itself) and I\'ll clear this notice. Otherwise, this post will be closed in an hour.',
       ].join('\n'))],
     allowedMentions: { users: [userId] },
   };

@@ -185,17 +185,19 @@ test('fork detection holds Starling posts in #bugs/#support, clears on official 
     assert.equal(state.forkChecks.t2, undefined);
     assert.ok(sends.some((s) => typeof s === 'string' && /official Horizon builds only.*Starling/i.test(s)));
 
-    // 2. Denials and fork nightlies do NOT clear the hold; affirmative official reply DOES
+    // 2. Denials, questions, uncertain replies, and fork nightlies do NOT clear the hold; exact standalone `official` DOES
     locked = false; archived = false; deletes.length = 0; sends.length = 0;
     state.forkChecks.t2 = { forum: 'horizonbugs', owner: 'u2', at: t0, notice: 'fn2', fork: 'Starling' };
     replies.set('r-deny', msg('r-deny', 'u2', 'This is not an official build. It is Starling.'));
     replies.set('r-fork-nightly', msg('r-fork-nightly', 'u2', 'Starling nightly 2026-11-23'));
+    replies.set('r-question', msg('r-question', 'u2', 'Official build required?'));
+    replies.set('r-unsure', msg('r-unsure', 'u2', "Official — I have no idea which build I'm using."));
     assert.equal(confirmedOfficialReply(bugs, starter, [...replies.values()]), false);
     await sweep(t0 + 60_000);
-    assert.ok(state.forkChecks.t2, 'denial / fork nightly must keep fork hold');
+    assert.ok(state.forkChecks.t2, 'denial / question / uncertain reply must keep fork hold');
     assert.equal(deletes.length, 0);
 
-    replies.set('r2', msg('r2', 'u2', 'official — Horizon Nightly 2026-11-23'));
+    replies.set('r2', msg('r2', 'u2', 'official'));
     assert.equal(confirmedOfficialReply(bugs, starter, [...replies.values()]), true);
     await sweep(t0 + 120_000);
     assert.deepEqual(deletes, ['fn2']);
