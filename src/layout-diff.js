@@ -222,6 +222,7 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
         continue;
       }
       if (spec.keep) continue;
+      if (trusted && [channelBinding(state.channels, spec.key), spec.id].includes(ch.id) && conflict(spec.key, ch.id)) continue;
       const why = protection(ch, scope);
       if (why) { push(`#${ch.name}: left as it is (${why})`, 'note', {}); continue; }
       if (!chBound(spec, ch)) { if (!conflicts.has(spec.key)) byName(`#${ch.name}`); continue; }

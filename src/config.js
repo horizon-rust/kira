@@ -189,22 +189,12 @@ export const LAYOUT = [
   {
     key: 'start', category: 'Start here', aka: ['👋 start here', 'PLAYHORIZON.DEV', 'Horizon Info'],
     channels: [
-      // Text (not announcement) so it works as a Server Guide Resource Page (2026-11-23).
-      { key: 'welcome', id: '1559242376747286549', name: '👋・start-here', aka: ['welcome', '🔔・ping-roles', 'ping-roles'], type: 'text', readonly: true, topic: 'Start here: what Horizon is, where everything is, how to play on the official server, and your roles (buttons below).' },
-      { key: 'rules', name: '📜・rules', type: 'text', readonly: true, topic: 'The rules. Kira enforces them, day and night.' },
-      { key: 'faq', name: '📋・faq', type: 'text', readonly: true, topic: 'Every question you might have, answered: downloading Horizon, posting a bug, contributing, roles, the mods.' },
       { key: 'announcements', name: '📢・announcements', aka: ['📢│announcements'], type: 'announcement', readonly: true, topic: 'Big Horizon news. Pick the 📣 Big news role to get pinged.' },
       { key: 'releases', id: '1559242415188213790', name: '📦・releases', aka: ['📰│releases', '📰・releases'], type: 'text', readonly: true, topic: 'Every new Horizon version, posted by Kira. Pick the 📦 Releases role to get pinged. Launcher versions are in #dev-updates.' },
       // Kacper (kacpherek, Horizon Team) in #horizon-team, 2026-11-01: scam bots post in every channel, so one channel catches
       // them. Everyone sees it and can post in it (no flags: that is the trap). Whoever posts there is soft-banned (banned
       // with the last day of their messages deleted, then unbanned at once), src/features/moderation.js, MOD.honeypot.
       { key: 'honeypot', id: '1566413848678895626', name: '🚫・no-text', aka: ['do-not-post', '⚠️│do-not-post', '🚫│no-text'], keep: true, type: 'text', pin: 'honeypot', topic: '⚠️ DO NOT POST HERE. Anyone who posts in this channel is removed from the server instantly (banned, their last day of messages deleted, then unbanned). It exists to catch scam bots. You can rejoin, but please do not post.' },
-      // Back in Start here, last (2026-11-22 evening).
-      // In 👋 start here (Team, 2026-10-28). Ludovic, 2026-10-28: one channel for every way to support him: the Sculk affiliate link, his GitHub Sponsors (also the
-      // org-wide Sponsor button) and, later, a crypto address. Since 2026-11-23 Open Collective is the only funding channel (Ludovic):
-      // GitHub Sponsors and crypto are gone; the Sculk affiliate link stays.
-      // On hold (owner, 2026-11-23): `keep`, so the layout never edits it (topic, permissions) until the owner decides.
-      { key: 'sponsors', name: '💚・sponsors', aka: ['support-horizon'], keep: true, type: 'text', readonly: true, topic: 'Every way to support Horizon: its Open Collective (opencollective.com/horizonrust, every income and expense public) and Sculk server hosting (affiliate link).' },
     ],
   },
   {
@@ -328,6 +318,18 @@ export const LAYOUT = [
       { key: 'joinleave', id: '1566489496818815089', name: 'join-leave', type: 'text', staff: true, topic: 'Joins (account age, the invite they used) and leaves, grouped every minute.' },
       // Batch moderation's flags and image checks with their buttons, and the weekly accuracy line (rdbt, 2026-11-09: #mod-chat is for the mods talking). Kira makes it at start when missing (src/features/modcases.js).
       { key: 'modflags', id: '1569153649572184208', name: 'mod-flags', type: 'text', staff: true, topic: "Kira's batch moderation: the flags (and image checks) with Confirm / Dismiss / Change action, CSAM alerts, and Monday's accuracy line. Mods decide here; talk in #mod-chat." },
+    ],
+  },
+  {
+    // Read-only Server Guide Resource Page backing channels, parked at the bottom above Archive (2026-11-24) so Start here stays clean even with "Show All Channels" enabled.
+    key: 'serverguide', id: '1574581105397596190', category: 'Server Guide',
+    channels: [
+      // Text (not announcement) so it works as a Server Guide Resource Page (2026-11-23).
+      { key: 'welcome', id: '1559242376747286549', name: '👋・start-here', aka: ['welcome', '🔔・ping-roles', 'ping-roles'], type: 'text', readonly: true, topic: 'Start here: what Horizon is, where everything is, how to play on the official server, and your roles (buttons below).' },
+      { key: 'rules', name: '📜・rules', type: 'text', readonly: true, topic: 'The rules. Kira enforces them, day and night.' },
+      { key: 'faq', name: '📋・faq', type: 'text', readonly: true, topic: 'Every question you might have, answered: downloading Horizon, posting a bug, contributing, roles, the mods.' },
+      // On hold (owner, 2026-11-23): `keep`, so the layout never edits it (topic, permissions) until the owner decides.
+      { key: 'sponsors', name: '💚・sponsors', aka: ['support-horizon'], keep: true, type: 'text', readonly: true, topic: 'Every way to support Horizon: its Open Collective (opencollective.com/horizonrust, every income and expense public) and Sculk server hosting (affiliate link).' },
     ],
   },
 ];
