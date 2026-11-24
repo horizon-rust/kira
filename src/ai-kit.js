@@ -137,12 +137,7 @@ export function checkReply(text, { invite = 'playhorizon' } = {}) {
     const before = out[m.index - 1] ?? '';
     const after = out[m.index + found.length] ?? '';
     const delimited = (before === '(' && after === ')') || (before === '<' && after === '>');
-    let raw = found;
-    if (!delimited) {
-      raw = raw.replace(/[.,;:!?]+$/, '');
-      while ((raw.endsWith('*') && before === '*') || (raw.endsWith('_') && before === '_') || (raw.endsWith('~') && before === '~')) raw = raw.slice(0, -1);
-      raw = raw.replace(/[.,;:!?]+$/, '');
-    }
+    const raw = delimited ? found : found.replace(/[.,;:!?]+$/, '');
     let url;
     try { url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return { ok: false, reason: `link ${raw}` }; }
     if (!ALLOWED_LINK(url.hostname.toLowerCase().replace(/^www\./, ''), url.pathname.replace(/\/+$/, '') || '/', invite)) return { ok: false, reason: `link ${url.hostname}` };
