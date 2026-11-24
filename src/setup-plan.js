@@ -554,7 +554,8 @@ async function botTopPosition(ctx, roles) {
   return Math.max(0, ...botRoles.map((item) => item.position));
 }
 
-const ARCHIVE_LOCK_BITS = P.ViewChannel | P.SendMessages;
+const ARCHIVE_WRITE_BITS = P.SendMessages | P.SendMessagesInThreads | P.CreatePublicThreads | P.CreatePrivateThreads;
+const ARCHIVE_LOCK_BITS = P.ViewChannel | ARCHIVE_WRITE_BITS;
 
 function archiveAclUpdate(ch, guildId, stripRoleIds) {
   const existing = ch.permission_overwrites ?? [];
@@ -575,9 +576,9 @@ function archiveAclUpdate(ch, guildId, stripRoleIds) {
       continue;
     }
     const allow = BigInt(ow.allow ?? 0);
-    if ((allow & P.SendMessages) !== 0n) {
+    if ((allow & ARCHIVE_WRITE_BITS) !== 0n) {
       changed = true;
-      next.push({ id: String(ow.id), type: ow.type ?? 0, allow: String(allow & ~P.SendMessages), deny: String(BigInt(ow.deny ?? 0)) });
+      next.push({ id: String(ow.id), type: ow.type ?? 0, allow: String(allow & ~ARCHIVE_WRITE_BITS), deny: String(BigInt(ow.deny ?? 0)) });
       continue;
     }
     next.push({ id: String(ow.id), type: ow.type ?? 0, allow: String(allow), deny: String(BigInt(ow.deny ?? 0)) });
@@ -600,7 +601,7 @@ function replacementCoverage(channels, guiChannel, fromRole, toRole) {
   const guiCovers = !!guiCh
     && (toAllow & P.ViewChannel) !== 0n
     && (fromAllow & ~toAllow) === 0n
-    && (toDeny & ~fromDeny) === 0n;
+    && toDeny === fromDeny;
   const otherRefs = channels
     .filter((c) => c.id !== guiChannel && (c.permission_overwrites ?? []).some((ow) => String(ow.id) === String(fromRole)))
     .map((c) => `#${c.name} (${c.id})`);
@@ -888,6 +889,13 @@ async function run(o, ctx, made, part) {
       const ch = await part('read the channel again', () => rest.get(Routes.channel(o.id)));
       if (!ch || ch.name !== o.name || (ch.guild_id && ch.guild_id !== guildId)) {
         throw new Refused('the channel is not the one the plan named any more; get a fresh plan');
+      }
+      const { fromRole, toRole, retiredLeadRole, archiveCategory } = HORIZON_GUI_MERGE;
+      const needsMove = ch.parent_id !== archiveCategory;
+      const nextAcl = archiveAclUpdate(ch, guildId, [fromRole, toRole, retiredLeadRole]);
+      const freshBody = { ...(needsMove ? { parent_id: archiveCategory } : {}), ...(nextAcl ? { permission_overwrites: nextAcl } : {}) };
+      if (JSON.stringify(freshBody) !== JSON.stringify(o.body)) {
+        throw new Refused('the channel changed since the plan; get a fresh plan');
       }
       return write('archived', () => rest.patch(Routes.channel(o.id), {
         body: o.body, reason: 'kira-setup migration horizon-gui-merge',

@@ -11,10 +11,12 @@ const OWNER_ID = '900000000000000003';
 const WORK_GROUPS_CAT = '1574559667814924319';
 const { fromRole, toRole, retiredLeadRole, guiChannel, archivedChannel, archivedName, archiveCategory } = HORIZON_GUI_MERGE;
 
+const ARCHIVE_WRITE_BITS = P.SendMessages | P.SendMessagesInThreads | P.CreatePublicThreads | P.CreatePrivateThreads;
+
 function makeGuild({
   archivedParent = WORK_GROUPS_CAT,
   archivedChName = archivedName,
-  archivedOverwrites = [{ id: HORIZON_GUILD_ID, type: 0, allow: '0', deny: String(P.ViewChannel | P.SendMessages) }],
+  archivedOverwrites = [{ id: HORIZON_GUILD_ID, type: 0, allow: '0', deny: String(P.ViewChannel | ARCHIVE_WRITE_BITS) }],
   guiOverwrites = [
     { id: fromRole, type: 0, allow: String(P.ViewChannel), deny: '0' },
     { id: toRole, type: 0, allow: String(P.ViewChannel), deny: '0' },
@@ -169,21 +171,31 @@ test('horizon-gui-merge: plan hash pins exact batch members and target role perm
   assert.ok(!g.memberList.find((m) => m.user.id === '100000000000000099').roles.includes(toRole), 'unconfirmed member never granted');
 });
 
-test('horizon-gui-merge: verifies archive ACL even when #launcher-archived is already in Archive', async () => {
+test('horizon-gui-merge: locks thread posting in Archive and refuses archive apply when channel ACL drifts after planning', async () => {
+  const councilId = '1569448235008004291';
   const g = makeGuild({
     archivedParent: archiveCategory,
-    archivedOverwrites: [{ id: HORIZON_GUILD_ID, type: 0, allow: String(P.SendMessages), deny: String(P.ViewChannel) }],
+    archivedOverwrites: [
+      { id: HORIZON_GUILD_ID, type: 0, allow: '0', deny: String(P.ViewChannel | P.SendMessages) },
+      { id: councilId, type: 0, allow: String(P.ViewChannel | P.SendMessagesInThreads), deny: '0' },
+    ],
     includeFrom: false,
     includeLead: false,
   });
   const p = await plan('migration', g.ctx, { migration: 'horizon-gui-merge' });
   assert.equal(p.ops.length, 1);
   assert.equal(p.ops[0].do, 'archiveChannel');
-  assert.equal(p.ops[0].body.parent_id, undefined);
-  assert.ok(p.ops[0].body.permission_overwrites);
+  const plannedCouncil = p.ops[0].body.permission_overwrites.find((o) => o.id === councilId);
+  assert.equal(BigInt(plannedCouncil.allow) & ARCHIVE_WRITE_BITS, 0n, 'thread posting cleared');
+
+  // A newer staff ViewChannel deny added after planning must cause apply to refuse rather than overwrite it.
+  g.channels.find((c) => c.id === archivedChannel).permission_overwrites.find((o) => o.id === councilId).deny = String(P.ViewChannel);
+  const r = await apply(p, g.ctx);
+  assert.ok(r.failed);
+  assert.match(r.failed.error, /channel changed since the plan/);
 });
 
-test('horizon-gui-merge: keeps retired UI role when replacement lacks SendMessages or another channel still references the source role', async () => {
+test('horizon-gui-merge: keeps retired UI role when replacement lacks SendMessages, drops a source deny, or another channel still references the source role', async () => {
   const g1 = makeGuild({
     archivedParent: archiveCategory,
     includeLead: false,
@@ -196,6 +208,19 @@ test('horizon-gui-merge: keeps retired UI role when replacement lacks SendMessag
   const p1 = await plan('migration', g1.ctx, { migration: 'horizon-gui-merge' });
   assert.deepEqual(p1.ops, []);
   assert.match(p1.notes[0], /all permissions held by/);
+
+  const gDeny = makeGuild({
+    archivedParent: archiveCategory,
+    includeLead: false,
+    guiOverwrites: [
+      { id: fromRole, type: 0, allow: String(P.ViewChannel), deny: String(P.SendMessages) },
+      { id: toRole, type: 0, allow: String(P.ViewChannel), deny: '0' },
+    ],
+    members: [{ id: '100000000000000010', roles: [fromRole, toRole] }],
+  });
+  const pDeny = await plan('migration', gDeny.ctx, { migration: 'horizon-gui-merge' });
+  assert.deepEqual(pDeny.ops, []);
+  assert.match(pDeny.notes[0], /all permissions held by/);
 
   const g2 = makeGuild({
     archivedParent: archiveCategory,

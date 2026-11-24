@@ -15,7 +15,7 @@
 //   cases in #mod-actions, not here); once a month a group
 //   with no lead (or with someone at the lead floor) gets a reminder, and #council a private list of suggestions.
 import { SlashCommandBuilder, MessageFlags, AuditLogEvent } from 'discord.js';
-import { GUILD_ID, GOVERNANCE, ELECTIONS, WORK, MOD_TIERS } from '../config.js';
+import { GUILD_ID, GOVERNANCE, ELECTIONS, WORK, MOD_TIERS, HORIZON_GUI_MERGE } from '../config.js';
 import { client, state, save } from '../core.js';
 import * as kit from '../elections-kit.js';
 import * as gk from '../governance-kit.js';
@@ -434,9 +434,10 @@ async function apply(e, member, d, action, now, reversal = null) {
   const key = e.roleKey ?? (e.post === 'mod' ? 'mod' : kit.roleKeyOf(e.post, e.group));
   const give = action === 'add';
   if (key) {
-    const prior = reversal && poll.log.all().find((r) =>
+    const retiredIds = new Set([MOD_TIERS.legacy, HORIZON_GUI_MERGE.retiredLeadRole]);
+    const prior = reversal && key !== 'mod' && key !== 'lead-launcher' && poll.log.all().find((r) =>
       r.type === 'applied' && r.of === reversal.decision && r.member === member && r.role === key &&
-      r.action === reversal.action && r.ok === true && r.roleId && r.roleId !== MOD_TIERS.legacy);
+      r.action === reversal.action && r.ok === true && r.roleId && !retiredIds.has(String(r.roleId)));
     const role = reversal ? prior?.roleId : roleId(key);
     const m = role && await guild()?.members.fetch({ user: member, force: true }).catch(() => null);
     let error = null;
