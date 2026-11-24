@@ -129,13 +129,27 @@ test('a launcher release: plain #dev-updates format with New/Fixed sections, boi
   }, ROLE);
   assert.match(fixedOnly.content, /• Fix 6\n• …and 2 more/);
 
-  // Free-form body strips Contributors & boilerplate lines
+  // Free-form body strips Contributors (only until the next heading) & boilerplate before applying line/char limits
   const boilerplateOnly = rel.releaseMessage('horizon', {
     ...byTag('launcher-v0.1.1'),
     tag_name: 'launcher@0.2.110',
     body: '### Contributors\nThanks to @bob.\n\nYour launcher updates itself.\n---\nNot an official Minecraft product.',
   }, ROLE);
   assert.equal(boilerplateOnly.content, '**Launcher [0.2.110](<https://github.com/horizon-rust/horizon/releases/tag/launcher-v0.1.1>)** shipped\n-# Auto-updates in place · [Release notes](<https://github.com/horizon-rust/horizon/releases/tag/launcher-v0.1.1>)');
+
+  const afterContributorsAndBoilerplate = rel.releaseMessage('horizon', {
+    ...byTag('launcher-v0.1.1'),
+    tag_name: 'launcher@0.2.111',
+    body: [
+      `Your launcher updates itself. ${'x'.repeat(600)}`,
+      '### Contributors',
+      'Thanks to @bob.',
+      '### Compatibility',
+      'Windows on ARM builds are now signed.',
+    ].join('\n'),
+  }, ROLE);
+  assert.match(afterContributorsAndBoilerplate.content, /Windows on ARM builds are now signed\./);
+  assert.doesNotMatch(afterContributorsAndBoilerplate.content, /Thanks to @bob|Your launcher updates itself/);
 
   // Empty notes: compact 2-line post
   const empty = rel.releaseMessage('horizon', byTag('launcher-v0.1.1'), ROLE);

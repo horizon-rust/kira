@@ -156,13 +156,32 @@ function launcherSection(name, items, maxItems) {
   return `**${name}**\n${shown.join('\n')}`;
 }
 
+function stripSection(body, name) {
+  const lines = String(body ?? '').replace(/\r/g, '').split('\n');
+  const heading = new RegExp(`^(#{2,4})\\s*${name}\\b`, 'i');
+  const out = [];
+  let skipLevel = 0;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const m = trimmed.match(/^(#{1,6})\s/);
+    if (skipLevel) {
+      if (m && m[1].length <= skipLevel) skipLevel = 0;
+      else continue;
+    }
+    const start = trimmed.match(heading);
+    if (start) { skipLevel = start[1].length; continue; }
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
 function launcherFallback(body) {
-  const withoutContributors = String(body ?? '').replace(/\r/g, '').replace(/(?:^|\n)#{2,4}\s*Contributors\b[\s\S]*$/i, '');
-  const lines = firstLines(withoutContributors, 500, 4)
+  const withoutComments = String(body ?? '').replace(/\r/g, '').replace(/<!--[\s\S]*?-->/g, '');
+  const cleaned = stripSection(withoutComments, 'Contributors')
     .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l && !/^Your launcher updates itself\b|^Not an official Minecraft product\b/i.test(l));
-  return lines.join('\n');
+    .filter((l) => !/^Your launcher updates itself\b|^Not an official Minecraft product\b/i.test(l.trim()))
+    .join('\n');
+  return firstLines(cleaned, 500, 4);
 }
 
 function launcherContent(tag, release) {
