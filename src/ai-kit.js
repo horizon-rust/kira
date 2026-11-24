@@ -132,8 +132,17 @@ export function checkReply(text, { invite = 'playhorizon' } = {}) {
   if (/```/.test(out)) return { ok: false, reason: 'code block' };
   for (const code of out.match(/`[^`]+`/g) ?? []) if (CODE_COMMAND.test(code)) return { ok: false, reason: `command ${code}` };
   if (TEXT_COMMAND.test(out)) return { ok: false, reason: 'command' };
-  for (const found of out.match(URL_RE) ?? []) {
-    const raw = found.replace(/[.,;:!?*_~]+$/, ''); // the sentence's own punctuation
+  for (const m of out.matchAll(URL_RE)) {
+    const found = m[0];
+    const before = out[m.index - 1] ?? '';
+    const after = out[m.index + found.length] ?? '';
+    const delimited = (before === '(' && after === ')') || (before === '<' && after === '>');
+    let raw = found;
+    if (!delimited) {
+      raw = raw.replace(/[.,;:!?]+$/, '');
+      while ((raw.endsWith('*') && before === '*') || (raw.endsWith('_') && before === '_') || (raw.endsWith('~') && before === '~')) raw = raw.slice(0, -1);
+      raw = raw.replace(/[.,;:!?]+$/, '');
+    }
     let url;
     try { url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return { ok: false, reason: `link ${raw}` }; }
     if (!ALLOWED_LINK(url.hostname.toLowerCase().replace(/^www\./, ''), url.pathname.replace(/\/+$/, '') || '/', invite)) return { ok: false, reason: `link ${url.hostname}` };
