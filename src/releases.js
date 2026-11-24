@@ -146,6 +146,51 @@ export function firstLines(body, max = 600, lines = 6) {
 }
 
 const launcherVersion = (tag) => tag.replace(/^launcher(?:@|-v)/, '');
+const DISCORD_LIMIT = 2000;
+const safeReleaseUrl = (u) => (/^https:\/\/github\.com\/[^\s<>()]+$/.test(String(u ?? '')) ? u : null);
+
+function launcherSection(name, items, maxItems) {
+  if (!items.length) return null;
+  const shown = items.slice(0, maxItems).map((b) => `• ${b}`);
+  if (items.length > maxItems) shown.push(`• …and ${items.length - maxItems} more`);
+  return `**${name}**\n${shown.join('\n')}`;
+}
+
+function launcherFallback(body) {
+  const withoutContributors = String(body ?? '').replace(/\r/g, '').replace(/(?:^|\n)#{2,4}\s*Contributors\b[\s\S]*$/i, '');
+  const lines = firstLines(withoutContributors, 500, 4)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !/^Your launcher updates itself\b|^Not an official Minecraft product\b/i.test(l));
+  return lines.join('\n');
+}
+
+function launcherContent(tag, release) {
+  const version = launcherVersion(tag);
+  const url = safeReleaseUrl(release.html_url);
+  const head = `**Launcher ${url ? `[${version}](<${url}>)` : version}** shipped`;
+  const foot = url ? `-# Auto-updates in place · [Release notes](<${url}>)` : '-# Auto-updates in place';
+  const sections = [
+    ['New', bullets(release.body, 'New')],
+    ['Fixed', bullets(release.body, 'Fixed')],
+    ['Changed', [...bullets(release.body, 'Changed'), ...bullets(release.body, 'Changes')]],
+  ].filter(([, items]) => items.length);
+
+  if (sections.length) {
+    const startCap = sections.length === 1 ? 6 : 4;
+    for (let cap = startCap; cap >= 1; cap--) {
+      const blocks = sections.map(([name, items]) => launcherSection(name, items, cap));
+      const out = [head, ...blocks, foot].join('\n\n');
+      if (out.length <= DISCORD_LIMIT) return out;
+    }
+    const compact = sections.map(([name, items]) => `**${name}** (${items.length})`).join(' · ');
+    return clipTo(`${head}\n${compact}\n${foot}`, DISCORD_LIMIT);
+  }
+
+  const fallback = launcherFallback(release.body);
+  if (fallback) return clipTo([head, fallback, foot].join('\n\n'), DISCORD_LIMIT);
+  return clipTo(`${head}\n${foot}`, DISCORD_LIMIT);
+}
 
 // The daily ping. Horizon releases as often as changes land, so @Releases is pinged once per day window, which
 // starts at PING_HOUR UTC (20:00, the evening in Europe): the first Horizon game release published in a window
@@ -212,20 +257,12 @@ export function releaseMessage(repo, release, role, since = []) {
         allowedMentions,
       };
     }
-    case 'launcher': {
-      const title = `Horizon launcher ${launcherVersion(tag)}`;
-      const changes = bullets(release.body, '(?:New|Fixed|Changed|Changes)');
-      const what = changes.length ? bulletField(changes, 800) : firstLines(release.body, 800);
+    case 'launcher':
       return {
-        content: title,
-        embeds: [{
-          color: COLOR, title, url: release.html_url,
-          description: [what, `Your launcher updates itself; new here? [Download it](${LINKS.horizonLauncher}).`].filter(Boolean).join('\n\n'),
-          footer,
-        }],
-        allowedMentions: { parse: [], roles: [] }, // in #dev-updates: never a ping (a normal post, not @silent)
+        content: launcherContent(tag, release),
+        allowedMentions: { parse: [], roles: [] },
+        flags: 4096 | 4, // #dev-updates: silent, no link-preview embeds
       };
-    }
     default: {
       const highlights = [...bullets(release.body, 'New'), ...bullets(release.body, 'Fixed')];
       const notes = highlights.length ? bulletField(highlights, 700) : firstLines(release.body, 600);
