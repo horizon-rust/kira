@@ -364,6 +364,9 @@ async function findPost(ctx, key, chId, body) {
   const recent = await read(ctx, `${Routes.channelMessages(chId)}?limit=50`, `the messages of <#${chId}>`);
   const copies = recent.filter((m) => isMine(ctx, m, body));
   if (copies.length) return { skip: `Kira's ${key} message found in <#${chId}> without a stored id: not adopted; not changed, nothing posted` };
+  if (key === 'welcome' && recent.some((m) => (m.type == null || m.type === 0) && m.author?.id !== ctx.meId)) {
+    return { skip: `<#${chId}> already has hand-written welcome posts: not overwritten, nothing posted` };
+  }
   return { m: null };
 }
 // → { t } (her guide under its stored id; null: none, it is posted) or { skip } (the stored id is not Kira's guide in

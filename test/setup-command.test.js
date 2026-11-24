@@ -350,6 +350,15 @@ test('role-definitions: a role found by name only, @everyone, a managed role, on
 });
 
 // ── seats ──────────────────────────────────────────────────────────────────────
+test('texts: #start-here with hand-written posts and no stored Kira welcome is left alone', async () => {
+  const g = guild();
+  g.messages[Routes.channelMessages(BOUND.welcome)] = [{ id: '999001', type: 0, author: { id: '424242424242424242' }, content: 'Custom welcome post', embeds: [], components: [] }];
+  const rest = mockRest(g);
+  const p = await plan('texts', ctxOf(rest, freshState()));
+  assert.ok(!p.ops.some((o) => o.key === 'welcome'), 'does not post a duplicate welcome');
+  assert.ok(p.notes.some((n) => /hand-written welcome posts/.test(n)), p.notes.join('\n'));
+});
+
 test('texts: a stored message or guide that is not Kira\'s is reported and left alone', async () => {
   const g = guild();
   const state = freshState({ messages: { rules: '111111111111111111', 'howto:horizonbugs': '222222222222222222' } });
