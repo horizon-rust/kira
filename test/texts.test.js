@@ -34,13 +34,13 @@ test('no text names a channel that is gone (#work-board, #dev-log) or one that d
   }
 });
 
-test('no dates, and what is not out yet says "coming soon"', () => {
+test('no dates, and what is not out yet says "not available yet"', () => {
   for (const [where, text] of Object.entries(READ)) {
     assert.doesNotMatch(text, /\b20\d\d\b|\b(January|February|March|April|June|July|August|September|October|November|December)\b|next (week|month)/, where);
   }
   const faq = cfg.FAQ.find(([q]) => /Microsoft/.test(q));
   assert.match(faq[0], /CurseForge/);
-  assert.match(faq[1], /coming soon/i);
+  assert.match(faq[1], /not available yet/i);
   for (const [where, text] of Object.entries(READ)) if (where !== 'faq') assert.doesNotMatch(text, /Microsoft (sign-in|account)|CurseForge/, where);
 });
 
