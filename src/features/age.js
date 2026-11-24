@@ -20,7 +20,10 @@ const ephemeral = (content, extra = {}) => ({ content, flags: MessageFlags.Ephem
 export const isDeclared = (id) => kit.isDeclared(age().declared, id);
 // Whether giving `roleKey` needs a declaration first (always false while the switch is off).
 // 'mod' (an application): 🛡️ Mod, which it now gives. Only ever a reason to refuse a role, never to give one.
-export const required = (roleKey) => enabled() && AGE.roles.includes(roleKey === 'mod' ? 'juniormod' : roleKey);
+export const required = (roleKey) => {
+  const key = roleKey === 'mod' ? 'juniormod' : (roleKey === 'lead-ui' || roleKey === 'lead-launcher') ? 'lead-gui' : roleKey;
+  return enabled() && AGE.roles.includes(key);
+};
 
 export const commands = enabled() ? [
   new SlashCommandBuilder().setName('age-declaration').setDescription('The 18+ declaration that every important role needs'),

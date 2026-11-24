@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ChannelType, PermissionFlagsBits as P, Routes } from 'discord.js';
-import { HORIZON_GUILD_ID, HORIZON_GUI_MERGE } from '../src/config.js';
+import { HORIZON_GUILD_ID, HORIZON_GUI_MERGE, GOVERNANCE } from '../src/config.js';
 import { plan, apply, Refused } from '../src/setup-plan.js';
+import { roleIdFor, RETIRED_LAUNCHER_LEAD_NOTE } from '../src/mod-tiers-kit.js';
 
 const BOT_ID = '900000000000000001';
 const BOT_ROLE = '900000000000000002';
@@ -13,26 +14,33 @@ const { fromRole, toRole, retiredLeadRole, guiChannel, archivedChannel, archived
 function makeGuild({
   archivedParent = WORK_GROUPS_CAT,
   archivedChName = archivedName,
-  guiGrantsTo = true,
+  archivedOverwrites = [{ id: HORIZON_GUILD_ID, type: 0, allow: '0', deny: String(P.ViewChannel | P.SendMessages) }],
+  guiOverwrites = [
+    { id: fromRole, type: 0, allow: String(P.ViewChannel), deny: '0' },
+    { id: toRole, type: 0, allow: String(P.ViewChannel), deny: '0' },
+  ],
+  extraChannels = [],
   includeFrom = true,
   includeLead = true,
+  toPermissions = '0',
   members = [],
 } = {}) {
   const roles = [
     { id: HORIZON_GUILD_ID, name: '@everyone', position: 0, managed: false, permissions: '0' },
     { id: BOT_ROLE, name: 'Kira', position: 100, managed: true, permissions: '8' },
-    { id: toRole, name: '🎛️ Horizon GUI', position: 20, managed: false, permissions: '0' },
+    { id: toRole, name: '🎛️ Horizon GUI', position: 20, managed: false, permissions: toPermissions },
     ...(includeFrom ? [{ id: fromRole, name: '🎛️ UI', position: 19, managed: false, permissions: '0' }] : []),
     ...(includeLead ? [{ id: retiredLeadRole, name: '🧭 Launcher lead', position: 40, managed: false, permissions: '0' }] : []),
   ];
   const channels = [
     { id: WORK_GROUPS_CAT, name: 'Work groups', type: ChannelType.GuildCategory, position: 8 },
     { id: archiveCategory, name: 'Archive', type: ChannelType.GuildCategory, position: 12 },
-    { id: archivedChannel, name: archivedChName, type: ChannelType.GuildText, parent_id: archivedParent, position: 0 },
+    { id: archivedChannel, name: archivedChName, type: ChannelType.GuildText, parent_id: archivedParent, position: 0, permission_overwrites: structuredClone(archivedOverwrites) },
     {
       id: guiChannel, name: '🎛️・horizon-gui', type: ChannelType.GuildText, parent_id: WORK_GROUPS_CAT, position: 1,
-      permission_overwrites: guiGrantsTo ? [{ id: toRole, type: 0, allow: String(P.ViewChannel), deny: '0' }] : [],
+      permission_overwrites: structuredClone(guiOverwrites),
     },
+    ...structuredClone(extraChannels),
   ];
   const memberList = [
     { user: { id: BOT_ID }, roles: [BOT_ROLE] },
@@ -88,8 +96,13 @@ function makeGuild({
   return { roles, channels, memberList, rest, ctx };
 }
 
-test('horizon-gui-merge: moves #launcher-archived to Archive, grants missing Horizon GUI holders, then deletes retired roles only once drained', async () => {
+test('horizon-gui-merge: moves and locks #launcher-archived, grants pinned batch, then deletes retired roles once drained', async () => {
   const g = makeGuild({
+    archivedOverwrites: [
+      { id: HORIZON_GUILD_ID, type: 0, allow: String(P.SendMessages), deny: String(P.ViewChannel) },
+      { id: toRole, type: 0, allow: String(P.ViewChannel | P.SendMessages), deny: '0' },
+      { id: '1569448235008004291', type: 0, allow: String(P.ViewChannel | P.SendMessages), deny: '0' },
+    ],
     members: [
       { id: '100000000000000010', roles: [fromRole] },
       { id: '100000000000000011', roles: [fromRole, toRole] },
@@ -98,19 +111,27 @@ test('horizon-gui-merge: moves #launcher-archived to Archive, grants missing Hor
     ],
   });
 
-  // Pass 1: moves launcher-archived, grants Horizon GUI to the 2 missing members, deletes empty Launcher lead (does NOT delete UI yet).
+  // Pass 1: moves + locks archive ACL, grants pinned batch of 2 members, deletes empty Launcher lead (keeps UI role until drained).
   const p1 = await plan('migration', g.ctx, { migration: 'horizon-gui-merge' });
   assert.deepEqual(p1.ops.map((o) => o.do), ['archiveChannel', 'migrateRoleHolders', 'deleteRole']);
-  assert.equal(p1.ops[2].id, retiredLeadRole);
+  assert.deepEqual(p1.ops[1].members, ['100000000000000010', '100000000000000012']);
+  assert.equal(p1.ops[1].targetPermissions, '0');
   const r1 = await apply(p1, g.ctx);
   assert.equal(r1.failed, null);
-  assert.equal(g.channels.find((c) => c.id === archivedChannel).parent_id, archiveCategory);
+  const arch = g.channels.find((c) => c.id === archivedChannel);
+  assert.equal(arch.parent_id, archiveCategory);
+  assert.ok(!arch.permission_overwrites.some((o) => o.id === toRole), 'work-group overwrite stripped');
+  const everyoneOw = arch.permission_overwrites.find((o) => o.id === HORIZON_GUILD_ID);
+  assert.equal(BigInt(everyoneOw.allow) & (P.ViewChannel | P.SendMessages), 0n);
+  assert.equal(BigInt(everyoneOw.deny) & (P.ViewChannel | P.SendMessages), P.ViewChannel | P.SendMessages);
+  const councilOw = arch.permission_overwrites.find((o) => o.id === '1569448235008004291');
+  assert.equal(BigInt(councilOw.allow) & P.SendMessages, 0n, 'SendMessages cleared for archive read-only');
   assert.ok(g.memberList.find((m) => m.user.id === '100000000000000010').roles.includes(toRole));
   assert.ok(g.memberList.find((m) => m.user.id === '100000000000000012').roles.includes(toRole));
   assert.ok(!g.roles.some((r) => r.id === retiredLeadRole), 'empty lead role deleted');
   assert.ok(g.roles.some((r) => r.id === fromRole), 'fromRole kept until a fresh plan confirms 0 remaining');
 
-  // Pass 2: 0 unmigrated holders left and #horizon-gui grants View Channel to Horizon GUI -> deletes retired UI role.
+  // Pass 2: 0 unmigrated holders left and #horizon-gui matches permissions -> deletes retired UI role.
   const p2 = await plan('migration', g.ctx, { migration: 'horizon-gui-merge' });
   assert.deepEqual(p2.ops.map((o) => [o.do, o.id]), [['deleteRole', fromRole]]);
   const r2 = await apply(p2, g.ctx);
@@ -122,20 +143,79 @@ test('horizon-gui-merge: moves #launcher-archived to Archive, grants missing Hor
   assert.deepEqual(p3.ops, []);
 });
 
-test('horizon-gui-merge: keeps retired UI role if #horizon-gui lacks View Channel for Horizon GUI, and keeps non-empty lead role', async () => {
+test('horizon-gui-merge: plan hash pins exact batch members and target role permissions, and apply refuses permission escalation or unconfirmed members', async () => {
   const g = makeGuild({
     archivedParent: archiveCategory,
-    guiGrantsTo: false,
-    members: [
-      { id: '100000000000000010', roles: [fromRole, toRole] },
-      { id: '100000000000000020', roles: [retiredLeadRole] },
-    ],
+    includeLead: false,
+    members: [{ id: '100000000000000010', roles: [fromRole] }],
+  });
+  const p1 = await plan('migration', g.ctx, { migration: 'horizon-gui-merge' });
+
+  // Changing target role permissions changes plan hash and causes apply to refuse.
+  g.roles.find((r) => r.id === toRole).permissions = String(P.Administrator);
+  const pEscalated = await plan('migration', g.ctx, { migration: 'horizon-gui-merge' });
+  assert.notEqual(p1.hash, pEscalated.hash);
+  const failed = await apply(p1, g.ctx);
+  assert.ok(failed.failed);
+  assert.match(failed.failed.error, /permissions changed/);
+
+  // Restoring permissions and replacing eligible member changes plan hash, and apply never grants to the replacement member.
+  g.roles.find((r) => r.id === toRole).permissions = '0';
+  g.memberList.splice(1, 1, { user: { id: '100000000000000099' }, roles: [fromRole] });
+  const pReplaced = await plan('migration', g.ctx, { migration: 'horizon-gui-merge' });
+  assert.notEqual(p1.hash, pReplaced.hash);
+  const r = await apply(p1, g.ctx);
+  assert.equal(r.failed, null);
+  assert.ok(!g.memberList.find((m) => m.user.id === '100000000000000099').roles.includes(toRole), 'unconfirmed member never granted');
+});
+
+test('horizon-gui-merge: verifies archive ACL even when #launcher-archived is already in Archive', async () => {
+  const g = makeGuild({
+    archivedParent: archiveCategory,
+    archivedOverwrites: [{ id: HORIZON_GUILD_ID, type: 0, allow: String(P.SendMessages), deny: String(P.ViewChannel) }],
+    includeFrom: false,
+    includeLead: false,
   });
   const p = await plan('migration', g.ctx, { migration: 'horizon-gui-merge' });
-  assert.deepEqual(p.ops, []);
-  assert.equal(p.notes.length, 2);
-  assert.match(p.notes[0], /does not grant View Channel/);
-  assert.match(p.notes[1], /still has holders/);
+  assert.equal(p.ops.length, 1);
+  assert.equal(p.ops[0].do, 'archiveChannel');
+  assert.equal(p.ops[0].body.parent_id, undefined);
+  assert.ok(p.ops[0].body.permission_overwrites);
+});
+
+test('horizon-gui-merge: keeps retired UI role when replacement lacks SendMessages or another channel still references the source role', async () => {
+  const g1 = makeGuild({
+    archivedParent: archiveCategory,
+    includeLead: false,
+    guiOverwrites: [
+      { id: fromRole, type: 0, allow: String(P.ViewChannel | P.SendMessages), deny: '0' },
+      { id: toRole, type: 0, allow: String(P.ViewChannel), deny: '0' },
+    ],
+    members: [{ id: '100000000000000010', roles: [fromRole, toRole] }],
+  });
+  const p1 = await plan('migration', g1.ctx, { migration: 'horizon-gui-merge' });
+  assert.deepEqual(p1.ops, []);
+  assert.match(p1.notes[0], /all permissions held by/);
+
+  const g2 = makeGuild({
+    archivedParent: archiveCategory,
+    includeLead: false,
+    extraChannels: [{
+      id: '999000000000000001', name: 'extra-room', type: ChannelType.GuildText, parent_id: WORK_GROUPS_CAT, position: 2,
+      permission_overwrites: [{ id: fromRole, type: 0, allow: String(P.ViewChannel), deny: '0' }],
+    }],
+    members: [{ id: '100000000000000010', roles: [fromRole, toRole] }],
+  });
+  const p2 = await plan('migration', g2.ctx, { migration: 'horizon-gui-merge' });
+  assert.deepEqual(p2.ops, []);
+  assert.match(p2.notes[0], /#extra-room/);
+});
+
+test('in-flight lead-ui resolves to surviving lead-gui role while retired lead-launcher refuses cleanly', () => {
+  assert.equal(roleIdFor('lead-ui', {}, HORIZON_GUILD_ID), GOVERNANCE.roles['lead-gui']);
+  assert.equal(roleIdFor('lead-launcher', {}, HORIZON_GUILD_ID), null);
+  assert.equal(roleIdFor('lead-launcher', { 'lead-launcher': retiredLeadRole }, HORIZON_GUILD_ID), null);
+  assert.match(RETIRED_LAUNCHER_LEAD_NOTE, /Launcher lead/);
 });
 
 test('horizon-gui-merge: refuses non-Horizon guilds and re-checks before deleting a role if an unmigrated holder appears', async () => {
@@ -147,7 +227,6 @@ test('horizon-gui-merge: refuses non-Horizon guilds and re-checks before deletin
   await assert.rejects(plan('migration', { ...g.ctx, guildId: '123456789012345678' }, { migration: 'horizon-gui-merge' }), Refused);
   const p = await plan('migration', g.ctx, { migration: 'horizon-gui-merge' });
   assert.deepEqual(p.ops.map((o) => o.do), ['deleteRole']);
-  // Another member acquires the retired role without Horizon GUI before apply runs.
   g.memberList.push({ user: { id: '100000000000000099' }, roles: [fromRole] });
   const r = await apply(p, g.ctx);
   assert.ok(r.failed);

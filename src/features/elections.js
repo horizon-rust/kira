@@ -28,7 +28,7 @@ import { levelOf } from './levels.js';
 import { makeEvidence } from '../election-evidence.js';
 import { makeGitHub } from '../github.js';
 import { githubToken } from '../github-app.js';
-import { roleIdFor, RETIRED_NOTE } from '../mod-tiers-kit.js';
+import { roleIdFor, RETIRED_NOTE, RETIRED_LAUNCHER_LEAD_NOTE } from '../mod-tiers-kit.js';
 
 export const enabled = () => GOVERNANCE.on && ELECTIONS.on;
 const E = () => (state.elections ??= { seq: 0, vseq: 0, open: {}, closed: {}, seats: {}, roleSince: {}, monthlyDone: null });
@@ -440,7 +440,7 @@ async function apply(e, member, d, action, now, reversal = null) {
     const role = reversal ? prior?.roleId : roleId(key);
     const m = role && await guild()?.members.fetch({ user: member, force: true }).catch(() => null);
     let error = null;
-    if (!role) error = key === 'mod' ? RETIRED_NOTE : reversal ? 'no recorded Discord role change to reverse' : 'no role is bound to this post';
+    if (!role) error = key === 'mod' ? RETIRED_NOTE : key === 'lead-launcher' ? RETIRED_LAUNCHER_LEAD_NOTE : reversal ? 'no recorded Discord role change to reverse' : 'no role is bound to this post';
     else if (!m) error = 'not in the server';
     else if (give && age.required(key) && !age.isDeclared(member)) error = 'no 18+ declaration yet';
     let changed = false;
@@ -462,7 +462,7 @@ async function apply(e, member, d, action, now, reversal = null) {
   if (e.post === 'op') lines.push(`To do, <@${ELECTIONS.clicks.server}>: ${give ? 'op' : 'deop'} <@${member}> on the official server (their Minecraft name: ask in the thread), citing ${d.id}.`);
   return lines;
 }
-const gk_roleName = (key) => (key.startsWith('lead-') ? `🧭 ${ELECTIONS.groups[key.slice(5)]?.name ?? key.slice(5)} lead` : ({ mod: '🛡️ Mod (legacy)', juniormod: '🛡️ Mod', seniormod: '🛡️ Senior Mod', chiefmod: '🛡️ Chief of Mods', team: '🌌 Horizon Team' })[key] ?? key);
+const gk_roleName = (key) => (key === 'lead-ui' ? '🧭 UI lead (legacy)' : key === 'lead-launcher' ? '🧭 Launcher lead (legacy)' : key.startsWith('lead-') ? `🧭 ${ELECTIONS.groups[key.slice(5)]?.name ?? key.slice(5)} lead` : ({ mod: '🛡️ Mod (legacy)', juniormod: '🛡️ Mod', seniormod: '🛡️ Senior Mod', chiefmod: '🛡️ Chief of Mods', team: '🌌 Horizon Team' })[key] ?? key);
 
 // GitHub team membership with KIRA_GITHUB_ORG_TOKEN; without it (or when it fails) a click for a named person.
 let orgGh = null;
