@@ -28,11 +28,11 @@ const live1101 = JSON.parse(readFileSync(new URL('./fixtures/live-channels-2026-
 const specs = LAYOUT.flatMap((g) => g.channels);
 const spec = (key) => specs.find((c) => c.key === key);
 const group = (key) => LAYOUT.find((g) => g.key === key);
-const NEW_CHANNELS = ['create category Team'];
+const NEW_CHANNELS = ['create category Team', 'create category Server Guide'];
 // Made after 2026-11-01 (#modding, the mod-case channels, the two translation channels).
 const SKIPPED = ['appeal', 'joinleave', 'kirahandoffs', 'modactions', 'modding', 'modflags', 'translations', 'translationteams'];
 // Recorded, never moved or edited: outside their group's category (no-text) or managed by hand.
-const KEPT = ['honeypot', 'sponsors', 'modding', 'translationteams']; // sponsors: on hold (owner), never edited by the layout
+const KEPT = ['honeypot', 'modding', 'translationteams', 'sponsors']; // sponsors: on hold (owner), never edited by the layout
 const structure = (lines) => lines.filter((l) => /^(rename|retype|move|bitrate)/.test(l) || / category /.test(l));
 
 test('layout preserves a category ACL when a reserved channel is synced to it', () => {
@@ -104,13 +104,17 @@ test('setup.js refuses a bad command line before it touches anything', () => {
   }
 });
 
-test('LAYOUT changes the 2026-11-22 v3 fixture by retyping #start-here, renaming the general chat and creating Team (2026-11-23)', () => {
+test('LAYOUT changes the 2026-11-22 v3 fixture by retyping #start-here, renaming the general chat and creating Team and Server Guide (2026-11-23/24)', () => {
   const state = { channels: {}, roles: {} };
   assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), [
-    'retype #👋・start-here: announcement → text',
     'rename #💬・general → "💬・general-chat"',
     'create category Team',
     'move #kira-handoffs to Team',
+    'create category Server Guide',
+    'retype #👋・start-here: announcement → text',
+    'move #👋・start-here to Server Guide',
+    'move #📜・rules to Server Guide',
+    'move #📋・faq to Server Guide',
   ]);
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /overwrites|topic of #(🚫・no-text|🌐・translation-teams)/.test(l)));
   assert.ok(layoutDiff({ layout: LAYOUT, live, state }).includes('category order differs'), 'Voice moved up above Development');
@@ -135,7 +139,7 @@ test('the names and types the live server has today', () => {
   assert.equal(name('honeypot'), '🚫・no-text');
   assert.equal(name('serverchat'), '🎮・server-chat');
   assert.equal(spec('welcome').type, 'text');
-  assert.deepEqual(LAYOUT.map((g) => g.category), ['Start here', 'Horizon', 'Community', 'Voice', 'Development', 'Languages', 'Team', 'Staff']);
+  assert.deepEqual(LAYOUT.map((g) => g.category), ['Start here', 'Horizon', 'Community', 'Voice', 'Development', 'Languages', 'Team', 'Staff', 'Server Guide']);
   // gone from the public layout (2026-11-22): setup neither makes nor unhides them, and posts nothing there
   for (const key of ['introductions', 'horizoninfo', 'officialserver', 'gaming', 'horizonchat', 'ludovic']) assert.ok(!spec(key), key);
   // ids recorded from the live server
@@ -185,7 +189,7 @@ test('every channel of 2026-11-01 is still found by name alone (its old names ar
   }
   // SKIPPED: made after 2026-11-01, or not live
   assert.deepEqual(skipped.sort(), SKIPPED);
-  for (const g of LAYOUT.filter((g) => !g.keep && g.key !== 'team')) {
+  for (const g of LAYOUT.filter((g) => !g.keep && g.key !== 'team' && g.key !== 'serverguide')) {
     const then = findCategory(g, live1101, { channels: {} }), now = findCategory(g, live, { channels: {} });
     assert.ok(then && now, g.key);
     assert.equal(then.id, now.id, g.key);
@@ -316,21 +320,21 @@ test('layoutDiff lists every change --apply-layout --yes would make', () => {
   const by = (id) => stale.find((c) => c.id === id);
   by('1559227979559731353').name = 'general-chat';         // renamed
   by('1559242379163209909').type = 0;                      // retyped
-  by('1559242376747286549').parent_id = '1559242413732536381'; // moved
+  by('1559242415188213790').parent_id = '1559242413732536381'; // moved
   by('1559227979559731354').bitrate = 384000;              // bitrate
   by('1559242374948061214').name = '👋 start here';        // category renamed
   stale.push({ id: '777', name: 'Extra', type: 2, parent_id: null, position: 0 });
   const lines = layoutDiff({ layout: LAYOUT, live: stale, state });
   assert.ok(lines.includes('rename #general-chat → "💬・general-chat"'), lines.join('\n'));
   assert.ok(lines.some((l) => /^retype #📢・announcements: text → announcement/.test(l)));
-  assert.ok(lines.some((l) => /^move #👋・start-here to Start here/.test(l)));
+  assert.ok(lines.some((l) => /^move #📦・releases to Start here/.test(l)));
   assert.ok(lines.includes('bitrate of #🎤・Lounge: 384000 → 256000'));
   assert.ok(lines.includes('rename category "👋 start here" → "Start here"'));
   assert.deepEqual(layoutDiff({ layout: LAYOUT, live, state }).filter((l) => l.startsWith('create')), NEW_CHANNELS);
   // a channel that is missing is a creation; a changed topic and a changed order show
   const fewer = live.filter((c) => c.id !== '1566413848678895626');
   assert.ok(layoutDiff({ layout: LAYOUT, live: fewer, state }).includes('create #🚫・no-text in Start here'));
-  const moved = structuredClone(live); moved.find((c) => c.id === '1559242378085146704').position = 99;
+  const moved = structuredClone(live); moved.find((c) => c.id === '1559242379163209909').position = 99;
   assert.ok(layoutDiff({ layout: LAYOUT, live: moved, state }).includes('channel order in Start here differs'));
 });
 

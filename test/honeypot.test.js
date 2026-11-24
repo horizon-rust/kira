@@ -80,7 +80,7 @@ test('honeypot: the layout — everyone sees and writes in it, near the top, pin
   assert.ok(spec.topic.length <= 1024);
   assert.match(PINS[spec.pin], /Do not post in this channel/);
   assert.match(PINS[spec.pin], /removed from the server instantly/);
-  assert.ok(DEFAULT_CHANNELS.includes('honeypot'));
+  assert.ok(!DEFAULT_CHANNELS.includes('honeypot'), 'hidden from Onboarding Default Channels so humans do not see it in the sidebar');
   assert.equal(MOD.honeypot, true);
   assert.equal(MOD.honeypotDeleteSeconds, 86_400);
 });

@@ -98,9 +98,9 @@ test('label owners: a `translations` label pings and assigns the translations co
   assert.equal(cfg.TRIAGE.labelPings, false, 'off unless KIRA_LABEL_PINGS=on');
 });
 
-test('#sponsors: last in Start here, and the start post points to it in one line', () => {
-  const start = cfg.LAYOUT.find((g) => g.key === 'start').channels.filter((c) => !c.keep || c.key === 'sponsors').map((c) => c.key); // sponsors is kept (on hold) but still last
-  assert.equal(start.at(-1), 'sponsors');
+test('#sponsors: last in Server Guide, and the start post points to it in one line', () => {
+  const guide = cfg.LAYOUT.find((g) => g.key === 'serverguide').channels.filter((c) => !c.keep || c.key === 'sponsors').map((c) => c.key); // sponsors is kept (on hold) but still last
+  assert.equal(guide.at(-1), 'sponsors');
   assert.ok(!cfg.LAYOUT.find((g) => g.key === 'general').channels.some((c) => c.key === 'sponsors'));
   const line = cfg.WELCOME.description.split('\n').filter((l) => /Support Horizon/.test(l));
   assert.equal(line.length, 1);
