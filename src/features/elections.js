@@ -15,7 +15,7 @@
 //   cases in #mod-actions, not here); once a month a group
 //   with no lead (or with someone at the lead floor) gets a reminder, and #council a private list of suggestions.
 import { SlashCommandBuilder, MessageFlags, AuditLogEvent } from 'discord.js';
-import { GUILD_ID, GOVERNANCE, ELECTIONS, WORK, MOD_TIERS } from '../config.js';
+import { GUILD_ID, GOVERNANCE, ELECTIONS, WORK, MOD_TIERS, HORIZON_GUI_MERGE } from '../config.js';
 import { client, state, save } from '../core.js';
 import * as kit from '../elections-kit.js';
 import * as gk from '../governance-kit.js';
@@ -28,7 +28,7 @@ import { levelOf } from './levels.js';
 import { makeEvidence } from '../election-evidence.js';
 import { makeGitHub } from '../github.js';
 import { githubToken } from '../github-app.js';
-import { roleIdFor, RETIRED_NOTE } from '../mod-tiers-kit.js';
+import { roleIdFor, RETIRED_NOTE, RETIRED_LAUNCHER_LEAD_NOTE } from '../mod-tiers-kit.js';
 
 export const enabled = () => GOVERNANCE.on && ELECTIONS.on;
 const E = () => (state.elections ??= { seq: 0, vseq: 0, open: {}, closed: {}, seats: {}, roleSince: {}, monthlyDone: null });
@@ -434,13 +434,14 @@ async function apply(e, member, d, action, now, reversal = null) {
   const key = e.roleKey ?? (e.post === 'mod' ? 'mod' : kit.roleKeyOf(e.post, e.group));
   const give = action === 'add';
   if (key) {
-    const prior = reversal && poll.log.all().find((r) =>
+    const retiredIds = new Set([MOD_TIERS.legacy, HORIZON_GUI_MERGE.retiredLeadRole]);
+    const prior = reversal && key !== 'mod' && key !== 'lead-launcher' && poll.log.all().find((r) =>
       r.type === 'applied' && r.of === reversal.decision && r.member === member && r.role === key &&
-      r.action === reversal.action && r.ok === true && r.roleId && r.roleId !== MOD_TIERS.legacy);
+      r.action === reversal.action && r.ok === true && r.roleId && !retiredIds.has(String(r.roleId)));
     const role = reversal ? prior?.roleId : roleId(key);
     const m = role && await guild()?.members.fetch({ user: member, force: true }).catch(() => null);
     let error = null;
-    if (!role) error = key === 'mod' ? RETIRED_NOTE : reversal ? 'no recorded Discord role change to reverse' : 'no role is bound to this post';
+    if (!role) error = key === 'mod' ? RETIRED_NOTE : key === 'lead-launcher' ? RETIRED_LAUNCHER_LEAD_NOTE : reversal ? 'no recorded Discord role change to reverse' : 'no role is bound to this post';
     else if (!m) error = 'not in the server';
     else if (give && age.required(key) && !age.isDeclared(member)) error = 'no 18+ declaration yet';
     let changed = false;
@@ -462,7 +463,7 @@ async function apply(e, member, d, action, now, reversal = null) {
   if (e.post === 'op') lines.push(`To do, <@${ELECTIONS.clicks.server}>: ${give ? 'op' : 'deop'} <@${member}> on the official server (their Minecraft name: ask in the thread), citing ${d.id}.`);
   return lines;
 }
-const gk_roleName = (key) => (key.startsWith('lead-') ? `🧭 ${ELECTIONS.groups[key.slice(5)]?.name ?? key.slice(5)} lead` : ({ mod: '🛡️ Mod (legacy)', juniormod: '🛡️ Mod', seniormod: '🛡️ Senior Mod', chiefmod: '🛡️ Chief of Mods', team: '🌌 Horizon Team' })[key] ?? key);
+const gk_roleName = (key) => (key === 'lead-ui' ? '🧭 UI lead (legacy)' : key === 'lead-launcher' ? '🧭 Launcher lead (legacy)' : key.startsWith('lead-') ? `🧭 ${ELECTIONS.groups[key.slice(5)]?.name ?? key.slice(5)} lead` : ({ mod: '🛡️ Mod (legacy)', juniormod: '🛡️ Mod', seniormod: '🛡️ Senior Mod', chiefmod: '🛡️ Chief of Mods', team: '🌌 Horizon Team' })[key] ?? key);
 
 // GitHub team membership with KIRA_GITHUB_ORG_TOKEN; without it (or when it fails) a click for a named person.
 let orgGh = null;

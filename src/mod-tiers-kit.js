@@ -5,7 +5,7 @@
 // - the role id behind a role key for Kira's role changes (roleIdFor), and the rooms the council's vote holds (voteRooms);
 // - The mod-tiers setup migration, which copies channel overwrites of the retired role to the tiers, and its undo.
 import { PermissionFlagsBits as P } from 'discord.js';
-import { GUILD_ID, HORIZON_GUILD_ID, MOD_TIERS, GOVERNANCE, ELECTIONS, ARCHIVE_CATEGORY_ID, UNMANAGED_CHANNEL_IDS } from './config.js';
+import { GUILD_ID, HORIZON_GUILD_ID, MOD_TIERS, GOVERNANCE, ELECTIONS, ARCHIVE_CATEGORY_ID, UNMANAGED_CHANNEL_IDS, HORIZON_GUI_MERGE } from './config.js';
 
 export const TIER_KEYS = ['juniormod', 'seniormod', 'chiefmod'];
 export const SENIOR_KEYS = ['seniormod', 'chiefmod'];
@@ -29,11 +29,16 @@ export const seniorTierIds = (roles, guildId) => SENIOR_KEYS.map((k) => tierIds(
 // the tiers, → null: Kira gives or takes nothing for it (RETIRED_NOTE); anything else from setup's state, else the
 // pinned GOVERNANCE id. Never the retired role's id.
 export function roleIdFor(key, roles, guildId) {
-  if (key === 'mod') return null;
-  const id = TIER_KEYS.includes(key) ? tierIds(roles, guildId)[key] : roles?.[key] || GOVERNANCE.roles[key] || null;
-  return id && String(id) !== MOD_TIERS.legacy ? String(id) : null;
+  if (key === 'mod' || key === 'lead-launcher') return null;
+  const resolvedKey = key === 'lead-ui' ? 'lead-gui' : key;
+  const id = TIER_KEYS.includes(resolvedKey)
+    ? tierIds(roles, guildId)[resolvedKey]
+    : roles?.[resolvedKey] || (resolvedKey !== key ? roles?.[key] : null) || GOVERNANCE.roles[resolvedKey] || null;
+  const retired = new Set([MOD_TIERS.legacy, HORIZON_GUI_MERGE.retiredLeadRole]);
+  return id && !retired.has(String(id)) ? String(id) : null;
 }
 export const RETIRED_NOTE = 'decided for the retired 🛡️ Mod before the moderator tiers: Kira changes no role for it, a council member gives or takes the matching tier by hand';
+export const RETIRED_LAUNCHER_LEAD_NOTE = 'decided for the retired 🧭 Launcher lead before the Horizon GUI merge: Kira changes no role for it, a council member gives or takes 🧭 Horizon GUI lead by hand';
 
 // #council and #horizon-team, by setup's state and by their pinned ids: who sees and writes there is the council's vote
 // (owner, 2026-11-23), so neither step mod-tiers nor step layout changes their overwrites.

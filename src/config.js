@@ -146,8 +146,9 @@ export const MOD_TIERS = {
 // alone, even with --apply-layout (no move, rename, topic or permission change); made in the group only when missing.
 // `keep` on a category (no channels): recorded when it exists, never made, edited, moved or deleted.
 // Not in LAYOUT, so never made or touched: the channels archived on 2026-11-22 (introductions, horizon-info,
-// join-server, in Archive), the Work groups category and its seven opt-in channels, #community-polls (made by hand),
-// #staff-log, #council, #council-votes.
+// join-server, in Archive), the SMP Server category (#join-server, #survival-chat, #server-chat), the Work groups
+// category and its six opt-in channels (Launcher and UI merged into #horizon-gui on 2026-11-24; #launcher-archived,
+// #memes, #hall-of-fame, #community-polls in Archive), #staff-log, #council, #council-votes.
 // Archived on 2026-11-23 too (private, in Archive): #new-members, #discord-updates, #roadmap-suggestions, #agent-log.
 
 const LINK_OR_FILE = 'a file or a link';
@@ -162,6 +163,18 @@ export const FORMER_HORIZON_CHAT_ID = '1559242412121919620';
 export const UNMANAGED_CHANNEL_IDS = new Set([FORMER_HORIZON_CHAT_ID, '1559251825683730614']);
 // The Archive category (2026-11-22): its channels are read-only history. The mod-tiers setup migration skips it.
 export const ARCHIVE_CATEGORY_ID = '1573935978421293157';
+
+// One-time merge of Launcher and UI into Horizon GUI (2026-11-24; /kira-setup step:migration migration:horizon-gui-merge).
+export const HORIZON_GUI_MERGE = {
+  fromRole: '1569448263873077393', // retired 🎛️ UI role (drained into toRole, then deleted)
+  toRole: '1569448256658743427', // surviving 🎛️ Horizon GUI role (renamed from 🚀 Launcher)
+  retiredLeadRole: '1569448242922393741', // retired 🧭 Launcher lead role (0 members; deleted when empty)
+  guiChannel: '1569448295514902634', // surviving #🎛️・horizon-gui (renamed from #🎛️・ui)
+  archivedChannel: '1569448279681278035', // #launcher-archived (renamed from #🚀・launcher)
+  archivedName: 'launcher-archived',
+  archiveCategory: ARCHIVE_CATEGORY_ID,
+  batchSize: 250,
+};
 
 // Channels the owner asked to delete. `/kira-setup step:layout` lists each one in its plan and deletes it only on the
 // owner's Confirm, and only while the live channel still has this name and type (voice = 2). Horizon's server only.
@@ -187,7 +200,19 @@ export const CLEAR = {
 
 export const LAYOUT = [
   {
-    key: 'start', category: 'Start here', aka: ['👋 start here', 'PLAYHORIZON.DEV', 'Horizon Info'],
+    // Read-only Server Guide Resource Page backing channels, at the top of the server (2026-11-24).
+    key: 'serverguide', id: '1574581105397596190', category: 'Server Guide',
+    channels: [
+      // Text (not announcement) so it works as a Server Guide Resource Page (2026-11-23).
+      { key: 'welcome', id: '1559242376747286549', name: '👋・start-here', aka: ['welcome', '🔔・ping-roles', 'ping-roles'], type: 'text', readonly: true, topic: 'Start here: what Horizon is, where everything is, how to play on the official server, and your roles (buttons below).' },
+      { key: 'rules', name: '📜・rules', type: 'text', readonly: true, topic: 'The rules. Kira enforces them, day and night.' },
+      { key: 'faq', name: '📋・faq', type: 'text', readonly: true, topic: 'Every question you might have, answered: downloading Horizon, posting a bug, contributing, roles, the mods.' },
+      // On hold (owner, 2026-11-23): `keep`, so the layout never edits it (topic, permissions) until the owner decides.
+      { key: 'sponsors', name: '💚・sponsors', aka: ['support-horizon'], keep: true, type: 'text', readonly: true, topic: 'Every way to support Horizon: its Open Collective (opencollective.com/horizonrust, every income and expense public) and Sculk server hosting (affiliate link).' },
+    ],
+  },
+  {
+    key: 'start', category: 'Important', aka: ['Start here', '👋 start here', 'PLAYHORIZON.DEV', 'Horizon Info'],
     channels: [
       { key: 'announcements', name: '📢・announcements', aka: ['📢│announcements'], type: 'announcement', readonly: true, topic: 'Big Horizon news. Pick the 📣 Big news role to get pinged.' },
       { key: 'releases', id: '1559242415188213790', name: '📦・releases', aka: ['📰│releases', '📰・releases'], type: 'text', readonly: true, topic: 'Every new Horizon version, posted by Kira. Pick the 📦 Releases role to get pinged. Launcher versions are in #dev-updates.' },
@@ -198,9 +223,38 @@ export const LAYOUT = [
     ],
   },
   {
-    key: 'horizon', was: 'mine', category: 'Horizon', aka: ['🌅 horizon', 'HORIZON-GENERAL', 'Horizon Client'],
+    key: 'general', category: 'Community', aka: ['💬 general', 'GENERAL'],
     channels: [
       { key: 'general', id: GENERAL_CHAT_ID, name: '💬・general-chat', aka: ['💬・general', 'general', '☕・general-chat'], type: 'text', denyEmbeds: true, topic: 'Talk about Horizon or anything else: other games, music, AI coding, life. Need help (it won\'t start, it\'s slow, sign-in)? #support. Bugs go in #bugs and ideas in #suggestions. English please, so everyone can follow; other languages have their own channels in Languages.' },
+      { key: 'botcommands', name: '🤖・bot-commands', type: 'text', topic: 'Use Kira here: /rank, /leaderboard, /working, /remind, /userinfo… Level-ups are announced here. No XP here.' },
+      // Archived (2026-11-24) with `keep: true` so layout leaves its Archive location and ACL alone.
+      { key: 'memes', name: '😂・memes', keep: true, type: 'text', topic: 'Memes and funny stuff (Minecraft ones welcome). SFW only. No XP here.' },
+      // Archived (2026-11-24) with `keep: true` so Kira's starboard keeps posting by channel ID without moving or reopening it.
+      { key: 'halloffame', name: '🏆・hall-of-fame', keep: true, type: 'text', readonly: true, topic: 'Messages that got 5 ⭐. React ⭐ to a message you love to send it here.' },
+      // The official server's chat bridge (asked through Ludovic, 2026-10-31): moved into the role-gated SMP Server category (2026-11-24) with `keep: true` so layout preserves its category and role gate.
+      { key: 'serverchat', id: '1566146381931094148', name: '🎮・server-chat', aka: ['server-chat', '🌐│server-chat'], keep: true, type: 'text', readonly: true, staffPost: true, topic: 'Live chat of the official server (play.playhorizon.dev), drawn as in game. Read-only: talk in game.' },
+    ],
+  },
+  {
+    key: 'horizon', was: 'mine', category: 'Horizon', aka: ['🌅 horizon', 'HORIZON-GENERAL', 'Horizon Client'],
+    channels: [
+      {
+        key: 'showcase', was: 'videofeedback', name: '🖼️・showcase', type: 'forum', gallery: true, reaction: '🔥', react: ['🔥'],
+        topic: 'Your Horizon creations: YouTube videos, clips, screenshots, builds, worlds, redstone, benchmarks. One post each, with the template.',
+        tags: [['🎬', 'video'], ['📸', 'screenshot'], ['🏰', 'build'], ['🎞️', 'clip'], ['🔴', 'redstone'], ['🌍', 'world'], ['⚡', 'benchmark'], ['🧩', 'mod'], ['⭐', 'featured', true]],
+        guide: 'Show what you made **in Horizon**: a video, a clip, screenshots, a build, a benchmark. One post per creation (updates go in your own post), one new post every hour at most. Your own YouTube videos about Horizon are welcome here: this is the place for them. A screenshot, a video or a link is required. Content that isn\'t about Horizon goes in #general-chat.',
+        template: '**What it is:**\n**Horizon version:** release or commit (optional)\n+ a screenshot, a video or a link',
+        // The title and a line of text say what it is; matching the words "what"/"this" closed complete posts.
+        check: { media: true, min: 20 },
+      },
+      {
+        key: 'horizonideas', name: '💡・suggestions', aka: ['horizon-ideas'], type: 'forum', react: ['👍', '👎'],
+        topic: 'One idea per post, with the template. Vote with 👍 and 👎. Kira sends each idea to the suggestion queue; picked ones become roadmap items (playhorizon.dev/hub).',
+        tags: [['⚡', 'performance'], ['🧩', 'modding'], ['🌐', 'multiplayer'], ['🤖', 'mcp / agents'], ['🎬', 'video studio'], ['🎮', 'gameplay'], ['🚀', 'launcher'], ['💡', 'other'], ['📌', 'planned', true], ['✅', 'done', true], ['❌', "won't do", true]],
+        guide: 'One idea per post. **Search first** and vote 👍 on the existing post rather than making a new one. Title: the idea in a few words. Horizon aims at 100% vanilla behaviour first: ideas that change gameplay come after that. Kira closes posts without the template after an hour. Each post goes to the suggestion queue the maintainers read: this forum is the only way in from Discord. The ones they pick become items on the roadmap at playhorizon.dev/hub. Ideas are not GitHub issues.',
+        template: '**The idea:**\n**Why:** what it makes better\n**How it could work:** (optional)',
+        check: { min: 40, needs: [['The idea', /the idea|idea/i], ['Why', /why/i]] },
+      },
       {
         // Ludovic, 2026-10-30: help with Horizon, apart from the bugs. Everyone opens posts and writes in their own;
         // 🤝 Support (and the staff) answer in every post, tag them solved and close them (`helpers`, src/permissions.js;
@@ -224,41 +278,6 @@ export const LAYOUT = [
         template: '**What I did:** the steps that make it happen, one per line\n**What happened:**\n**What I expected:**\n**Does it happen every time?**\n**Game build / launcher version:** as the game shows it (Nightly <date> · <commit>) / the launcher\'s version, bottom left\n**OS, CPU, GPU:**\n**Log:** attach latest.log (launcher → Open logs folder)\n+ a screenshot or a video if you have one',
         check: { min: 80, needs: [['What I did', /what i did|steps|repro(duce)?/i], ['What happened', /what happened|happen|actual|crash(es|ed|ing)?|freez(e|es|ing)|froze/i], ['What I expected', /expect|should\b/i], ['OS, CPU, GPU', HARDWARE_RE]] },
       },
-      {
-        key: 'horizonideas', name: '💡・suggestions', aka: ['horizon-ideas'], type: 'forum', react: ['👍', '👎'],
-        topic: 'One idea per post, with the template. Vote with 👍 and 👎. Kira sends each idea to the suggestion queue; picked ones become roadmap items (playhorizon.dev/hub).',
-        tags: [['⚡', 'performance'], ['🧩', 'modding'], ['🌐', 'multiplayer'], ['🤖', 'mcp / agents'], ['🎬', 'video studio'], ['🎮', 'gameplay'], ['🚀', 'launcher'], ['💡', 'other'], ['📌', 'planned', true], ['✅', 'done', true], ['❌', "won't do", true]],
-        guide: 'One idea per post. **Search first** and vote 👍 on the existing post rather than making a new one. Title: the idea in a few words. Horizon aims at 100% vanilla behaviour first: ideas that change gameplay come after that. Kira closes posts without the template after an hour. Each post goes to the suggestion queue the maintainers read: this forum is the only way in from Discord. The ones they pick become items on the roadmap at playhorizon.dev/hub. Ideas are not GitHub issues.',
-        template: '**The idea:**\n**Why:** what it makes better\n**How it could work:** (optional)',
-        check: { min: 40, needs: [['The idea', /the idea|idea/i], ['Why', /why/i]] },
-      },
-      {
-        key: 'showcase', was: 'videofeedback', name: '🖼️・showcase', type: 'forum', gallery: true, reaction: '🔥', react: ['🔥'],
-        topic: 'Your Horizon creations: YouTube videos, clips, screenshots, builds, worlds, redstone, benchmarks. One post each, with the template.',
-        tags: [['🎬', 'video'], ['📸', 'screenshot'], ['🏰', 'build'], ['🎞️', 'clip'], ['🔴', 'redstone'], ['🌍', 'world'], ['⚡', 'benchmark'], ['🧩', 'mod'], ['⭐', 'featured', true]],
-        guide: 'Show what you made **in Horizon**: a video, a clip, screenshots, a build, a benchmark. One post per creation (updates go in your own post), one new post every hour at most. Your own YouTube videos about Horizon are welcome here: this is the place for them. A screenshot, a video or a link is required. Content that isn\'t about Horizon goes in #general-chat.',
-        template: '**What it is:**\n**Horizon version:** release or commit (optional)\n+ a screenshot, a video or a link',
-        // The title and a line of text say what it is; matching the words "what"/"this" closed complete posts.
-        check: { media: true, min: 20 },
-      },
-    ],
-  },
-  {
-    key: 'general', category: 'Community', aka: ['💬 general', 'GENERAL'],
-    channels: [
-      { key: 'memes', name: '😂・memes', type: 'text', topic: 'Memes and funny stuff (Minecraft ones welcome). SFW only. No XP here.' },
-      { key: 'halloffame', name: '🏆・hall-of-fame', type: 'text', readonly: true, topic: 'Messages that got 5 ⭐. React ⭐ to a message you love to send it here.' },
-      { key: 'botcommands', name: '🤖・bot-commands', type: 'text', topic: 'Use Kira here: /rank, /leaderboard, /working, /remind, /userinfo… Level-ups are announced here. No XP here.' },
-      // The official server's chat bridge (asked through Ludovic, 2026-10-31): posted by its horizon-server through a webhook
-      // ([discord] in server.toml). `id` pins the channel that exists, so setup never makes a second one.
-      { key: 'serverchat', id: '1566146381931094148', name: '🎮・server-chat', aka: ['server-chat', '🌐│server-chat'], type: 'text', readonly: true, staffPost: true, topic: 'Live chat of the official server (play.playhorizon.dev), drawn as in game. Read-only: talk in game.' },
-    ],
-  },
-  {
-    key: 'voice', category: 'Voice', aka: ['🔊 voice'],
-    channels: [
-      { key: 'lounge', name: '🎤・Lounge', type: 'voice', bitrate: 256000 },
-      { key: 'lobby', name: '➕ ・Create A Room', aka: ['➕ create your room'], type: 'voice', bitrate: 256000, lobby: true },
     ],
   },
   {
@@ -270,6 +289,16 @@ export const LAYOUT = [
       { key: 'contributors', name: '🛠️・contributors', type: 'text', writers: ['contributor', 'team'], topic: "Where Horizon's contributors talk. Everyone can read. To write: have a merged PR, then `/link-github` + `/verify-github`." },
       { key: 'modding', id: '1566806648712855683', keep: true, name: '🧩・modding', aka: ['🧩│modding'], type: 'text', topic: 'Making Horizon mods: content mods (.hmod), native mods, porting Java mods, the registry. Ask for help, share work in progress, compare notes. Finished mods go in #showcase; published ones on playhorizon.dev/mods. Guides: docs/mods.md and docs/native-mods.md.' },
       { key: 'updates', id: '1563944017610408096', name: '📰・dev-updates', aka: ['📰│updates', '📰・updates', 'updates'], type: 'text', readonly: true, topic: 'What changed in Horizon: merged work grouped by roadmap item, releases, the weekly summary, and the board at a glance. The full kanban and roadmap: playhorizon.dev/hub. Talk about it in #general-chat.' },
+    ],
+  },
+  {
+    // Private Team & Council channels grouped below Development (2026-11-24); #council lives here too (unmanaged).
+    key: 'team', id: '1574559677839056998', category: 'Team',
+    channels: [
+      // members: only these roles (and Kira, owner) see it, write and open threads (src/permissions.js).
+      { key: 'horizonteam', name: '🌌・horizon-team', type: 'text', members: ['team'], topic: 'Horizon Team only: the maintainers and the core contributors.' },
+      // Horizon Team only (and Kira, the owner), moved out of Staff on 2026-11-23: the mods and Chief of Mods no longer read it.
+      { key: 'kirahandoffs', id: '1566489498056134771', name: 'kira-handoffs', type: 'text', members: ['team'], topic: "Kira's AI: the questions she passes to the team, her answers and their cost." },
     ],
   },
   {
@@ -295,16 +324,6 @@ export const LAYOUT = [
     ],
   },
   {
-    // Private Team & Council channels grouped above Staff (2026-11-23); #council lives here too (unmanaged).
-    key: 'team', id: '1574559677839056998', category: 'Team',
-    channels: [
-      // members: only these roles (and Kira, owner) see it, write and open threads (src/permissions.js).
-      { key: 'horizonteam', name: '🌌・horizon-team', type: 'text', members: ['team'], topic: 'Horizon Team only: the maintainers and the core contributors.' },
-      // Horizon Team only (and Kira, the owner), moved out of Staff on 2026-11-23: the mods and Chief of Mods no longer read it.
-      { key: 'kirahandoffs', id: '1566489498056134771', name: 'kira-handoffs', type: 'text', members: ['team'], topic: "Kira's AI: the questions she passes to the team, her answers and their cost." },
-    ],
-  },
-  {
     key: 'staff', category: 'Staff', aka: ['🛡️ staff'], staff: true,
     channels: [
       { key: 'modchat', name: 'mod-chat', type: 'text', staff: true },
@@ -321,15 +340,10 @@ export const LAYOUT = [
     ],
   },
   {
-    // Read-only Server Guide Resource Page backing channels, parked at the bottom above Archive (2026-11-24) so Start here stays clean even with "Show All Channels" enabled.
-    key: 'serverguide', id: '1574581105397596190', category: 'Server Guide',
+    key: 'voice', category: 'Voice', aka: ['🔊 voice'],
     channels: [
-      // Text (not announcement) so it works as a Server Guide Resource Page (2026-11-23).
-      { key: 'welcome', id: '1559242376747286549', name: '👋・start-here', aka: ['welcome', '🔔・ping-roles', 'ping-roles'], type: 'text', readonly: true, topic: 'Start here: what Horizon is, where everything is, how to play on the official server, and your roles (buttons below).' },
-      { key: 'rules', name: '📜・rules', type: 'text', readonly: true, topic: 'The rules. Kira enforces them, day and night.' },
-      { key: 'faq', name: '📋・faq', type: 'text', readonly: true, topic: 'Every question you might have, answered: downloading Horizon, posting a bug, contributing, roles, the mods.' },
-      // On hold (owner, 2026-11-23): `keep`, so the layout never edits it (topic, permissions) until the owner decides.
-      { key: 'sponsors', name: '💚・sponsors', aka: ['support-horizon'], keep: true, type: 'text', readonly: true, topic: 'Every way to support Horizon: its Open Collective (opencollective.com/horizonrust, every income and expense public) and Sculk server hosting (affiliate link).' },
+      { key: 'lounge', name: '🎤・Lounge', type: 'voice', bitrate: 256000 },
+      { key: 'lobby', name: '➕ ・Create A Room', aka: ['➕ create your room'], type: 'voice', bitrate: 256000, lobby: true },
     ],
   },
 ];
@@ -339,8 +353,8 @@ export const LAYOUT = [
 export const HOWTO = { name: '📌 How to post here: read me first', tag: ['📌', 'read me', true], mention: 'the 📌 **How to post here** post' };
 
 // What everyone sees in the channel list from the start; the Onboarding answers add the rest.
-// `#🚫・no-text` (honeypot) is intentionally omitted so humans don't see it in their sidebar while scam bots still hit it via the public API.
-export const DEFAULT_CHANNELS = ['welcome', 'rules', 'faq', 'announcements', 'contributors', 'horizonbugs', 'horizonsupport', 'horizonideas', 'showcase', 'releases', 'updates', 'general', 'halloffame', 'memes', 'botcommands'];
+// `#🚫・no-text` (honeypot), archived `#😂・memes`/`#🏆・hall-of-fame`, `#🤖・bot-commands`, and `#📰・dev-updates` are omitted from defaults.
+export const DEFAULT_CHANNELS = ['welcome', 'rules', 'faq', 'announcements', 'contributors', 'horizonbugs', 'horizonsupport', 'horizonideas', 'showcase', 'releases', 'general'];
 
 // Existing Onboarding is managed in Discord. Retire only these verified defaults.
 export const RETIRED_DEFAULT_IDS = [
@@ -686,8 +700,8 @@ export const GOVERNANCE = {
     council: '1569448235008004291',
     team: '1564768999655481485', ...MOD_TIERS.roles, support: '1565697648269205699',
     'lead-modding': '1569448237025329243', 'lead-rendering': '1569448239055249408', 'lead-performance': '1569448240569520303',
-    'lead-launcher': '1569448242922393741', 'lead-server': '1569448244717682798', 'lead-translations': '1569448246449930300',
-    'lead-website': '1569448248354144366', 'lead-parity': '1569448250560348221', 'lead-ui': '1569448252334678036',
+    'lead-gui': '1569448252334678036', 'lead-server': '1569448244717682798', 'lead-translations': '1569448246449930300',
+    'lead-website': '1569448248354144366', 'lead-parity': '1569448250560348221',
   },
   channels: { council: '1569448273112993836', polls: '1569137355774763081' },
 };
@@ -712,12 +726,11 @@ export const ELECTIONS = {
     modding: { name: 'Modding', role: '1559242163957534747', channel: '1566806648712855683', labels: ['mods'] },
     rendering: { name: 'Shaders and rendering', role: '1569448253664137410', channel: '1569448276602781766', labels: ['rendering'] },
     performance: { name: 'Performance', role: '1569448254993862817', channel: '1569448278322315415', labels: ['perf'] },
-    launcher: { name: 'Launcher', role: '1569448256658743427', channel: '1569448279681278035', labels: ['launcher'] },
-    server: { name: 'Server and SMP', role: '1569448257917026466', channel: '1569448281849729246', labels: ['server', 'multiplayer'] },
+    gui: { name: 'Horizon GUI', role: '1569448256658743427', channel: '1569448295514902634', labels: ['launcher', 'ui', 'accessibility'] },
+    server: { name: 'Server', role: '1569448257917026466', channel: '1569448281849729246', labels: ['server', 'multiplayer'] },
     translations: { name: 'Translations', role: '1569448259305611315', channel: '1569353842317856778', labels: ['roadmap:languages'] },
     website: { name: 'Website', role: '1569448261083861052', channel: '1569448283259281548', labels: ['website'] },
     parity: { name: 'Vanilla accuracy', role: '1569448262342283345', channel: '1569448293925392545', labels: ['parity', 'parity-regression', 'full-parity'] },
-    ui: { name: 'UI', role: '1569448263873077393', channel: '1569448295514902634', labels: ['ui', 'accessibility'] },
   },
   // GitHub team membership for a passed Team election: with KIRA_GITHUB_ORG_TOKEN (members:write on the org) Kira
   // does it herself; without it she lists the click for `clicks.github`. Server ops and panel sub-users are always
@@ -739,7 +752,7 @@ export const AGE = {
   days: 7, // current holders' time to declare, from the first DM
   // The roles of trust: their holders are asked, and Kira gives none of them without a declaration. Keys of
   // GOVERNANCE.roles, plus 🔧 Server Manager (Manage Roles and Channels). 🤝 Support has no age rule.
-  roles: ['council', 'team', 'chiefmod', 'seniormod', 'juniormod', 'servermanager', 'lead-modding', 'lead-rendering', 'lead-performance', 'lead-launcher', 'lead-server', 'lead-translations', 'lead-website', 'lead-parity', 'lead-ui'],
+  roles: ['council', 'team', 'chiefmod', 'seniormod', 'juniormod', 'servermanager', 'lead-modding', 'lead-rendering', 'lead-performance', 'lead-gui', 'lead-server', 'lead-translations', 'lead-website', 'lead-parity'],
   extraRoles: { servermanager: '1566158122517790771' },
   dmGapMs: 1_500, // between two DMs of the sweep
 };

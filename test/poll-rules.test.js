@@ -24,7 +24,7 @@ test('who may start which poll', () => {
   assert.match(start({ kind: 'member-add', member: OUT, role: 'mod' }).why, /can't change that role/);
   assert.match(start({ kind: 'member-add', member: B, role: 'council' }).why, /already on the council/);
   assert.match(start({ kind: 'member-add', member: OUT, role: 'team', action: 'remove' }).why, /can only add/);
-  assert.match(start({ kind: 'lead', member: OUT, role: 'lead-ui' }).why, /given or taken/);
+  assert.match(start({ kind: 'lead', member: OUT, role: 'lead-gui' }).why, /given or taken/);
   assert.match(start({ kind: 'member-remove', member: OUT, role: 'council' }).why, /not on the council/);
 });
 
@@ -32,9 +32,9 @@ test('each kind has its threshold and place; removing someone runs in #council',
   const add = start({ kind: 'member-add', member: OUT, role: 'team' }).poll;
   assert.deepEqual([add.threshold, add.where, add.subject], ['two-thirds', 'public', OUT]);
   assert.deepEqual(add.outcome, { member: OUT, role: 'team', action: 'add' });
-  const lead = start({ kind: 'lead', member: OUT, role: 'lead-ui', action: 'add' }).poll;
+  const lead = start({ kind: 'lead', member: OUT, role: 'lead-gui', action: 'add' }).poll;
   assert.deepEqual([lead.threshold, lead.where], ['simple', 'public']);
-  const leadOff = start({ kind: 'lead', member: OUT, role: 'lead-ui', action: 'remove' }).poll;
+  const leadOff = start({ kind: 'lead', member: OUT, role: 'lead-gui', action: 'remove' }).poll;
   assert.equal(leadOff.where, 'council', 'a poll that takes a role is about a person');
   const remove = start({ kind: 'member-remove', member: B, role: 'council' }).poll;
   assert.deepEqual([remove.threshold, remove.where, remove.subject], ['two-thirds', 'council', B]);
@@ -149,5 +149,6 @@ test('texts: the result line says the counts, the threshold and the kind', () =>
   const poll = { id: 'P3', kind: 'member-add' };
   const r = kit.outcome({ ballots: { [A]: 'yes', [B]: 'yes', [C]: 'no' }, eligible: Object.keys(council), threshold: 'two-thirds' });
   assert.match(kit.resultLine(poll, r), /❌ \*\*Not passed\*\* \(fewer than 3 Yes\): P3 · Adding a council or Horizon Team member \(2 Yes, 1 No, 0 Abstain; 3 of 6 voted, 3 needed; two thirds/);
-  assert.equal(kit.outcomeText({ member: OUT, role: 'lead-ui', action: 'add' }), `give 🧭 UI lead to <@${OUT}>`);
+  assert.equal(kit.outcomeText({ member: OUT, role: 'lead-gui', action: 'add' }), `give 🧭 Horizon GUI lead to <@${OUT}>`);
+  assert.equal(kit.outcomeText({ member: OUT, role: 'lead-ui', action: 'add' }), `give 🧭 UI lead (legacy) to <@${OUT}>`);
 });

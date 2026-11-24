@@ -45,9 +45,9 @@ function thread({ parent = 'sup', owner = 'u1', name = 'Black screen after Play'
 }
 const starterOf = (t, content, user = 'u1') => ({ id: t.id, content, channel: t, author: { id: user, username: 'sam' }, member: { displayName: 'Sam' }, attachments: new Map(), embeds: [], reactions: { cache: new Map() } });
 
-test('the forum: in Horizon after general chat, before #bugs, a template, a solved tag only helpers set, never a GitHub issue', () => {
+test('the forum: in Horizon before #bugs, a template, a solved tag only helpers set, never a GitHub issue', () => {
   const horizon = LAYOUT.find((g) => g.key === 'horizon').channels.map((c) => c.key);
-  assert.deepEqual(horizon.slice(0, 2), ['general', 'horizonsupport']);
+  assert.deepEqual(horizon, ['showcase', 'horizonideas', 'horizonsupport', 'horizonbugs']);
   assert.equal(horizon.indexOf('horizonbugs'), horizon.indexOf('horizonsupport') + 1);
   assert.equal(spec.type, 'forum');
   assert.deepEqual(spec.helpers, ['support']);

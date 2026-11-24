@@ -66,12 +66,12 @@ test('both layout planners preserve the recovered language and posting ACLs and 
   }
   exact.dutch.push(member(CHANNEL_MODS.dutch[0], '2251816993562624'));
   exact.translations.push(member(CHANNEL_MODS.translations[0], '2251816993562624'));
-  const readonly = ['welcome', 'rules', 'faq', 'announcements', 'releases', 'halloffame', 'updates', 'serverchat'];
+  const readonly = ['welcome', 'rules', 'faq', 'announcements', 'releases', 'updates'];
   for (const key of readonly) {
     exact[key] = key === 'announcements'
       ? [role(everyone, '0', '377957124096'), role(TEAM, ANNOUNCE_POST), role(COUNCIL, ANNOUNCE_POST), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), quarantine]
       : [role(everyone, '0', '377957124096'), role(TEAM, '2048'), role(SMOD, SENIOR_POST), role(CHIEF, SENIOR_POST), quarantine];
-    if (key !== 'serverchat') exact[key].push(bot, member(POSTER, '2048'), member(LIMITED, '0', '2048'));
+    exact[key].push(bot, member(POSTER, '2048'), member(LIMITED, '0', '2048'));
   }
   const recorded = { ...exact,
     contributors: [bot, role(everyone, '0', '377957124160'), ...[SMOD, CHIEF, TEAM, CONTRIBUTOR].map((id) => role(id, '309237647424')), quarantine],
