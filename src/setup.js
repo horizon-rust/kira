@@ -352,10 +352,10 @@ async function serverGuide(guild) {
     ],
     // Resource pages must be regular read-only text channels (not announcement channels).
     resource_channels: [
-      res('welcome', 'Start Here', 'Download Horizon, join play.playhorizon.dev, and pick your roles', '👋'),
-      res('rules', 'Rules', 'Server rules and moderation guidelines', '📜'),
-      res('faq', 'FAQ', 'Downloading, bug reports, contributing, and mods', '📋'),
-      res('sponsors', 'Sponsors', 'Support Horizon on Open Collective and Sculk Hosting', '💚'),
+      res('welcome', '🚀 PLAY HORIZON & PICK ROLES', 'Download the launcher, join play.playhorizon.dev, and grab your ping & modder roles.', '🚀'),
+      res('rules', '📜 SERVER RULES', 'READ FIRST. Moderation rules and how warnings, timeouts, and bans work.', '📜'),
+      res('faq', '❓ QUICK FAQ', 'Downloads, crashes, bug reports, mods, and contributing.', '❓'),
+      res('sponsors', '💚 SUPPORT HORIZON', 'Back Horizon on Open Collective (all finances public) or Sculk Hosting.', '💚'),
     ],
   };
   try {
