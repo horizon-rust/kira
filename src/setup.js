@@ -60,7 +60,8 @@ async function ensureRoles(guild) {
     let role = guild.roles.cache.get(state.roles[spec.key] ?? state.roles[spec.was]);
     if (spec.managed) role ??= guild.roles.cache.find((r) => r.tags?.premiumSubscriberRole);
     role ??= guild.roles.cache.find((r) => r.name === spec.name);
-    const data = { name: spec.name, colors: { primaryColor: spec.color }, hoist: !!spec.hoist, mentionable: !!spec.mentionable };
+    const hasGradient = role && (role.colors?.secondaryColor != null || role.colors?.tertiaryColor != null || role.colors?.secondary_color != null || role.colors?.tertiary_color != null);
+    const data = { name: spec.name, ...(hasGradient ? {} : { colors: { primaryColor: spec.color } }), hoist: !!spec.hoist, mentionable: !!spec.mentionable };
     if (!spec.managed) data.permissions = (spec.permissions ?? []).map((p) => P[p]);
     if (role) { if (APPLY) await role.edit(data); }
     else if (spec.managed) { log('no', spec.name, 'role yet (Discord makes it)'); continue; }

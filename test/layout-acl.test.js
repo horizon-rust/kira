@@ -189,3 +189,35 @@ test('#kira-handoffs (Development, 2026-11-23): the Horizon Team, Kira and the o
   const everyone = ow.find((o) => o.id === HORIZON_GUILD_ID);
   assert.ok(everyone && [].concat(everyone.deny ?? 0).reduce((a, b) => a | BigInt(b), 0n) & 1024n, '@everyone cannot view it');
 });
+
+test('creating a missing category moves an existing eligible child into the created category in the same apply', async () => {
+  const guildId = id(50);
+  const devCatId = id(51), childId = id(52), newCatId = id(53);
+  const live = [
+    { id: devCatId, name: 'Development', type: 4, parent_id: null, position: 0, permission_overwrites: [] },
+    { id: childId, name: 'kira-handoffs', type: 0, parent_id: devCatId, position: 0, topic: "Kira's AI: the questions she passes to the team, her answers and their cost.", permission_overwrites: [] },
+  ];
+  const state = { channels: { 'cat:contributing': devCatId, kirahandoffs: childId }, roles: { team: TEAM } };
+  const patches = [];
+  const rest = {
+    get: async (route) => {
+      if (route === Routes.guildChannels(guildId)) return live;
+      if (route === Routes.guildRoles(guildId)) return [{ id: guildId, permissions: String(PermissionsBitField.Flags.ViewChannel) }];
+      return { id: guildId, premium_tier: 0 };
+    },
+    post: async (route, { body }) => {
+      assert.equal(route, Routes.guildChannels(guildId));
+      const created = { id: newCatId, ...body };
+      live.push(created);
+      return created;
+    },
+    patch: async (route, { body }) => { patches.push({ route, body }); return {}; },
+  };
+  const ctx = { guildId, state, meId: KIRA, ownerId: OWNER, rest, save: async () => {} };
+  const p = await plan('layout', ctx);
+  const teamOps = p.ops.filter((o) => (o.do === 'createCategory' && o.group === 'team') || (o.do === 'patch' && o.id === childId && 'parent_id' in o.body));
+  assert.equal(teamOps.length, 2, 'plans both createCategory Team and move #kira-handoffs to Team');
+  const out = await apply({ ...p, ops: teamOps }, ctx);
+  assert.equal(out.failed, null);
+  assert.deepEqual(patches, [{ route: Routes.channel(childId), body: { parent_id: newCatId } }]);
+});

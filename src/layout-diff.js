@@ -58,8 +58,8 @@ export function trustedChannels(layout, live, state) {
   for (const k of Object.keys(state.channels ?? {})) claim(k, channelBinding(state.channels, k));
   const other = (key, id) => [...(claims.get(id) ?? [])].find((k) => k !== key) ?? null;
   const channels = {}, notes = [];
-  const bind = (key, ids, named) => {
-    const id = ids.find((x) => x && live.some((c) => c.id === x));
+  const bind = (key, ids, named, filter = () => true) => {
+    const id = ids.find((x) => x && live.some((c) => c.id === x && filter(c)));
     if (id) {
       const o = other(key, id);
       if (o) notes.push(`binding for ${key} points at ${o}; not changed`);
@@ -71,7 +71,7 @@ export function trustedChannels(layout, live, state) {
     if (found) notes.push(`${key.startsWith('cat:') ? `category "${found.name}"` : `#${found.name}`} found by name, not adopted; not changed`);
   };
   for (const g of layout) {
-    bind('cat:' + g.key, [state.channels?.['cat:' + g.key], state.channels?.['cat:' + g.was], g.id], () => findCategory(g, live, { channels: {} }));
+    bind('cat:' + g.key, [state.channels?.['cat:' + g.key], state.channels?.['cat:' + g.was], g.id], () => findCategory(g, live, { channels: {} }), (c) => c.type === TYPE_OF.category);
     for (const spec of g.channels) bind(spec.key, [channelBinding(state.channels, spec.key), spec.id], () => findChannel(spec, live, { channels: {} }));
   }
   return { channels, notes };
@@ -85,7 +85,7 @@ export const leaveAlone = (spec, ch, { apply, madeHere }) => !madeHere.has(ch.id
 // The category of a group: state, else its pinned id, else a category with its name (or old name).
 export function findCategory(group, channels, state) {
   const all = [...channels].filter((c) => c.type === TYPE_OF.category);
-  const hit = all.find((c) => c.id === (state.channels?.['cat:' + group.key] ?? state.channels?.['cat:' + group.was])) ?? (group.id ? all.find((c) => c.id === group.id) : null);
+  const hit = [state.channels?.['cat:' + group.key], state.channels?.['cat:' + group.was], group.id].map((id) => id && all.find((c) => c.id === id)).find(Boolean);
   if (hit) return hit;
   const names = [group.category, ...(group.aka ?? [])];
   const found = all.filter((c) => names.includes(c.name));
@@ -230,6 +230,7 @@ export function layoutOps({ layout, live, state, wantedOverwrites, bitrate, quar
       if (ch.name !== spec.name) patch(`rename ${label} → "${spec.name}"`, { name: spec.name });
       if (ch.type !== wantedType) patch(`retype ${label}: ${Object.keys(TYPE_OF).find((k) => TYPE_OF[k] === ch.type) ?? ch.type} → ${spec.type}`, { type: wantedType });
       if (cat && ch.parent_id !== cat.id && !protection(cat, { ...scope, channels: [] })) patch(`move ${label} to ${group.category}`, { parent_id: cat.id });
+      else if (!cat) push(`move ${label} to ${group.category}`, 'edit', { do: 'patch', id: ch.id, group: group.key, body: { parent_id: null } });
       if (spec.type === 'voice') {
         const want = spec.bitrate ?? bitrate;
         if (want && ch.bitrate !== want) patch(`bitrate of ${label}: ${ch.bitrate} → ${want}`, { bitrate: want });

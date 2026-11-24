@@ -106,7 +106,12 @@ test('setup.js refuses a bad command line before it touches anything', () => {
 
 test('LAYOUT changes the 2026-11-22 v3 fixture by retyping #start-here, renaming the general chat and creating Team (2026-11-23)', () => {
   const state = { channels: {}, roles: {} };
-  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), ['retype #👋・start-here: announcement → text', 'rename #💬・general → "💬・general-chat"', 'create category Team']);
+  assert.deepEqual(structure(layoutDiff({ layout: LAYOUT, live, state })), [
+    'retype #👋・start-here: announcement → text',
+    'rename #💬・general → "💬・general-chat"',
+    'create category Team',
+    'move #kira-handoffs to Team',
+  ]);
   assert.ok(!layoutDiff({ layout: LAYOUT, live, state }).some((l) => /overwrites|topic of #(🚫・no-text|🌐・translation-teams)/.test(l)));
   assert.ok(layoutDiff({ layout: LAYOUT, live, state }).includes('category order differs'), 'Voice moved up above Development');
   // …found by name alone, with an empty state: only the new Team category would be created
@@ -295,6 +300,14 @@ test('findCategory: by state, else by its name or the name it had', () => {
   assert.equal(findCategory(g, [{ id: '9', name: '👋 start here', type: 4 }], { channels: {} }).id, '9', 'old name (aka)');
   assert.equal(findCategory(g, live, { channels: { 'cat:start': '1559242413732536381' } }).name, 'Horizon', 'the state wins');
   assert.equal(findCategory(g, [{ id: '9', name: 'nothing', type: 4 }], { channels: {} }), null);
+  // A stale state binding pointing at a text channel is ignored by both findCategory and trustedChannels
+  const teamGroup = group('team');
+  const mixed = [
+    { id: '555', name: 'some-text', type: 0 },
+    { id: teamGroup.id, name: 'Team', type: 4 },
+  ];
+  assert.equal(findCategory(teamGroup, mixed, { channels: { 'cat:team': '555' } })?.id, teamGroup.id);
+  assert.equal(trustedChannels([teamGroup], mixed, { channels: { 'cat:team': '555' } }).channels['cat:team'], teamGroup.id);
 });
 
 test('layoutDiff lists every change --apply-layout --yes would make', () => {

@@ -614,21 +614,25 @@ async function run(o, ctx, made, part) {
   const write = (label, fn) => part(label, fn);
   switch (o.do) {
     case 'patch': {
-      if ('permission_overwrites' in o.body || 'parent_id' in o.body) {
+      const body = o.group && 'parent_id' in o.body && !o.body.parent_id
+        ? { ...o.body, parent_id: made[o.group] }
+        : o.body;
+      if (o.group && 'parent_id' in body && !body.parent_id) throw new Error(`no category for ${o.group}`);
+      if ('permission_overwrites' in body || 'parent_id' in body) {
         const live = await liveChannels(ctx);
         const scope = await permissionScope(ctx, live);
         const ch = live.find((c) => c.id === o.id);
-        const parent = o.body.parent_id && live.find((c) => c.id === o.body.parent_id);
+        const parent = body.parent_id && live.find((c) => c.id === body.parent_id);
         // A category whose overwrites a kept channel (#sponsors, on hold) is synced to: never written, whatever the plan said.
-        if (ch?.type === ChannelType.GuildCategory && 'permission_overwrites' in o.body) {
+        if (ch?.type === ChannelType.GuildCategory && 'permission_overwrites' in body) {
           const held = syncedKeepChild(LAYOUT, ch, live, state);
           if (held) throw new Refused(`#${held.name} is kept and synced to ${ch.name}: its overwrites are not written; get a fresh plan`);
         }
-        if (!ch || modTiers.protection(ch, scope) || (o.body.parent_id && (!parent || modTiers.protection(parent, { ...scope, channels: [] })))) {
+        if (!ch || modTiers.protection(ch, scope) || (body.parent_id && (!parent || modTiers.protection(parent, { ...scope, channels: [] })))) {
           throw new Refused('this layout write now affects a reserved channel or category; get a fresh plan');
         }
       }
-      return write('changed', () => rest.patch(Routes.channel(o.id), { body: o.body, reason: 'kira-setup' }));
+      return write('changed', () => rest.patch(Routes.channel(o.id), { body, reason: 'kira-setup' }));
     }
     case 'deleteChannel': {
       // Read again right before the write: only the channel the plan named (same name and type) is deleted.
