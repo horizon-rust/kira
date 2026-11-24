@@ -89,25 +89,82 @@ test('a game release: its title, New and Fixed in short, the launcher line and t
   assert.match(m.content, new RegExp(`^<@&${ROLE}> \\*\\*Horizon 2026\\.10\\.13\\.1`));
 });
 
-test('a launcher release: its own small embed, even with empty notes', () => {
-  const m = rel.releaseMessage('horizon', { ...byTag('launcher-v0.1.1'), tag_name: 'launcher-v0.1.2', body: '### Fixed\n- **Downloads resume** after a dropped connection.\n- The window remembers its size.' }, ROLE);
-  const [e] = m.embeds;
-  assert.equal(e.title, 'Horizon launcher 0.1.2');
-  assert.equal(e.fields, undefined);
-  assert.match(e.description, /^• \*\*Downloads resume\*\*\n• The window remembers its size\./);
-  assert.match(e.description, /Your launcher updates itself; new here\? \[Download it\]\(https:\/\/github\.com\/horizon-rust\/horizon\/releases\?q=launcher&expanded=true\)/);
-  const empty = rel.releaseMessage('horizon', byTag('launcher-v0.1.1'), ROLE).embeds[0];
-  assert.equal(empty.title, 'Horizon launcher 0.1.1');
-  assert.match(empty.description, /^Your launcher updates itself/);
+test('a launcher release: plain #dev-updates format with New/Fixed sections, boilerplate stripped, and compact empty fallback', () => {
+  const mixed = rel.releaseMessage('horizon', {
+    ...byTag('launcher-v0.1.1'),
+    tag_name: 'launcher@0.2.108',
+    html_url: 'https://github.com/horizon-rust/horizon/releases/tag/launcher%400.2.108',
+    body: [
+      '### New',
+      '- Feature one (#1)',
+      '- Feature two (#2)',
+      '- Feature three (#3)',
+      '- Feature four (#4)',
+      '- Feature five (#5)',
+      '',
+      '### Fixed',
+      '- **Downloads resume** after a dropped connection.',
+      '- The window remembers its size.',
+      '',
+      '### Contributors',
+      'Thanks to @alice.',
+      '',
+      'Your launcher updates itself. New here? Download it.',
+    ].join('\n'),
+  }, ROLE);
+  assert.equal(mixed.embeds, undefined);
+  assert.equal(mixed.flags, 4096 | 4);
+  assert.deepEqual(mixed.allowedMentions, { parse: [], roles: [] });
+  assert.match(mixed.content, /^\*\*Launcher \[0\.2\.108\]\(<https:\/\/github\.com\/horizon-rust\/horizon\/releases\/tag\/launcher%400\.2\.108>\)\*\* shipped\n\n\*\*New\*\*/);
+  assert.match(mixed.content, /• Feature four \(#4\)\n• …and 1 more/);
+  assert.match(mixed.content, /\*\*Fixed\*\*\n• \*\*Downloads resume\*\*\n• The window remembers its size\./);
+  assert.match(mixed.content, /-# Auto-updates in place · \[Release notes\]\(<https:\/\/github\.com\/horizon-rust\/horizon\/releases\/tag\/launcher%400\.2\.108>\)$/);
+  assert.ok(mixed.content.length <= 2000);
+
+  // Single section allows up to 6 bullets before truncating
+  const fixedOnly = rel.releaseMessage('horizon', {
+    ...byTag('launcher-v0.1.1'),
+    tag_name: 'launcher@0.2.109',
+    body: '### Fixed\n' + Array.from({ length: 8 }, (_, i) => `- Fix ${i + 1}`).join('\n'),
+  }, ROLE);
+  assert.match(fixedOnly.content, /• Fix 6\n• …and 2 more/);
+
+  // Free-form body strips Contributors (only until the next heading) & boilerplate before applying line/char limits
+  const boilerplateOnly = rel.releaseMessage('horizon', {
+    ...byTag('launcher-v0.1.1'),
+    tag_name: 'launcher@0.2.110',
+    body: '### Contributors\nThanks to @bob.\n\nYour launcher updates itself.\n---\nNot an official Minecraft product.',
+  }, ROLE);
+  assert.equal(boilerplateOnly.content, '**Launcher [0.2.110](<https://github.com/horizon-rust/horizon/releases/tag/launcher-v0.1.1>)** shipped\n-# Auto-updates in place · [Release notes](<https://github.com/horizon-rust/horizon/releases/tag/launcher-v0.1.1>)');
+
+  const afterContributorsAndBoilerplate = rel.releaseMessage('horizon', {
+    ...byTag('launcher-v0.1.1'),
+    tag_name: 'launcher@0.2.111',
+    body: [
+      `Your launcher updates itself. ${'x'.repeat(600)}`,
+      '### Contributors',
+      'Thanks to @bob.',
+      '### Compatibility',
+      'Windows on ARM builds are now signed.',
+    ].join('\n'),
+  }, ROLE);
+  assert.match(afterContributorsAndBoilerplate.content, /Windows on ARM builds are now signed\./);
+  assert.doesNotMatch(afterContributorsAndBoilerplate.content, /Thanks to @bob|Your launcher updates itself/);
+
+  // Empty notes: compact 2-line post
+  const empty = rel.releaseMessage('horizon', byTag('launcher-v0.1.1'), ROLE);
+  assert.equal(empty.embeds, undefined);
+  assert.match(empty.content, /^\*\*Launcher \[0\.1\.1\]\(<https:\/\/github\.com\/horizon-rust\/horizon\/releases\/tag\/launcher-v0\.1\.1>\)\*\* shipped\n-# Auto-updates in place/);
 });
 
-test('launcher versions go to #dev-updates, never pinging; the game stays in #releases', () => {
+test('launcher versions go to #dev-updates, silent and never pinging; the game stays in #releases', () => {
   const launcher = { ...byTag('launcher-v0.1.1'), tag_name: 'launcher@0.2.9' };
   assert.equal(rel.releaseChannel('horizon', launcher), 'updates');
   assert.equal(rel.releaseChannel('horizon', byTag('v2026.10.13.1')), 'releases');
   assert.equal(rel.releaseChannel('horizon', { tag_name: 'nightly' }), 'releases');
   const m = rel.releaseMessage('horizon', launcher, ROLE); // even if a role were passed
-  assert.equal(m.flags, undefined, 'a normal post, not @silent (see below)');
+  assert.equal(m.flags, 4096 | 4, '#dev-updates posts are silent and suppress link-preview embeds');
+  assert.equal(m.embeds, undefined);
   assert.deepEqual(m.allowedMentions, { parse: [], roles: [] });
   assert.doesNotMatch(m.content, /<@&/);
   assert.equal(rel.pingDecision('horizon', launcher, {}).ping, false);
@@ -259,18 +316,21 @@ const NOTES = '### New\n- **Zoom:** hold C to zoom in, like OptiFine does.\n### 
 const game = (id, tag, at, extra = {}) => ({ id, tag_name: tag, name: `Horizon ${tag.slice(1)}: Zoom`, prerelease: false, draft: false,
   published_at: at, html_url: `https://github.com/horizon-rust/horizon/releases/tag/${tag}`, body: NOTES, ...extra });
 
-test('a post pings only when given the role; every other post mentions nobody and is not @silent', () => {
+test('a post pings only when given the role; #releases posts are not @silent and #dev-updates launcher posts are silent', () => {
   const pinged = rel.releaseMessage('horizon', game(1, 'v0.2.20', '2026-10-24T20:05:00Z'), ROLE);
   assert.match(pinged.content, new RegExp(`^<@&${ROLE}> \\*\\*Horizon 0\\.2\\.20: Zoom\\*\\* is out`));
   assert.deepEqual(pinged.allowedMentions, { parse: [], roles: [ROLE] });
   assert.equal(pinged.flags, undefined);
-  for (const silent of [rel.releaseMessage('horizon', game(2, 'v0.2.21', '2026-10-24T20:10:00Z'), null),
-    rel.releaseMessage('horizon', { ...game(3, 'launcher@0.2.4', '2026-10-24T20:10:00Z'), body: '### New\n- A logs button.' }, null),
+  for (const unpinged of [rel.releaseMessage('horizon', game(2, 'v0.2.21', '2026-10-24T20:10:00Z'), null),
     rel.releaseMessage('kimchi', fixture('kimchi-releases')[0], null)]) {
-    assert.doesNotMatch(silent.content, /<@/);
-    assert.deepEqual(silent.allowedMentions, { parse: [], roles: [] });
-    assert.equal(silent.flags, undefined);
+    assert.doesNotMatch(unpinged.content, /<@/);
+    assert.deepEqual(unpinged.allowedMentions, { parse: [], roles: [] });
+    assert.equal(unpinged.flags, undefined);
   }
+  const launcher = rel.releaseMessage('horizon', { ...game(3, 'launcher@0.2.4', '2026-10-24T20:10:00Z'), body: '### New\n- A logs button.' }, null);
+  assert.doesNotMatch(launcher.content, /<@/);
+  assert.deepEqual(launcher.allowedMentions, { parse: [], roles: [] });
+  assert.equal(launcher.flags, 4096 | 4);
 });
 
 test('no channel words and no dates in any post', () => {
@@ -282,8 +342,8 @@ test('no channel words and no dates in any post', () => {
   for (const m of posts) {
     const text = JSON.stringify(m);
     assert.doesNotMatch(text, /\balpha\b|\bstable\b|nightly|\bbeta\b|about once a day/i, text);
-    assert.equal(m.embeds[0].timestamp, undefined);
-    assert.doesNotMatch(m.content + m.embeds[0].description, /2026-10-/);
+    if (m.embeds?.[0]) assert.equal(m.embeds[0].timestamp, undefined);
+    assert.doesNotMatch((m.content ?? '') + (m.embeds?.[0]?.description ?? ''), /2026-10-/);
   }
 });
 
