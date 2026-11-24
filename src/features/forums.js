@@ -12,7 +12,8 @@ state.forkChecks ??= {}; // threadId → { forum, owner, at, notice, fork }
 const forums = LAYOUT.flatMap((g) => g.channels).filter((c) => c.type === 'forum');
 const forumOf = (parentId) => forums.find((f) => state.channels[f.key] === parentId);
 const LINK = /https?:\/\/\S+/i;
-const OFFICIAL_CONFIRM = /\bofficial\b|\bnightly\s+\d{4}-\d{2}-\d{2}\b/i;
+const NEGATED_OFFICIAL = /\b(?:not|no|isn'?t|aren'?t|wasn'?t|never|non)[\s-]+(?:an?\s+)?official\b/i;
+const AFFIRMATIVE_OFFICIAL = /^(?:i(?:'m| am)\s+(?:on|using)\s+)?(?:an?\s+)?official(?:\s+(?:horizon\s*)?(?:build|nightly|release|client|version))?(?:[\s,.:;!-].*)?$/i;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // A member of one of the forum's `helpers` roles (🤝 Support in #support): closes posts there like a mod.
 export const isHelper = (spec, member) => !!spec?.helpers?.some((k) => state.roles[k] && member?.roles?.cache?.has(state.roles[k]));
@@ -33,8 +34,14 @@ export function matchedFork(spec, msg, forks = FORKS) {
 }
 
 // Whether the poster explicitly confirmed an official Horizon build in a follow-up reply.
-export const confirmedOfficialReply = (starter, replies) =>
-  replies.some((m) => m.id !== starter.id && m.author?.id === starter.author.id && OFFICIAL_CONFIRM.test(m.content ?? ''));
+// Rejects negations ("not an official build") and replies that still name a configured fork.
+export const confirmedOfficialReply = (spec, starter, replies, forks = FORKS) =>
+  replies.some((m) => {
+    if (m.id === starter.id || m.author?.id !== starter.author.id) return false;
+    const text = (m.content ?? '').trim();
+    if (!text || NEGATED_OFFICIAL.test(text) || matchedFork(spec, { channel: {}, content: text }, forks)) return false;
+    return AFFIRMATIVE_OFFICIAL.test(text);
+  });
 
 // What a post is missing, as the template's labels.
 export function missing(spec, msg) {
@@ -99,12 +106,11 @@ export async function followsTemplate(thread) {
   if (!starter || starter.author.bot) return false;
   const member = await thread.guild.members.fetch(starter.author.id).catch(() => null);
   if (isStaff(member)) return starter;
-  if (matchedFork(spec, starter)) {
-    const fetched = await thread.messages.fetch({ limit: 100 }).catch(() => null);
-    const replies = fetched ? [...fetched.values()] : [];
-    if (!confirmedOfficialReply(starter, replies) && !answeredByTeam(spec, starter, replies)) return false;
-  }
-  return !missing(spec, starter).length ? starter : false;
+  const fetched = thread.messages?.fetch ? await thread.messages.fetch({ limit: 100 }).catch(() => null) : null;
+  const replies = fetched ? [...fetched.values()] : [];
+  const post = replies.length ? withReplies(starter, replies) : starter;
+  if (matchedFork(spec, post) && !confirmedOfficialReply(spec, starter, replies) && !answeredByTeam(spec, starter, replies)) return false;
+  return !missing(spec, post).length ? post : false;
 }
 
 // Re-checks posts awaiting template completion or official-build confirmation:
@@ -125,10 +131,10 @@ export async function sweep(now = Date.now()) {
     if (!fetched) continue;
     const replies = [...fetched.values()];
     if (answeredByTeam(spec, starter, replies)) { delete state.forkChecks[threadId]; continue; }
-    if (!matchedFork(spec, starter) || confirmedOfficialReply(starter, replies)) {
+    const post = withReplies(starter, replies);
+    if (!matchedFork(spec, post) || confirmedOfficialReply(spec, starter, replies)) {
       await thread.messages.delete(c.notice).catch(() => {});
       delete state.forkChecks[threadId];
-      const post = withReplies(starter, replies);
       const gaps = missing(spec, post);
       if (!gaps.length) {
         await thread.send('✅ Confirmed official Horizon build — your post is open.').then((m) => setTimeout(() => m.delete().catch(() => {}), 30_000).unref?.()).catch(() => {});
@@ -160,7 +166,7 @@ export async function sweep(now = Date.now()) {
     if (!gaps.length) {
       await thread.messages.delete(c.notice).catch(() => {});
       delete state.formatChecks[threadId];
-      const fork = !confirmedOfficialReply(starter, replies) ? matchedFork(spec, post) : null;
+      const fork = !confirmedOfficialReply(spec, starter, replies) ? matchedFork(spec, post) : null;
       if (fork) {
         const notice = await thread.send(forkMessage(spec, fork, c.owner));
         state.forkChecks[threadId] = { forum: spec.key, owner: c.owner, at: now, notice: notice.id, fork };

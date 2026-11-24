@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-forum-')), 'state.json');
-const { missing, withReplies, answeredByTeam, matchedFork, confirmedOfficialReply, sweep, onTemplateOk } = await import('../src/features/forums.js');
+const { missing, withReplies, answeredByTeam, matchedFork, confirmedOfficialReply, followsTemplate, sweep, onTemplateOk } = await import('../src/features/forums.js');
 const { LAYOUT, MOD } = await import('../src/config.js');
 const { client, state } = await import('../src/core.js');
 
@@ -185,17 +185,71 @@ test('fork detection holds Starling posts in #bugs/#support, clears on official 
     assert.equal(state.forkChecks.t2, undefined);
     assert.ok(sends.some((s) => typeof s === 'string' && /official Horizon builds only.*Starling/i.test(s)));
 
-    // 2. Poster confirms official build in a reply -> notice removed and post opens
+    // 2. Denials and fork nightlies do NOT clear the hold; affirmative official reply DOES
     locked = false; archived = false; deletes.length = 0; sends.length = 0;
     state.forkChecks.t2 = { forum: 'horizonbugs', owner: 'u2', at: t0, notice: 'fn2', fork: 'Starling' };
-    replies.set('r2', msg('r2', 'u2', 'I switched to official Horizon Nightly 2026-11-23 and it still happens'));
-    assert.equal(confirmedOfficialReply(starter, [...replies.values()]), true);
+    replies.set('r-deny', msg('r-deny', 'u2', 'This is not an official build. It is Starling.'));
+    replies.set('r-fork-nightly', msg('r-fork-nightly', 'u2', 'Starling nightly 2026-11-23'));
+    assert.equal(confirmedOfficialReply(bugs, starter, [...replies.values()]), false);
     await sweep(t0 + 60_000);
+    assert.ok(state.forkChecks.t2, 'denial / fork nightly must keep fork hold');
+    assert.equal(deletes.length, 0);
+
+    replies.set('r2', msg('r2', 'u2', 'official — Horizon Nightly 2026-11-23'));
+    assert.equal(confirmedOfficialReply(bugs, starter, [...replies.values()]), true);
+    await sweep(t0 + 120_000);
     assert.deepEqual(deletes, ['fn2']);
     assert.equal(state.forkChecks.t2, undefined);
     assert.equal(locked, false);
+
+    // 3. A fork named ONLY in a reply triggers a hold and stays held on the next sweep (does not self-clear)
+    const replyOnlyStarter = msg('t3', 'u3', 'crash on launch');
+    const replyOnlyMsgs = new Map([
+      ['t3', replyOnlyStarter],
+      ['r3', msg('r3', 'u3', 'Steps: launch Starling\nwhat happened: crash\nwhat i expected: open\nWin11 RTX 4070')],
+    ]);
+    const t3Sends = [];
+    const t3 = {
+      id: 't3',
+      parentId: 'bugs-id',
+      fetchStarterMessage: async () => replyOnlyStarter,
+      messages: { fetch: async () => replyOnlyMsgs, delete: async () => {}, edit: async () => ({}) },
+      send: async (p) => { t3Sends.push(p); return { id: 't3n-' + t3Sends.length, delete: async () => {} }; },
+      setLocked: async () => {},
+      setArchived: async () => {},
+    };
+    client.channels.fetch = async (id) => (id === 't3' ? t3 : null);
+    state.formatChecks.t3 = { forum: 'horizonbugs', owner: 'u3', at: t0, notice: 'n3', missing: ['What I did'] };
+    await sweep(t0 + 30_000);
+    assert.equal(state.formatChecks.t3, undefined);
+    assert.equal(state.forkChecks.t3?.fork, 'Starling', 'reply-only fork moves to forkChecks');
+    await sweep(t0 + 60_000);
+    assert.equal(state.forkChecks.t3?.fork, 'Starling', 'next sweep keeps reply-only fork held');
+    delete state.forkChecks.t3;
+
+    // 4. followsTemplate evaluates combined starter + OP replies (e.g. GitHub retry path)
+    state.channels.horizonbugs = 'bugs-id';
+    const combinedStarter = msg('t4', 'u4', 'workbench crash');
+    const combinedMsgs = new Map([
+      ['t4', combinedStarter],
+      ['r4', msg('r4', 'u4', 'what i did: right click\nwhat happened: crash\nwhat i expected: plank\nWin11 RTX 4070')],
+    ]);
+    const t4 = {
+      id: 't4',
+      parentId: 'bugs-id',
+      locked: false,
+      guild: { members: { fetch: async () => member } },
+      fetchStarterMessage: async () => combinedStarter,
+      messages: { fetch: async () => combinedMsgs },
+    };
+    const combined = await followsTemplate(t4);
+    assert.ok(combined && combined.content.includes('Win11 RTX 4070'), 'followsTemplate accepts reply-completed template');
+    combinedMsgs.set('r4b', msg('r4b', 'u4', 'on Starling'));
+    assert.equal(await followsTemplate(t4), false, 'followsTemplate rejects fork named in reply');
   } finally {
     client.channels.fetch = origFetch;
+    delete state.formatChecks.t3;
     delete state.forkChecks.t2;
+    delete state.forkChecks.t3;
   }
 });
