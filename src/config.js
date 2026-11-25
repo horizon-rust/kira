@@ -895,6 +895,24 @@ export const MOD = {
   formatGraceMs: 60 * 60_000,
 };
 
+// Anti-nuke (src/features/antinuke.js, src/antinuke-kit.js): Kira reads the audit log and stops a staff account that
+// wrecks the server (asked 2026-11-25), whoever is behind it: a stolen account, a rogue mod, a bot. Within `windowMs`,
+// one person deleting `limits.delete` channels, roles, emojis or stickers, removing `limits.remove` members (bans,
+// kicks, prunes; accounts younger than `youngDays` don't count: that is a raid being cleaned up) or creating
+// `limits.webhook` webhooks, or giving a role one of `dangerous` at once, is contained: every role Kira can take is
+// taken (kept to give back), a `timeoutMs` timeout, a bot is kicked, and #mod-log pings the owners and the mods.
+// Kira's owner (OWNER_ID), Discord's server owner, Kira and `trusted` (KIRA_ANTINUKE_TRUSTED, Discord ids, comma-separated) are never
+// contained; they alone may `/antinuke-restore` (gives the roles back). Off unless KIRA_ANTINUKE=on.
+export const ANTINUKE = {
+  on: ['1', 'on', 'true', 'yes'].includes((process.env.KIRA_ANTINUKE ?? '').trim().toLowerCase()),
+  trusted: (process.env.KIRA_ANTINUKE_TRUSTED ?? '').split(',').map((s) => s.trim()).filter((s) => /^\d{17,20}$/.test(s)),
+  windowMs: 60_000,
+  limits: { delete: 3, remove: 5, webhook: 3 },
+  youngDays: 7,
+  timeoutMs: 24 * 60 * 60_000,
+  dangerous: ['Administrator', 'ManageGuild', 'ManageWebhooks'],
+};
+
 // Levels: XP for talking (once a minute) and for time in voice with others.
 export const LEVELS = {
   messageXp: [15, 25], messageCooldownMs: 60_000,
