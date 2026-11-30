@@ -262,7 +262,7 @@ export const LAYOUT = [
         key: 'horizonsupport', name: '🆘・support', aka: ['horizon-support'], type: 'forum', helpers: ['support'], replies: 'helpers', done: '✅ solved',
         topic: 'Help with Horizon: it won\'t start, it runs slowly, the launcher, sign-in, multiplayer. One post per problem, with the template. Kira gives a first answer, 🤝 Support helps.',
         tags: [['🚀', 'launcher'], ['⛔', "can't start"], ['⚡', 'performance'], ['👤', 'account'], ['🌐', 'multiplayer'], ['❓', 'other'], ['✅', 'solved', true]],
-        guide: '**Official Horizon builds only** (release, Nightly, or `horizon-rust/horizon` `main` — third-party forks are not supported here). Something not working? Ask here: Horizon or the launcher won\'t start or install, it runs slowly, sign-in fails, you can\'t join a server. **One problem per post**, and **search first**: someone may have had the same one. Title: the problem in a few words ("Black screen after Play on Windows 11"). Pick a tag. Kira may give a first answer from the FAQ and Horizon\'s docs; then a 🤝 Support member or a mod helps you. Only you and 🤝 Support write in your post. Solved? Type `/done` in it. A bug you can make happen again, with the steps, goes in #bugs instead.',
+        guide: '**Official Horizon builds only** (release, Nightly, or `horizon-rust/horizon` `main` — third-party forks are not supported here). Something not working? Ask here: Horizon or the launcher won\'t start or install, it runs slowly, sign-in fails, you can\'t join a server. **One problem per post**, and **search first**: someone may have had the same one. Title: the problem in a few words ("Black screen after Play on Windows 11"). Pick a tag. Kira may give a first answer from the FAQ and Horizon\'s docs; then a 🤝 Support member or a mod helps you (while no Support team is active, other community members can reply too). Solved? Type `/done` in it. A bug you can make happen again, with the steps, goes in #bugs instead.',
         template: '**What\'s wrong:**\n**What I tried:**\n**Game build / launcher version:** the Nightly next to the instance in the launcher / the launcher\'s version, bottom left\n**OS, CPU, GPU:**\n**Log:** attach latest.log (launcher → Open logs folder)\n+ a screenshot if you have one',
         // Lag or low FPS (2026-11-22): its own template, in the same post check (it starts with "What's wrong" and has the
         // system line). Shown after the main one in the guide, the how-to post and the forum's post guidelines.
@@ -613,12 +613,14 @@ export const APPLY = {
 // #support (src/features/support.js): a new post that follows its template gets Kira's first answer (when her AI
 // is on) and a note for 🤝 Support, pinging the role at most once every `pingEveryMs` (later posts are named in the next
 // ping). Replies from members other than the poster, 🤝 Support and the staff are removed with a short note, at most one
-// note per member every `noteEveryMs`.
+// note per member every `noteEveryMs`, once at least one member holds 🤝 Support (while 0 members hold it, community
+// members may reply to help).
 export const SUPPORT = {
   role: 'support', forum: 'horizonsupport',
   pingEveryMs: 15 * 60_000,
   noteEveryMs: 10 * 60_000,
   noteMs: 20_000, // the note under a removed reply goes after this long
+  helperCacheMs: 5 * 60_000, // re-check whether 🤝 Support has members at most this often (also invalidated on role change)
 };
 
 // Contributors (src/features/contributors.js): 🛠️ Contributor = a member whose GitHub account is verified
