@@ -13,6 +13,7 @@ import { honeypotExempt, honeypotAction, makeHandled, honeypotLog } from '../hon
 import { spamVerdict, warnFirst } from '../spam-kit.js';
 import { expect, banNotice } from './modcases.js';
 import { KIRA } from '../modcase-kit.js';
+import * as antinuke from './antinuke.js';
 
 const URL_RE = /(https?:\/\/|www\.|discord\.gg\/)\S+/i;
 const URLS = new RegExp(URL_RE.source, 'gi');
@@ -147,6 +148,7 @@ export const handlers = {
     await dm(m.user, `👢 You've been kicked from **${i.guild.name}**: ${why}`);
     expect(m.id, 'kick', { by: i.user.id, reason: why, noDm: true });
     await m.kick(`${i.user.tag}: ${why}`);
+    antinuke.noteModAction(i.guild, i.user.id, 'kick', m.id);
     return i.reply(ephemeral(`Kicked ${m.user.tag}.`));
   },
   async ban(i) {
@@ -156,6 +158,7 @@ export const handlers = {
     await banNotice(m.user, why); // before the ban: afterwards Kira can't reach them (the DM has the appeal link)
     expect(m.id, 'ban', { by: i.user.id, reason: why, noDm: true });
     await m.ban({ reason: `${i.user.tag}: ${why}`, deleteMessageSeconds: (i.options.getInteger('delete_days') ?? 0) * 86400 });
+    antinuke.noteModAction(i.guild, i.user.id, 'ban', m.id);
     return i.reply(ephemeral(`Banned ${m.user.tag}.`));
   },
   async unban(i) {
