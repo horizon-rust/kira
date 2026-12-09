@@ -1,7 +1,7 @@
 // Agent tokens (src/agents.js): issuing, verifying, scopes, expiry, revocation, rate limits, untrusted text.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as ag from '../src/agents.js';
@@ -67,6 +67,20 @@ test('at most 5 live tokens per member; listing never shows hashes; another proc
   const b = ag.openStore(join(dir, 'agents.json')); // the CLI, or the bot after a restart
   const t = ag.issue(b, { user: 'u2', name: 'D' }, NOW);
   assert.equal(ag.verify(a, t.token, NOW).ok, true);
+});
+
+test('a replaced token store refreshes even when the file timestamp is unchanged', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kira-agents-')), 'agents.json');
+  const writer = ag.openStore(file);
+  ag.issue(writer, { user: 'first', name: 'First' }, NOW);
+  const sameTime = new Date(NOW);
+  utimesSync(file, sameTime, sameTime);
+  const reader = ag.openStore(file);
+  assert.equal(ag.listFor(reader, 'first', NOW).length, 1);
+
+  const added = ag.issue(writer, { user: 'second', name: 'Second' }, NOW);
+  utimesSync(file, sameTime, sameTime);
+  assert.equal(ag.verify(reader, added.token, NOW).ok, true);
 });
 
 test('rate limits: per token and bucket, sliding window, with a retry delay', () => {
