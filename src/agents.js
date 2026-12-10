@@ -23,18 +23,24 @@ const TOKEN = /^kira_([0-9a-f]{8})_([A-Za-z0-9_-]{43})$/;
 // Re-read when another process changed it; written atomically.
 export function openStore(file) {
   let data = { tokens: {} };
-  let mtime = 0;
+  let fileVersion = null;
   const reload = () => {
     try {
-      const m = statSync(file).mtimeMs;
-      if (m !== mtime) { data = JSON.parse(readFileSync(file, 'utf8')); data.tokens ??= {}; mtime = m; }
+      const stat = statSync(file, { bigint: true });
+      // Atomic replacement can keep the previous modification time on fast successive writes.
+      const version = [stat.dev, stat.ino, stat.mtimeNs, stat.ctimeNs, stat.size].join(':');
+      if (version === fileVersion) return;
+      const saved = JSON.parse(readFileSync(file, 'utf8'));
+      saved.tokens ??= {};
+      data = saved;
+      fileVersion = version;
     } catch { /* no file yet */ }
   };
   const write = () => {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file + '.tmp', JSON.stringify(data, null, 2), { mode: 0o600 });
     renameSync(file + '.tmp', file);
-    mtime = statSync(file).mtimeMs;
+    fileVersion = null;
   };
   return {
     get tokens() { reload(); return data.tokens; },
