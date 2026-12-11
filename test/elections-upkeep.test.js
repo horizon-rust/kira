@@ -12,7 +12,7 @@ process.env.KIRA_DECISIONS = join(dir, 'decisions.json');
 process.env.GITHUB_TOKEN = 'test-token-not-used';
 process.env.KIRA_GOVERNANCE = 'on';
 process.env.KIRA_ELECTIONS = 'on';
-const { GUILD_ID, GOVERNANCE, ELECTIONS } = await import('../src/config.js');
+const { GUILD_ID, GOVERNANCE, ELECTIONS, CHANNEL_MODS } = await import('../src/config.js');
 const core = await import('../src/core.js');
 const kit = await import('../src/elections-kit.js');
 const poll = await import('../src/features/poll.js');
@@ -20,7 +20,8 @@ const el = await import('../src/features/elections.js');
 
 const R = GOVERNANCE.roles;
 const id = (n) => `40000000000000000${String(n).padStart(2, '0')}`;
-const [M1, M2, M3, CHIEF, T1, T2, T3, LEADM, A, B, G1, PLAIN, BOT, M4] = Array.from({ length: 14 }, (_, n) => id(n + 1));
+const [M1, M2, M3, CHIEF, T1, T2, T3, LEADM, A, B, G1, PLAIN, BOT, M4, COCO_FAKE, TRANSLEAD] = Array.from({ length: 16 }, (_, n) => id(n + 1));
+const COCO = CHANNEL_MODS.translations[0];
 const H = kit.HOUR;
 const NOW = Date.UTC(2026, 10, 10, 12);
 const SUPPORT = ELECTIONS.grants.support.role;
@@ -36,6 +37,8 @@ for (const c of [M1, M2, M3, M4]) member(c, [R.juniormod]);
 member(CHIEF, [R.seniormod, R.chiefmod]);
 for (const c of [T1, T2, T3]) member(c, [R.team]);
 member(LEADM, [R['lead-modding']]);
+member(COCO);
+member(TRANSLEAD, [R['lead-translations']]);
 for (const c of [A, B, PLAIN]) member(c);
 member(G1, [ELECTIONS.groups.gui.role]);
 member(BOT);
@@ -44,6 +47,8 @@ core.client.guilds.cache.set(GUILD_ID, {
   members: { cache: members, fetch: async (x) => (x === undefined ? members : members.get(x.user ?? x) ?? Promise.reject(new Error('Unknown Member'))) },
   fetchAuditLogs: async () => ({ entries: new Collection(audit.map((e, n) => [String(n), e])) }),
 });
+core.client.guilds.cache.get(GUILD_ID).roles = { cache: new Map([[ELECTIONS.grants.proofreader.role, { editable: true }]]) };
+core.client.guilds.cache.get(GUILD_ID).members.me = { permissions: { has: () => true } };
 const sent = [];
 const msgs = new Map();
 const makeChannel = (cid) => ({
@@ -115,6 +120,33 @@ test('/grant: a Senior Mod or the Chief gives Support (not a Mod), others cannot
   const was = { ...after, roles: { cache: new Set([...after.roles.cache].filter((r) => r !== SUPPORT)) } };
   assert.deepEqual(await el.onMemberUpdate(was, after, NOW), [], "Kira's own change is not logged twice");
   assert.equal(sent.length, before);
+});
+
+test('/grant: Proofreader is limited to the configured translations grantors and is reversible', async () => {
+  const proofreader = ELECTIONS.grants.proofreader.role;
+  assert.match(await el.grant(T1, { role: 'proofreader', member: A }, NOW), /configured translations grantor/);
+  assert.match(await el.grant(COCO, { role: 'proofreader', member: A }, NOW), /Done: gave ✍️ Proofreader/);
+  assert.ok(members.get(A).set.has(proofreader));
+  assert.match(lastIn(LOG).content, new RegExp(`<@${COCO}> gave ✍️ Proofreader to <@${A}>`));
+  assert.match(await el.grant(COCO, { role: 'proofreader', member: A, action: 'remove' }, NOW), /Done: took ✍️ Proofreader/);
+  assert.ok(!members.get(A).set.has(proofreader));
+  core.state.roles['lead-translations'] = 'MIGRATED-TRANSLATIONS';
+  members.get(TRANSLEAD).set.delete(R['lead-translations']);
+  members.get(TRANSLEAD).set.add('MIGRATED-TRANSLATIONS');
+  assert.match(await el.grant(TRANSLEAD, { role: 'proofreader', member: A }, NOW), /Done: gave ✍️ Proofreader/);
+});
+
+test('/grant: Proofreader fails closed when Kira lacks Manage Roles or is below it', async () => {
+  const g = core.client.guilds.cache.get(GUILD_ID);
+  const role = ELECTIONS.grants.proofreader.role;
+  g.roles = { cache: new Map([[role, { editable: false }]]) };
+  g.members.me = { permissions: { has: () => true } };
+  assert.match(await el.grant(COCO, { role: 'proofreader', member: B }, NOW), /move Kira's bot role above/);
+  g.roles.cache.set(role, { editable: true });
+  g.members.me = { permissions: { has: () => false } };
+  assert.match(await el.grant(COCO, { role: 'proofreader', member: B }, NOW), /give Kira \*\*Manage Roles\*\*/);
+  delete g.roles;
+  delete g.members.me;
 });
 
 test('hand-made changes of a watched role go to #staff-log with who did it; group roles start their 14 days', async () => {

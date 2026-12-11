@@ -10,6 +10,7 @@ import { Collection, MessageFlags } from 'discord.js';
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-ranks-')), 'state.json');
 process.env.GITHUB_TOKEN = 'test-token-not-used';
 const { GUILD_ID, CONTRIBUTORS } = await import('../src/config.js');
+CONTRIBUTORS.rankRepos = ['horizon'];
 CONTRIBUTORS.searchPaceMs = 0;
 const core = await import('../src/core.js');
 const c = await import('../src/features/contributors.js');
@@ -44,7 +45,7 @@ core.state.channels.contributors = 'C1';
 const lines = [];
 core.client.channels.cache.set('C1', { send: async (m) => lines.push(m) });
 
-// GitHub: the Horizon-only count (repo:), and the count over every public repo of the org (org: … is:public).
+// GitHub: the Horizon-only count (repo:) and the configured Horizon repository list.
 const queries = [];
 const hub = { horizon: {}, all: {} };
 c._test.setGitHub({
@@ -52,7 +53,7 @@ c._test.setGitHub({
     const q = decodeURIComponent(path);
     const login = q.match(/author:([\w-]+)/)?.[1];
     queries.push(q);
-    if (login) return { total_count: (q.includes('org:horizon-rust is:public') ? hub.all : hub.horizon)[login] ?? 0 };
+    if (login) return { total_count: (q.includes('is:public') ? hub.all : hub.horizon)[login] ?? 0 };
     return null;
   },
   write: async () => ({}),
@@ -97,13 +98,43 @@ test('climbing: the new rank replaces the old one, one line in #contributors wit
   assert.equal(has('a', 'iron'), false);
   assert.equal(has('a', 'contributor'), true, 'the base stays');
   assert.equal(lines.length, 2);
-  assert.match(lines[1].content, /<@a> reached \*\*🥇 Gold\*\*: 41 merged pull requests/);
+  assert.match(lines[1].content, /<@a> reached \*\*🥇 Gold\*\*: 41 merged pull requests in Horizon core repositories/);
   assert.deepEqual(lines[1].allowedMentions, { parse: [] });
   await c.sweep();
   assert.equal(lines.length, 2, 'the same rank again is not announced');
   hub.all.ana = 150;
   await c.afterRefresh({ pulls: [{ merged_at: '2026-01-01T00:00:00Z', user: { login: 'ana' } }] });
   assert.equal(work.ranks.a.count, 41, 'a merge older than the stored count is not searched again');
+});
+
+test('rank changes use one role request at a time with a discord.js-like stale cache', async () => {
+  const lineCount = lines.length;
+  const cache = new Map([['1001', {}], [work.rankRoles.iron, {}]]);
+  const actual = new Set(cache.keys());
+  const stale = {
+    id: 'stale', user: { bot: false, username: 'stale' }, displayName: 'stale', actual,
+    roles: {
+      cache,
+      remove: async (roles) => {
+        if (Array.isArray(roles)) { actual.clear(); for (const id of cache.keys()) if (!roles.includes(id)) actual.add(id); }
+        else actual.delete(roles);
+      },
+      add: async (roles) => {
+        if (Array.isArray(roles)) { actual.clear(); for (const id of cache.keys()) actual.add(id); for (const id of roles) actual.add(id); }
+        else actual.add(roles);
+      },
+    },
+    send: async () => {},
+  };
+  members.set('stale', stale);
+  work.links.stale = 'stale-gh'; work.verified.stale = 'stale-gh';
+  work.ranks.stale = { key: 'iron', login: 'stale-gh', count: 10, at: Date.now(), scope: CONTRIBUTORS.countScope };
+  hub.horizon['stale-gh'] = 1; hub.all['stale-gh'] = 40;
+  await c.afterRefresh({ pulls: [{ merged_at: new Date().toISOString(), user: { login: 'stale-gh' } }] });
+  assert.deepEqual([...actual].sort(), ['1001', work.rankRoles.gold].sort(), 'an array request would restore iron from the stale cache');
+  members.delete('stale');
+  delete work.links.stale; delete work.verified.stale; delete work.ranks.stale;
+  lines.splice(lineCount);
 });
 
 test('ranks only go up: a lower count keeps the rank', async () => {
@@ -142,17 +173,17 @@ test('/rank replies ephemerally, in #contributors and elsewhere', async () => {
   }
 });
 
-test('the ranks count every PUBLIC repo of the org in one search; the base role still counts horizon only', async () => {
+test('the ranks count the configured public repositories; the base role still counts horizon only', async () => {
   member('d'); verify('d', 'dee'); hub.horizon.dee = 0;
   await c.sweep(); // dee has no role yet: the base role is decided by the horizon-only search
   const q = queries.filter((x) => x.includes('author:ana') || x.includes('author:dee')).map((x) => x.replace(/^.*q=/, ''));
-  assert.ok(q.some((x) => /^org:horizon-rust is:public is:pr is:merged author:ana/.test(x)), q.join('\n'));
+  assert.ok(q.some((x) => /^repo:horizon-rust\/horizon is:public is:pr is:merged author:ana/.test(x)), q.join('\n'));
   assert.ok(q.some((x) => /^repo:horizon-rust\/horizon is:pr is:merged author:dee/.test(x)), 'the base role: horizon only');
   assert.ok(queries.every((x) => !/org:horizon-rust is:pr/.test(x)), 'never a bare org: (it counts private repos)');
 });
 
-test('a change of counting rule raises people quietly: no line for a promotion caused only by the wider count', async () => {
-  // c had a record under the old rule (horizon + horizon-mods: 8, no rank above the base); the wider count says 12.
+test('a change of counting rule raises people quietly: no line for a promotion caused only by the configured scope', async () => {
+  // c had a record under the previous counting rule, below Iron. The configured scope later says 12.
   member('c'); verify('c', 'cy'); hub.horizon.cy = 5; hub.all.cy = 8;
   core.state.roles.contributor && members.get('c').roles.cache.add('1001');
   await c.sweep();
@@ -168,7 +199,7 @@ test('a change of counting rule raises people quietly: no line for a promotion c
   hub.all.cy = 41; // a real climb under the new rule is announced again
   await c.sweep();
   assert.equal(lines.length, before + 1);
-  assert.match(lines.at(-1).content, /<@c> reached \*\*🥇 Gold\*\*/);
+  assert.match(lines.at(-1).content, /<@c> reached \*\*🥇 Gold\*\*: .*Horizon core repositories/);
 });
 
 test('the rank goes with the link: roles removed, the record dropped, off the board', async () => {

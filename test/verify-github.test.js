@@ -102,16 +102,27 @@ test('right code and a merged pull request: verified, the role is granted, one w
   assert.deepEqual(sent.contributors[0].allowedMentions, { users: ['u1'] });
 });
 
+test('self-verification preserves the linked numeric GitHub identity', async () => {
+  work.links.u9 = { id: '9009', login: 'id-gh' };
+  member('u9');
+  await run('u9');
+  hub.bio['id-gh'] = work.challenges.u9.code;
+  hub.merged['id-gh'] = 1;
+  await run('u9', { check: true });
+  assert.deepEqual(work.verified.u9, { id: '9009', login: 'id-gh' });
+});
+
 test('right code, 0 merged pull requests: verified, no role, no welcome', async () => {
   work.links.u3 = 'cy-gh';
   member('u3');
   await run('u3');
   hub.bio['cy-gh'] = work.challenges.u3.code;
+  const before = sent.contributors.length;
   const reply = await run('u3', { check: true });
   assert.match(reply, /No merged pull request/);
   assert.equal(work.verified.u3, 'cy-gh');
   assert.equal(members.get('u3').roles.cache.has('ROLE'), false);
-  assert.equal(sent.contributors.length, 1);
+  assert.equal(sent.contributors.length, before);
 });
 
 test('an expired code is refused without asking GitHub', async () => {
@@ -173,6 +184,19 @@ test('changing the link drops the verification and the role; staff keep theirs',
   work.verified.mod2 = 'x';
   await c.relinked('mod2');
   assert.equal(m.roles.cache.has('ROLE'), true);
+});
+
+test('relink clears stale contributor and rank roles even without a current proof', async () => {
+  core.state.roles.iron = 'IRON';
+  work.rankRoles = { iron: 'IRON' };
+  const m = member('stale', { roles: ['ROLE', 'IRON'] });
+  work.links.stale = { id: 'old', login: 'stale-gh' };
+  work.ranks ??= {};
+  work.ranks.stale = { key: 'iron', login: 'stale-gh', count: 10 };
+  await c.relinked('stale');
+  assert.equal(m.roles.cache.has('ROLE'), false);
+  assert.equal(m.roles.cache.has('IRON'), false);
+  assert.equal(work.ranks.stale, undefined);
 });
 
 // ── The clean-up of the role holders ─────────────────────────────────────────

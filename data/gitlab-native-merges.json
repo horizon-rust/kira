@@ -1,0 +1,596 @@
+{
+  "version": 1,
+  "source": "GitLab API project horizon-rust/horizon, merged native MRs snapshot 2026-12-11",
+  "merges": [
+    {
+      "iid": 21284,
+      "username": "NikitaMGrimm",
+      "sha": "9d767a7165d49e79ee6a9714ca493fd03cdacedb"
+    },
+    {
+      "iid": 21285,
+      "username": "NikitaMGrimm",
+      "sha": "6caa912095e9e49e276bc943a375d77c0150e62c"
+    },
+    {
+      "iid": 21286,
+      "username": "NikitaMGrimm",
+      "sha": "50368b8aede10a3d8fc48351403054ee6403fc27"
+    },
+    {
+      "iid": 21287,
+      "username": "NikitaMGrimm",
+      "sha": "b3553c5064f7682e7a17b38c60231bfd3629ff41"
+    },
+    {
+      "iid": 21288,
+      "username": "NikitaMGrimm",
+      "sha": "30ad80dc186e0a21a86838e8abcaba20ecabc7f5"
+    },
+    {
+      "iid": 21289,
+      "username": "NikitaMGrimm",
+      "sha": "938ffcf242596d7dbce9735afe87d7d5a906823c"
+    },
+    {
+      "iid": 21290,
+      "username": "NikitaMGrimm",
+      "sha": "b8e2afafe69a4894e1ae930d1e1ed59a6b2120ff"
+    },
+    {
+      "iid": 21291,
+      "username": "NikitaMGrimm",
+      "sha": "4fc04713723ad0dc22c9c43280e33de7f6acdbd2"
+    },
+    {
+      "iid": 21292,
+      "username": "NikitaMGrimm",
+      "sha": "1eaf44c5b5f76b14e955d3d263181f8c28431c6b"
+    },
+    {
+      "iid": 21293,
+      "username": "NikitaMGrimm",
+      "sha": "2697021bb2023eaf83aa834e5cc0fbc7ea53405a"
+    },
+    {
+      "iid": 21294,
+      "username": "LionSpacer",
+      "sha": "2816d655999268404d15c3387dab2a4d716434c2"
+    },
+    {
+      "iid": 21295,
+      "username": "LionSpacer",
+      "sha": "7aeac13561e06f7ca8cfc08650418e4c14104bd4"
+    },
+    {
+      "iid": 21296,
+      "username": "LionSpacer",
+      "sha": "d27ff0ebdc2105ad35e1a5247bdaef2d82a9118c"
+    },
+    {
+      "iid": 21297,
+      "username": "LionSpacer",
+      "sha": "b77bfdb225dcc21fbe5c7fc79a253626f4445f14"
+    },
+    {
+      "iid": 21299,
+      "username": "LionSpacer",
+      "sha": "f8ef6e6a34476e9d048942aea876a8533744a261"
+    },
+    {
+      "iid": 21300,
+      "username": "LionSpacer",
+      "sha": "661258f3001fc85706300ad8617167f909db14fc"
+    },
+    {
+      "iid": 21301,
+      "username": "LionSpacer",
+      "sha": "f8c13754dae73c034dec83cc02eddfd373a37610"
+    },
+    {
+      "iid": 21302,
+      "username": "LionSpacer",
+      "sha": "609211ea711e786479540b125bdc6d312a29b343"
+    },
+    {
+      "iid": 21305,
+      "username": "LionSpacer",
+      "sha": "4095ec5a5c77657957cac0e492e4a27f26550f7b"
+    },
+    {
+      "iid": 21306,
+      "username": "LionSpacer",
+      "sha": "d90d8045c6250f2af4b36a7239fbb8326d3d44d0"
+    },
+    {
+      "iid": 21307,
+      "username": "LionSpacer",
+      "sha": "3ad476cb9f67524426b9551a827dfb7a24adc72a"
+    },
+    {
+      "iid": 21309,
+      "username": "LionSpacer",
+      "sha": "e61861821b077cb25f1a75433ce0fd9e60751b6a"
+    },
+    {
+      "iid": 21310,
+      "username": "LionSpacer",
+      "sha": "d7d02ebbc4b76f0d968564f341e0c24acdfa9be3"
+    },
+    {
+      "iid": 21312,
+      "username": "LionSpacer",
+      "sha": "c7348b593bf4bfdb6a7d1ae96ea0c739dc799da6"
+    },
+    {
+      "iid": 21313,
+      "username": "LionSpacer",
+      "sha": "d3a9124ed9a269c3def133b37872e20fae80314b"
+    },
+    {
+      "iid": 21315,
+      "username": "LionSpacer",
+      "sha": "b34de1c6cbf1c429d24b0ce4add3e08e81b74221"
+    },
+    {
+      "iid": 21317,
+      "username": "LionSpacer",
+      "sha": "6f1048348c00358c3b81bb035e20bef9db1ecd0d"
+    },
+    {
+      "iid": 21320,
+      "username": "LionSpacer",
+      "sha": "597a7f8df7e36baa700cc1b88545d56029db4a05"
+    },
+    {
+      "iid": 21321,
+      "username": "LionSpacer",
+      "sha": "389ca1be468ad8f0a87ff57daee2a23a53e88edb"
+    },
+    {
+      "iid": 21322,
+      "username": "LionSpacer",
+      "sha": "7b1ef0025588afc698e88bc2aa25f8cd7ecc771b"
+    },
+    {
+      "iid": 21323,
+      "username": "LionSpacer",
+      "sha": "59668c401810bb9f695d3cf15db62a4c1bf7d94b"
+    },
+    {
+      "iid": 21324,
+      "username": "LionSpacer",
+      "sha": "c196d564410d8a8ab9e7cabb98a9831d1b1b4e51"
+    },
+    {
+      "iid": 21327,
+      "username": "NikitaMGrimm",
+      "sha": "86c2c721abdb92c49a6169da7a47e0dd6074e24b"
+    },
+    {
+      "iid": 21328,
+      "username": "NikitaMGrimm",
+      "sha": "bbbddf47968c707cb31e4148e8d3b467b95d6d63"
+    },
+    {
+      "iid": 21329,
+      "username": "NikitaMGrimm",
+      "sha": "98197f7d29bf6d7ed67cc90f16fc036784a90507"
+    },
+    {
+      "iid": 21330,
+      "username": "NikitaMGrimm",
+      "sha": "d5b8737443cf18b17d3013689f7dcf14c201d6c1"
+    },
+    {
+      "iid": 21331,
+      "username": "NikitaMGrimm",
+      "sha": "b52ea5ec7556bca371678b36859cf16ed2470d2a"
+    },
+    {
+      "iid": 21332,
+      "username": "NikitaMGrimm",
+      "sha": "1eaa225df690b57676ce4fb1c4c843e5d11a8dfb"
+    },
+    {
+      "iid": 21333,
+      "username": "NikitaMGrimm",
+      "sha": "abf28e982e5c24d9463611a7ed7c0b39f617a642"
+    },
+    {
+      "iid": 21334,
+      "username": "NikitaMGrimm",
+      "sha": "41306d809acf8f6cc61685913a2bc8f3ba768743"
+    },
+    {
+      "iid": 21335,
+      "username": "NikitaMGrimm",
+      "sha": "29cd4817a0d455c85ede457524afd9ca94f0e92c"
+    },
+    {
+      "iid": 21336,
+      "username": "NikitaMGrimm",
+      "sha": "fa62dd164ca17049226b9b3b62fb17772cabb826"
+    },
+    {
+      "iid": 21337,
+      "username": "NikitaMGrimm",
+      "sha": "f59444bed1d286042a5309880b15fe347a4eed9b"
+    },
+    {
+      "iid": 21338,
+      "username": "NikitaMGrimm",
+      "sha": "11cd4438f756aa5ed1fb90802dfde0cf7a9e38be"
+    },
+    {
+      "iid": 21340,
+      "username": "pzsolt245",
+      "sha": "d1e0845e1f63974aa2670cac37a2c28008a4f20b"
+    },
+    {
+      "iid": 21342,
+      "username": "pzsolt245",
+      "sha": "1fff8a0b7ef6e582d3152c4a1386d460137ba196"
+    },
+    {
+      "iid": 21343,
+      "username": "NikitaMGrimm",
+      "sha": "fb388600f6e4cd0549472670ae6af4196155ed5d"
+    },
+    {
+      "iid": 21344,
+      "username": "rdbtCVS",
+      "sha": "76bf0eda3c49f7371e22fad8e9b0c1298c441a73"
+    },
+    {
+      "iid": 21345,
+      "username": "LionSpacer",
+      "sha": "f4e25baacb80095ea309584073d88ba78e6a031b"
+    },
+    {
+      "iid": 21346,
+      "username": "LionSpacer",
+      "sha": "fa67f4b44cc22ba6a8721befbe54043aa2c90f32"
+    },
+    {
+      "iid": 21347,
+      "username": "NikitaMGrimm",
+      "sha": "27fd5cc8ba6cd9b0f7141482360f5f9b6d27f5fe"
+    },
+    {
+      "iid": 21351,
+      "username": "NikitaMGrimm",
+      "sha": "3550cf1e865dab1077e9cf1fb1670c79d60d3c42"
+    },
+    {
+      "iid": 21352,
+      "username": "NikitaMGrimm",
+      "sha": "87db1e08645a03d2552542fe9d06bc4bafd09d33"
+    },
+    {
+      "iid": 21353,
+      "username": "NikitaMGrimm",
+      "sha": "4aa88136de24065e410c7c22ae8e3b085e9a8ab4"
+    },
+    {
+      "iid": 21354,
+      "username": "NikitaMGrimm",
+      "sha": "8a268c679fad8e56e22221e895bdf254aba19bc3"
+    },
+    {
+      "iid": 21355,
+      "username": "NikitaMGrimm",
+      "sha": "8683329efe9a91d39c14b65099dd766ae08c50ae"
+    },
+    {
+      "iid": 21356,
+      "username": "NikitaMGrimm",
+      "sha": "7b949d2019efb398beb6f9add3744c7f07107914"
+    },
+    {
+      "iid": 21359,
+      "username": "liqttt",
+      "sha": "c4d46d49539b5797cfe0ba2c2f692a9b424eb8de"
+    },
+    {
+      "iid": 21360,
+      "username": "NikitaMGrimm",
+      "sha": "283714f9fe500929dbd66a3b1bfedb2e884ea9f2"
+    },
+    {
+      "iid": 21366,
+      "username": "NikitaMGrimm",
+      "sha": "03ce1483e9f7fd56db24827e2dd3457ebd4e93ee"
+    },
+    {
+      "iid": 21367,
+      "username": "TiggerTakkyTTT",
+      "sha": "65d8a338ae521b774eac6a6da74691a30272b865"
+    },
+    {
+      "iid": 21368,
+      "username": "NikitaMGrimm",
+      "sha": "f4618d56668c5740683625fe3194ae2d39567ef1"
+    },
+    {
+      "iid": 21371,
+      "username": "Keel0n",
+      "sha": "6cda386da813e70a4645716e637c5b5a03435099"
+    },
+    {
+      "iid": 21373,
+      "username": "NikitaMGrimm",
+      "sha": "dc4437db135b2085a644df4dfded8aa493d9771c"
+    },
+    {
+      "iid": 21374,
+      "username": "NikitaMGrimm",
+      "sha": "d6a032a79bd08b069b569b8600c470a3992ef59c"
+    },
+    {
+      "iid": 21378,
+      "username": "infarctus",
+      "sha": "a94df9a3d0b894a88bb44c990c800b78ab46ae39"
+    },
+    {
+      "iid": 21379,
+      "username": "NikitaMGrimm",
+      "sha": "a750657b2c0f05ce74604e1a73e48a9aeda4d4ba"
+    },
+    {
+      "iid": 21388,
+      "username": "NikitaMGrimm",
+      "sha": "7e4d9123768a7ed76cd2849fa4a82be61279be83"
+    },
+    {
+      "iid": 21390,
+      "username": "NikitaMGrimm",
+      "sha": "077db1f3e07c3df24c3e29ecb957d1e1d5e49b4d"
+    },
+    {
+      "iid": 21391,
+      "username": "NikitaMGrimm",
+      "sha": "147b4a9df3ac45bb11ffee027fc24aadd15c2b1f"
+    },
+    {
+      "iid": 21392,
+      "username": "NikitaMGrimm",
+      "sha": "63e3ae167fc1d955acd5dc0fd990309cac7fd189"
+    },
+    {
+      "iid": 21393,
+      "username": "rdbtCVS",
+      "sha": "7b4cc77ff3b5bea997f04323f6008ce3db4cee48"
+    },
+    {
+      "iid": 21394,
+      "username": "NikitaMGrimm",
+      "sha": "94ed0df2515bc95d7a79e4ff7fc00a3b25ce2bdb"
+    },
+    {
+      "iid": 21396,
+      "username": "NikitaMGrimm",
+      "sha": "ff19279d95136e62c7c5fedb1693e4fc2d94bba6"
+    },
+    {
+      "iid": 21397,
+      "username": "NikitaMGrimm",
+      "sha": "f4216ecd81025f6749d16a7eeee58aed6bc058a5"
+    },
+    {
+      "iid": 21398,
+      "username": "NikitaMGrimm",
+      "sha": "c979b609be60b4493b41efee19b91a87af51b40d"
+    },
+    {
+      "iid": 21399,
+      "username": "NikitaMGrimm",
+      "sha": "0d99a468269561c94b5f0a0837cc7c1d291729b0"
+    },
+    {
+      "iid": 21400,
+      "username": "NikitaMGrimm",
+      "sha": "0cde4b74be4417262d0677277da013f7cbfdd123"
+    },
+    {
+      "iid": 21404,
+      "username": "NikitaMGrimm",
+      "sha": "965df436e35f18e2555b0e1bb12fdb25670b3a04"
+    },
+    {
+      "iid": 21407,
+      "username": "NikitaMGrimm",
+      "sha": "9030390c2a1715697feb8ea120cd80360d70bc51"
+    },
+    {
+      "iid": 21408,
+      "username": "NikitaMGrimm",
+      "sha": "48bbd9d6259ead299144371768c140265398eea5"
+    },
+    {
+      "iid": 21410,
+      "username": "NikitaMGrimm",
+      "sha": "1178e25e2f85ea67bca9d7c4da71cd6214a85bc7"
+    },
+    {
+      "iid": 21412,
+      "username": "NikitaMGrimm",
+      "sha": "dcbdcd0f44c7f364cf0f11eca25f417a5657e95e"
+    },
+    {
+      "iid": 21416,
+      "username": "NikitaMGrimm",
+      "sha": "1456845d00aa5bb5739ca37040bdcb1686ae4695"
+    },
+    {
+      "iid": 21417,
+      "username": "rdbtCVS",
+      "sha": "9d34ec81cf7e3ee906f8ece071048f5f853a1123"
+    },
+    {
+      "iid": 21420,
+      "username": "NikitaMGrimm",
+      "sha": "0b6c5a1b187fc8e43c9ad6210151b064fa274897"
+    },
+    {
+      "iid": 21423,
+      "username": "LionSpacer",
+      "sha": "a93b83a03902b5b3ee79bc8567f170678cf79ed8"
+    },
+    {
+      "iid": 21424,
+      "username": "LionSpacer",
+      "sha": "1ba0b54b6a9ac445c004b46e2366c35a5ea3fee5"
+    },
+    {
+      "iid": 21425,
+      "username": "LionSpacer",
+      "sha": "97df0e17f9f71cf96ec4c30d355d6ce882c8a061"
+    },
+    {
+      "iid": 21426,
+      "username": "LionSpacer",
+      "sha": "4ac73231c381e719dffff1b450901a3d09955157"
+    },
+    {
+      "iid": 21427,
+      "username": "LionSpacer",
+      "sha": "6b3a2614858667a5b6a5b7da56b0affd8e57fc48"
+    },
+    {
+      "iid": 21428,
+      "username": "LionSpacer",
+      "sha": "fb8d5339146398d6c675d9dd4adbb6a3f47ac2d2"
+    },
+    {
+      "iid": 21429,
+      "username": "LionSpacer",
+      "sha": "d0c3dc57149311a8cafc4548d56a4c1d5da28af6"
+    },
+    {
+      "iid": 21431,
+      "username": "LionSpacer",
+      "sha": "993bf0b7ce5b9796247da33454d07cf4fe11852b"
+    },
+    {
+      "iid": 21432,
+      "username": "LionSpacer",
+      "sha": "bce7b0ddc235994097c1d24524cc7d4c0e4f8123"
+    },
+    {
+      "iid": 21433,
+      "username": "LionSpacer",
+      "sha": "f77540b14770d5bbef6c1c4f8ae137cd89634076"
+    },
+    {
+      "iid": 21435,
+      "username": "LionSpacer",
+      "sha": "c8e9e0eaa362f9e22cd3a5520024a09d83b9bd95"
+    },
+    {
+      "iid": 21437,
+      "username": "LionSpacer",
+      "sha": "ecc80848dafc522d48fab2d9b1d5aa9659a798dc"
+    },
+    {
+      "iid": 21438,
+      "username": "LionSpacer",
+      "sha": "e8b9496a22b30e5df02e75f644aa150234267070"
+    },
+    {
+      "iid": 21439,
+      "username": "LionSpacer",
+      "sha": "5e0c1ac5dbd73ee3c20edaf3f8cfd7a1bff7b4e7"
+    },
+    {
+      "iid": 21440,
+      "username": "LionSpacer",
+      "sha": "e164688336f536d2e8938d5a68705a69552509f1"
+    },
+    {
+      "iid": 21441,
+      "username": "LionSpacer",
+      "sha": "47b0c80e67a220e22c38044bcf9d8a899223b2ef"
+    },
+    {
+      "iid": 21443,
+      "username": "LionSpacer",
+      "sha": "9854335a7808c7aa8c6ccda8a0790b5f39819b26"
+    },
+    {
+      "iid": 21445,
+      "username": "LionSpacer",
+      "sha": "9e77e2ed116b8863fcfbc0771c82e43a0190a61f"
+    },
+    {
+      "iid": 21446,
+      "username": "LionSpacer",
+      "sha": "e54cad47d3c377211c5f9a2c1d6b513c8013a8ed"
+    },
+    {
+      "iid": 21449,
+      "username": "LionSpacer",
+      "sha": "f0b72d3ab704db4dec453a17e82ea0837a196d95"
+    },
+    {
+      "iid": 21450,
+      "username": "LionSpacer",
+      "sha": "ab43ceab3c6f9e7bbf137b257d452fbcc77874fd"
+    },
+    {
+      "iid": 21451,
+      "username": "LionSpacer",
+      "sha": "3d09e3353b8e0505a395f628ba3466d76517b60b"
+    },
+    {
+      "iid": 21452,
+      "username": "LionSpacer",
+      "sha": "b91f64ef9e34d91b9015859c0fce8a7eed609257"
+    },
+    {
+      "iid": 21453,
+      "username": "NikitaMGrimm",
+      "sha": "b458ec576ffee99a29fca114a4ff9a0e62047db1"
+    },
+    {
+      "iid": 21462,
+      "username": "NikitaMGrimm",
+      "sha": "20b1b5f6d3bb1dd32ff6d6c260f127e2c34b0115"
+    },
+    {
+      "iid": 21466,
+      "username": "NikitaMGrimm",
+      "sha": "36cbaa0fd2ed2530c736f2e5e46616454cd5c8c8"
+    },
+    {
+      "iid": 21468,
+      "username": "NikitaMGrimm",
+      "sha": "b4dfbf85b942f35c5b304002f40d84600f006bb2"
+    },
+    {
+      "iid": 21469,
+      "username": "NikitaMGrimm",
+      "sha": "8f856d319c79d18bbb35029bdc2bae6345a1e3bc"
+    },
+    {
+      "iid": 21478,
+      "username": "cakePhone1",
+      "sha": "b634a31f2b91aef11e9fdbbd0897da558e483c8f"
+    },
+    {
+      "iid": 21491,
+      "username": "NikitaMGrimm",
+      "sha": "db4cb1df96b723fbb3f51f5139d68d2ccbbf9c49"
+    },
+    {
+      "iid": 21535,
+      "username": "rdbtCVS",
+      "sha": "d1a2589a8f45a02d6399c5926b0ebe75fae7549f"
+    },
+    {
+      "iid": 21536,
+      "username": "rdbtCVS",
+      "sha": "7fc2a3d3f2bdd3dfc1516c8d0e3c92de5fdc02ba"
+    }
+  ]
+}

@@ -60,6 +60,108 @@ test('merged pull requests: 0 and 3, counted by the search API for that repo and
   assert.equal(await kit.mergedCount(gh, 'o', 'r', 'x y'), 0);
 });
 
+test('renamed users use GraphQL history and takeover credit, deduped by PR number', async () => {
+  const calls = [];
+  const gh = {
+    graphql: async (query, variables) => {
+      calls.push(['graphql', variables]);
+      return { data: { user: { pullRequests: {
+        nodes: [
+          { id: 'old-1', number: 10, mergeCommit: { oid: '2816d655999268404d15c3387dab2a4d716434c2' }, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+          { id: 'old-2', number: 11, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+          { id: 'other', number: 12, repository: { name: 'plugin-horizon', isPrivate: false, owner: { login: 'other-org' } } },
+        ],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      } } } };
+    },
+    get: async (path) => {
+      calls.push(['search', decodeURIComponent(path)]);
+      return { total_count: 2, items: [
+        { number: 10, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !21294](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
+        { number: 13, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !13](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
+      ] };
+    },
+  };
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: '165512828', login: 'LionSpacer' }, ['horizon']), 49);
+  assert.deepEqual(calls[0], ['graphql', { login: 'LionSpacer', cursor: null }]);
+  assert.equal(calls.filter(([kind]) => kind === 'search').length, 1, 'takeover credit is the second, deduped step');
+  assert.match(calls.find(([kind]) => kind === 'search')[1], /Moved from \[GitLab/);
+  assert.equal(kit.movedAuthor('Moved from [GitLab !13](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)'), 'LionSpacer');
+});
+
+test('GraphQL failures fall back to REST counts', async () => {
+  const gh = {
+    graphql: async () => { throw new Error('GitHub GraphQL HTTP 401'); },
+    get: async (path) => decodeURIComponent(path).includes('author:ana') ? { total_count: 2, items: [] } : { total_count: 0, items: [] },
+  };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'ana'), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana', ['horizon']), 2);
+});
+
+test('GitHub identity migration falls back to REST when GraphQL identity lookup fails', async () => {
+  const gh = {
+    graphql: async () => { throw new Error('GitHub GraphQL HTTP 401'); },
+    get: async (path) => path === '/users/Detimes' ? { id: '165512828', node_id: 'U_rest', login: 'LionSpacer' } : null,
+  };
+  assert.deepEqual(await kit.resolveGitHubIdentity(gh, { id: '165512828', login: 'Detimes' }), { id: '165512828', nodeId: 'U_rest', login: 'LionSpacer' });
+});
+
+test('manual GitLab usernames receive moved-credit matching beside a GitHub identity', async () => {
+  const gh = {
+    graphql: async () => ({ data: { user: { pullRequests: {
+      nodes: [{ number: 1, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } }],
+      pageInfo: { hasNextPage: false, endCursor: null },
+    } } } }),
+    get: async (path) => decodeURIComponent(path).includes('Moved from') ? { total_count: 1, items: [
+      { number: 2, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !42](https://gitlab.com/x) by [manual-gitlab](https://gitlab.com/manual-gitlab)' },
+    ] } : { total_count: 0, items: [] },
+  };
+  const identity = { id: '42', login: 'github-login' };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', identity, 'manual-gitlab'), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', identity, ['horizon'], 'manual-gitlab'), 2);
+  const rest = {
+    graphql: async () => { throw new Error('GraphQL unavailable'); },
+    get: async (path) => decodeURIComponent(path).includes('author:github-login') ? { total_count: 1, items: [] } : { total_count: 1, items: [
+      { number: 2, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !42](https://gitlab.com/x) by [manual-gitlab](https://gitlab.com/manual-gitlab)' },
+    ] },
+  };
+  assert.equal(await kit.mergedCount(rest, 'horizon-rust', 'horizon', identity, 'manual-gitlab'), 2);
+});
+
+test('direct user GraphQL history counts Horizon merges missing from the search index', async () => {
+  const history = {
+    SkyeSlav: [
+      { number: 19487, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+      { number: 19476, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+      { number: 1159, repository: { name: 'horizon-mods', isPrivate: false, owner: { login: 'horizon-rust' } } },
+    ],
+    d3xc0: [
+      { number: 5770, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+      { number: 11348, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+    ],
+  };
+  const gh = {
+    graphql: async (query, variables) => ({ data: { user: { pullRequests: { nodes: history[variables.login], pageInfo: { hasNextPage: false, endCursor: null } } } } }),
+    get: async () => ({ total_count: 0, items: [] }),
+  };
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'skye', login: 'SkyeSlav' }, ['horizon']), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'd3', login: 'd3xc0' }, ['horizon']), 2);
+});
+
+test('native GitLab merges count only the frozen non-imported snapshot', () => {
+  assert.equal(kit.gitlabNativeCount({ login: 'LionSpacer' }), 47);
+  assert.equal(kit.gitlabNativeCount({ login: 'lionspacer' }), 47);
+  assert.equal(kit.gitlabNativeCount(null, 'pzsolt245'), 2);
+  assert.equal(kit.gitlabNativeCount({ login: 'NikitaMGrimm' }), 59);
+  assert.equal(kit.gitlabNativeCount({ login: 'LionSpacer' }, null, new Set(['gitlab:21294'])), 46, 'an imported GitHub merge is not counted twice');
+});
+
+test('GitLab-only identities use native merges without entering GitHub counting', async () => {
+  const gh = { graphql: async () => { throw new Error('GitHub should not be queried'); }, get: async () => { throw new Error('GitHub should not be queried'); } };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', null, 'pzsolt245'), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', null, ['horizon'], 'pzsolt245'), 2);
+});
+
 test('verified: the proved login, or the maintainers\' own; a changed link is not verified', () => {
   const fixed = { M: 'maint' };
   const work = { links: { 1: 'ana', 2: 'bob', M: 'maint' }, verified: { 1: 'Ana', 2: 'old-bob' } };
@@ -70,6 +172,27 @@ test('verified: the proved login, or the maintainers\' own; a changed link is no
   assert.equal(kit.isVerified(work, '3', fixed), false);
   assert.deepEqual(kit.verifiedPairs(work, fixed).sort(), [['1', 'ana'], ['M', 'maint']]);
   assert.equal(kit.holderOf(work, 'ANA', fixed), '1');
+});
+
+test('numeric identity keeps verification across a GitHub rename', () => {
+  const work = { links: { 1: { id: '165512828', login: 'Detimes' } }, verified: { 1: { id: '165512828', login: 'Detimes' } } };
+  assert.equal(kit.isVerified(work, '1'), true);
+  work.links[1] = { id: '165512828', login: 'LionSpacer' };
+  assert.equal(kit.isVerified(work, '1'), true);
+  assert.equal(kit.loginOf(work, '1'), 'LionSpacer');
+});
+
+test('conflicting numeric identities make a login-only match unverified', () => {
+  const work = { links: { 1: { id: 'old', login: 'same-login' } }, verified: { 1: { id: 'new', login: 'same-login' } } };
+  assert.equal(kit.isVerified(work, '1'), false);
+  kit.markVerified(work, '1', 'same-login', { by: 'code', githubId: 'old', nodeId: 'U_old' });
+  assert.deepEqual(work.verified[1], { id: 'old', nodeId: 'U_old', login: 'same-login' });
+});
+
+test('a configured maintainer stays verified only on the configured GitHub login', () => {
+  const work = { links: { M: 'someone-else' } };
+  assert.equal(kit.isVerified(work, 'M', { M: 'maint' }), false);
+  assert.equal(kit.isVerified({ links: {} }, 'M', { M: 'maint' }), true);
 });
 
 test('verifying a login takes it from anyone else who linked it', () => {
@@ -176,13 +299,63 @@ test('a climb is announced; a first record or the same rank is not', () => {
   assert.equal(kit.climbed(RANKS, { key: null }, RANKS[1]), true);
 });
 
-test('the public count is one org-wide search restricted to public repos', async () => {
+test('the public count fallback searches Horizon repositories and moved-credit bodies', async () => {
   const gh = fakeGh({ '/search/issues': { total_count: 7 } });
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana'), 7);
-  assert.equal(gh.calls.length, 1);
-  assert.match(decodeURIComponent(gh.calls[0]), /q=org:horizon-rust is:public is:pr is:merged author:ana/);
+  assert.equal(gh.calls.length, 2, 'the fallback also checks moved-credit bodies');
+  assert.match(decodeURIComponent(gh.calls[0]), /q=repo:horizon-rust\/horizon is:public is:pr is:merged author:ana/);
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'x y'), 0, 'a bad login is never searched');
-  assert.equal(gh.calls.length, 1);
+  assert.equal(gh.calls.length, 2);
+});
+
+test('the REST fallback deduplicates moved PRs already returned by the author search', async () => {
+  const gh = {
+    get: async (path) => {
+      const query = decodeURIComponent(path);
+      if (query.includes('author:ana')) return { total_count: 2, items: [
+        { number: 10, repository_url: 'https://api.github.com/repos/horizon-rust/horizon' },
+        { number: 11, repository_url: 'https://api.github.com/repos/horizon-rust/horizon' },
+      ] };
+      return { total_count: 2, items: [
+        { number: 10, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !10](https://gitlab.com/x) by [ana](https://gitlab.com/ana)' },
+        { number: 12, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !12](https://gitlab.com/x) by [ana](https://gitlab.com/ana)' },
+      ] };
+    },
+  };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'ana'), 3);
+});
+
+test('the GraphQL fallback searches only the configured rank repositories', async () => {
+  const calls = [];
+  const gh = { get: async (path) => { calls.push(decodeURIComponent(path)); return { total_count: 2, items: [] }; } };
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana', ['horizon', 'kira']), 4);
+  assert.ok(calls.some((q) => q.includes('repo:horizon-rust/horizon is:public')));
+  assert.ok(calls.some((q) => q.includes('repo:horizon-rust/kira is:public')));
+  assert.ok(calls.every((q) => !q.includes('org:horizon-rust is:public is:pr is:merged author:ana')));
+});
+
+test('the default GraphQL rank scope is Horizon only', async () => {
+  const gh = {
+    graphql: async () => ({ data: { user: { pullRequests: {
+      nodes: [
+        { number: 1, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+        { number: 2, repository: { name: 'horizon-mods', isPrivate: false, owner: { login: 'horizon-rust' } } },
+      ],
+      pageInfo: { hasNextPage: false, endCursor: null },
+    } } } }),
+    get: async () => ({ total_count: 0, items: [] }),
+  };
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana'), 1);
+});
+
+test('moved-credit search reads every result page up to the API limit', async () => {
+  const gh = { get: async (path) => {
+    const page = Number(path.match(/(?:[?&])page=(\d+)/)?.[1] ?? 0);
+    if (!page) return { total_count: 0, items: [] };
+    const start = (page - 1) * 100;
+    return { total_count: 150, items: Array.from({ length: page === 1 ? 100 : 50 }, (_, i) => ({ number: start + i + 1, body: 'Moved from [GitLab !1](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)', repository_url: 'https://api.github.com/repos/horizon-rust/horizon' })) };
+  } };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'Ana'), 150);
 });
 
 test('the rank roles go right above the given role, in order, and only the roles that move are sent', () => {
@@ -201,7 +374,7 @@ test('the leaderboard: top by count, ties by login, nobody at 0; the help says w
   assert.deepEqual(kit.topRanks(rows, 2).map((r) => r.id), ['4', '2']);
   const text = kit.leaderboardText(RANKS, kit.topRanks(rows));
   assert.match(text, /\*\*1\.\*\* 🟪 <@4> · d · 300/);
-  assert.match(text, /every public horizon-rust repo, summed/);
+  assert.match(text, /Horizon core repositories, summed/);
   assert.match(kit.rankText(RANKS, { login: 'a', verified: true, entry: { count: 37 }, rank: RANKS[1] }), /⛏️ Iron.*37 merged pull requests.*next: \*\*🥇 Gold\*\* at 40 \(3 to go\)/);
   assert.match(kit.rankText(RANKS, { login: 'a', verified: true, entry: { count: 250 }, rank: RANKS[4] }), /highest rank/);
   assert.match(kit.rankText(RANKS, { login: 'a', verified: false }), /\/verify-github/);

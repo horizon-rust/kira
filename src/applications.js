@@ -88,7 +88,7 @@ export function sweep(store, now = Date.now()) {
   return old.length;
 }
 
-const contributes = (a) => (a.contributor?.verified ? a.contributor.merged ?? 0 : 0);
+const contributes = (a) => (a.contributor?.verified || a.contributor?.gitlab ? a.contributor.merged ?? 0 : 0);
 // A dashboard's applications for `viewer`: not final first (verified contributors with merged pull requests first, most
 // merged first, then oldest first), then final ones, newest decision first. ctx: application-votes.js's.
 export function list(store, dashboard, viewer, ctx) {

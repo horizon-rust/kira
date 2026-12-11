@@ -70,9 +70,10 @@ test('each dashboard sees its roles (Support on both); verified contributors wit
   apply(store, '3', 'mod', T0 + 2, { login: 'c', verified: false, merged: 50, prs: [] });
   apply(store, '4', 'team', T0 + 3, { login: 'd', verified: true, merged: 1, prs: [] });
   apply(store, '5', 'team', T0 + 4, { login: 'e', verified: true, merged: 9, prs: [] });
-  assert.deepEqual(apps.list(store, 'mod', '9', ctx()).map((a) => a.user), ['2', '1', '3']);
+  apply(store, '6', 'support', T0 + 5, { login: 'pzsolt245', verified: false, gitlab: true, merged: 2, prs: [] });
+  assert.deepEqual(apps.list(store, 'mod', '9', ctx()).map((a) => a.user), ['2', '6', '1', '3']);
   const team = apps.list(store, 'team', '8', ctx());
-  assert.deepEqual(team.map((a) => a.user), ['5', '2', '4']);
+  assert.deepEqual(team.map((a) => a.user), ['5', '2', '6', '4']);
   assert.equal(team[0].githubManual, true);
   assert.equal(team[0].vote.canVote, true);
   assert.equal(team[0].vote.ballots, null);

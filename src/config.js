@@ -71,13 +71,13 @@ export const ROLES = [
   { key: 'lvl30', name: 'lvl 30', color: 0xf0932b, level: 30 },
   { key: 'lvl50', name: 'lvl 50', color: 0xeb4d4b, level: 50, hoist: true },
   // Contributor ranks (Ludovic, 2026-11-09): Minecraft ores above 🛠️ Contributor, earned by the merged pull requests in
-  // every public repo of horizon-rust, summed (`CONTRIBUTORS.ranks` has the thresholds). A member holds
+  // the configured Horizon repositories, summed (`CONTRIBUTORS.rankRepos` defines them). A member holds
   // only their highest one, plus 🛠️ Contributor. Hoisted above the level roles so they show in the member list; no
   // permissions. Made by POST /admin/contributor-ranks (src/features/contributors.js), or by setup.
-  { key: 'iron', name: '⛏️ Iron', color: 0xc9ced6, hoist: true, rank: true, about: 'a contributor rank: 10 merged pull requests in every public repo of horizon-rust, summed. `/rank` shows yours, `/ranks` the top 10.' },
-  { key: 'gold', name: '🥇 Gold', color: 0xf5c542, hoist: true, rank: true, about: 'a contributor rank: 40 merged pull requests in every public repo of horizon-rust, summed.' },
-  { key: 'diamond', name: '💎 Diamond', color: 0x4fe3e8, hoist: true, rank: true, about: 'a contributor rank: 100 merged pull requests in every public repo of horizon-rust, summed.' },
-  { key: 'netherite', name: '🟪 Netherite', color: 0x76608a, hoist: true, rank: true, about: 'the highest contributor rank: 200 merged pull requests in every public repo of horizon-rust, summed.' },
+  { key: 'iron', name: '⛏️ Iron', color: 0xc9ced6, hoist: true, rank: true, about: 'a contributor rank: 10 merged pull requests in Horizon core repositories, summed. `/rank` shows yours, `/ranks` the top 10.' },
+  { key: 'gold', name: '🥇 Gold', color: 0xf5c542, hoist: true, rank: true, about: 'a contributor rank: 40 merged pull requests in Horizon core repositories, summed.' },
+  { key: 'diamond', name: '💎 Diamond', color: 0x4fe3e8, hoist: true, rank: true, about: 'a contributor rank: 100 merged pull requests in Horizon core repositories, summed.' },
+  { key: 'netherite', name: '🟪 Netherite', color: 0x76608a, hoist: true, rank: true, about: 'the highest contributor rank: 200 merged pull requests in Horizon core repositories, summed.' },
   { key: 'booster', managed: 'premium_subscriber', name: '💎 Booster', color: 0xf47fff, hoist: true, about: 'given by Discord to members who boost the server.' },
   { key: 'tester', name: '🧪 Horizon Tester', color: 0xffd166, hoist: true, about: 'given by the staff by hand.' },
   // Given by Ludovic by hand. 💚 Sponsor: who sponsors Horizon (Sculk Hosting's owner, 2026-10-27).
@@ -637,15 +637,15 @@ export const CONTRIBUTORS = {
   // Discord id → login of Ludovic's trusted reviewers (found by hand). Nothing automatic ever takes the role from
   // them: the clean-up gives an unlinked one the DM and 7 days, and the sweep and a changed link leave them the role.
   protectedMembers: { '437262688930889730': 'kacpherek', '777346923232886784': 'rdbtCVS', '1531466016054444261': 'Online5277' },
-  // The ranks count merged pull requests in every PUBLIC repo of GITHUB.owner, summed: one search per login,
-  // `org:… is:public` (a bare `org:` also counts private repos the token can see). Akirabane, 2026-11-09: a PR in
-  // horizon-mixins was missing. 🛠️ Contributor itself still needs one merged in WORK.repo (horizon).
+  // The ranks count merged pull requests in the explicit Horizon repositories below, summed. The mod registry and
+  // standalone mod repos stay out until deliberately added. 🛠️ Contributor itself still needs one merged in WORK.repo (horizon).
   // `countScope` names that rule. A stored rank written under another rule is rewritten silently by the next
   // settle (the count can only grow), so changing the rule never announces rank-ups; change the string with the rule.
-  countScope: 'org-public',
-  // Lowest first; the first is the base role. Thresholds from the merged-PR counts per author in horizon and
-  // horizon-mods on 2026-11-09 (305 authors, ludovic111 and bots left out): 98 had 10+, 34 had 40+, 13 had 100+,
-  // 5 had 200+. The wider count only raises people.
+  countScope: 'horizon-core',
+  // The repositories that make up Horizon itself. The mod registry and standalone mod repos are separate projects,
+  // so a new org repository is counted only after it is deliberately added here.
+  rankRepos: ['horizon', 'horizon-server', 'horizon-site', 'kira', 'horizon-mixins', 'horizon-mod-template', 'horizon-plain', 'gpui-fast', '.github'],
+  // Lowest first; the first is the base role. Stored ranks only move upward when this repository scope changes.
   ranks: [
     { key: 'contributor', min: 1 },
     { key: 'iron', min: 10 },
@@ -743,6 +743,10 @@ export const ELECTIONS = {
   // council may give any of them too.
   grants: {
     support: { role: '1565697648269205699', label: '🤝 Support', by: 'seniormods' }, // not a Mod (owner, 2026-11-23)
+    proofreader: {
+      role: '1574141586739175787', label: '✍️ Proofreader',
+      grantors: { roles: [GOVERNANCE.roles['lead-translations']], members: CHANNEL_MODS.translations },
+    },
   },
   searchPaceMs: 2_200, // between two GitHub searches (30 a minute)
 };

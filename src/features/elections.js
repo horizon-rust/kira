@@ -14,7 +14,7 @@
 //   Mod or the Chief, a group's helper role by its lead); role changes made by hand go to #staff-log (bans are numbered
 //   cases in #mod-actions, not here); once a month a group
 //   with no lead (or with someone at the lead floor) gets a reminder, and #council a private list of suggestions.
-import { SlashCommandBuilder, MessageFlags, AuditLogEvent } from 'discord.js';
+import { SlashCommandBuilder, MessageFlags, AuditLogEvent, PermissionFlagsBits as P } from 'discord.js';
 import { GUILD_ID, GOVERNANCE, ELECTIONS, WORK, MOD_TIERS, HORIZON_GUI_MERGE } from '../config.js';
 import { client, state, save } from '../core.js';
 import * as kit from '../elections-kit.js';
@@ -77,6 +77,11 @@ async function allMembers() {
 }
 const holdersOf = (members, key) => (roleId(key) ? members.filter((m) => rolesOf(m).has(roleId(key))).map((m) => String(m.id)) : []);
 const sinceKey = (what, id) => `${what}:${id}`;
+
+const grantorRoleIds = (spec) => (spec.grantors?.roles ?? []).map((configured) => {
+  const key = Object.entries(GOVERNANCE.roles).find(([, id]) => String(id) === String(configured))?.[0];
+  return key ? roleId(key) : String(configured);
+});
 
 // The kit's member list for a body: kinds, and for a group, whether each holder of its role is active.
 async function bodyMembers(body, members) {
@@ -639,9 +644,17 @@ export async function grant(by, { role: key, member, action = 'add' }, now = Dat
   const members = await allMembers();
   const byM = members.find((m) => String(m.id) === String(by));
   const kinds = byM ? kindsOfMember(byM) : new Set(isCouncil(by) ? ['council'] : []);
-  if (!kinds.has(spec.by) && !kinds.has('council')) return `Only ${spec.by === 'mods' ? 'a moderator' : spec.by === 'seniormods' ? 'a Senior Mod or the Chief of Mods' : `the ${spec.by.replace('lead-', '')} lead`} (or a council member) gives ${spec.label}.`;
+  const configuredGrantor = spec.grantors && (spec.grantors.members.includes(String(by)) || grantorRoleIds(spec).some((role) => rolesOf(byM).has(role)) || byM?.permissions?.has?.(P.Administrator));
+  const allowed = spec.grantors ? configuredGrantor || kinds.has('council') : kinds.has(spec.by) || kinds.has('council');
+  if (!allowed) return spec.grantors
+    ? `Only a configured translations grantor, a server administrator or a council member gives ${spec.label}.`
+    : `Only ${spec.by === 'mods' ? 'a moderator' : spec.by === 'seniormods' ? 'a Senior Mod or the Chief of Mods' : `the ${spec.by.replace('lead-', '')} lead`} (or a council member) gives ${spec.label}.`;
   const m = await guild()?.members.fetch(member).catch(() => null);
   if (!m || m.user?.bot) return "They aren't in the server.";
+  const bot = guild()?.members?.me;
+  const role = guild()?.roles?.cache?.get(spec.role);
+  if (spec.grantors && !bot?.permissions?.has?.(P.ManageRoles)) return `Kira cannot manage ${spec.label}: give Kira **Manage Roles**.`;
+  if (spec.grantors && (!role || role.editable !== true)) return `Kira cannot manage ${spec.label}: move Kira's bot role above it.`;
   const has = rolesOf(m).has(spec.role);
   if (action === 'add' && has) return `They already have ${spec.label}.`;
   if (action === 'remove' && !has) return `They don't have ${spec.label}.`;

@@ -5,7 +5,7 @@
 // after 14 days without activity, with a DM a few days before. /move: maintainers place a card.
 import { SlashCommandBuilder, MessageFlags, MessageType } from 'discord.js';
 import { WORK, GITHUB, HUB } from '../config.js';
-import { client, state, save, channel, isSeniorStaff } from '../core.js';
+import { client, state, save, channel, isSeniorStaff, modlog } from '../core.js';
 import { dataFile } from '../store.js';
 import { makeGitHub } from '../github.js';
 import { githubToken } from '../github-app.js';
@@ -13,6 +13,7 @@ import * as board from '../board.js';
 import * as wk from '../workkit.js';
 import { summaryText } from '../journal.js';
 import * as contributors from './contributors.js';
+import * as ckit from '../contributor-kit.js';
 import * as notify from './notify.js';
 import * as webhook from '../webhook.js';
 import { writeFileSync, renameSync, readFileSync } from 'node:fs';
@@ -30,6 +31,7 @@ export const BOARD_FILE = dataFile('board.json');
 const work = (state.work ??= {});
 work.claims ??= {};
 work.links ??= {};
+work.gitlab ??= {};
 work.moves ??= {};
 // Gone with #work-board and #dev-log (2026-10-25): the column messages, the logged pull requests, the digest.
 for (const key of ['columns', 'board', 'logged', 'seeded', 'digestAt', 'reviewPinged']) delete work[key];
@@ -37,8 +39,12 @@ const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral, allowe
 
 // Discord ↔ GitHub: links set with /link-github, then the known ones from config.js.
 const links = () => ({ ...WORK.github, ...work.links });
-const loginOf = (userId) => links()[userId] ?? null;
-const userOf = (login) => Object.entries(links()).find(([, l]) => l.toLowerCase() === String(login).toLowerCase())?.[0] ?? null;
+const identityOf = (userId) => ckit.identityOf({ links: work.links }, userId, WORK.github);
+const loginOf = (userId) => identityOf(userId)?.login ?? null;
+const userOf = (login, githubId = null) => Object.entries(links()).find(([, link]) => {
+  const identity = typeof link === 'string' ? { id: null, login: link } : link;
+  return (githubId && identity?.id && String(identity.id) === String(githubId)) || identity?.login?.toLowerCase() === String(login).toLowerCase();
+})?.[0] ?? null;
 function displayName(userId) {
   const m = client.guilds.cache.first()?.members.cache.get(userId);
   return m?.displayName ?? client.users.cache.get(userId)?.globalName ?? null;
@@ -50,6 +56,34 @@ const person = (login) => {
 };
 const whoIs = (login) => person(login).name;
 const nameOf = (member, user) => member?.displayName ?? user.globalName ?? user.username;
+
+// Resolve login-only state once after startup. GitHub's numeric id survives a rename, and the returned login is the
+// spelling used in replies, boards and rank records. A failed lookup leaves the old value for a later retry.
+export async function migrateLinks() {
+  let changed = false;
+  const migrated = new Set();
+  const conflicting = new Set();
+  for (const [discordId, value] of Object.entries(work.links)) {
+    const old = typeof value === 'string' ? { login: value } : value;
+    const account = await ckit.resolveGitHubIdentity(gh, old).catch(() => null);
+    if (!account?.id || !account.login) continue;
+    const identity = { id: String(account.id), ...(account.nodeId ? { nodeId: account.nodeId } : {}), login: account.login };
+    const proof = work.verified?.[discordId];
+    const conflict = (old?.id != null && String(old.id) !== identity.id) || (proof?.id != null && String(proof.id) !== identity.id);
+    if (conflict) { conflicting.add(discordId); migrated.add(discordId); changed = true; }
+    if (JSON.stringify(value) !== JSON.stringify(identity)) { work.links[discordId] = identity; changed = true; migrated.add(discordId); }
+    const proved = typeof proof === 'string' ? proof.toLowerCase() === String(old.login ?? '').toLowerCase() : proof?.id && String(proof.id) === identity.id;
+    if (!conflict && proved && JSON.stringify(proof) !== JSON.stringify(identity)) { (work.verified ??= {})[discordId] = identity; changed = true; migrated.add(discordId); }
+    const rank = work.ranks?.[discordId];
+    if (!conflict && rank?.login && rank.login.toLowerCase() === String(old.login ?? '').toLowerCase() && rank.login !== account.login) { rank.login = account.login; changed = true; migrated.add(discordId); }
+  }
+  if (changed) save();
+  for (const id of migrated) {
+    const sync = conflicting.has(id) ? contributors.relinked(id) : contributors.syncMember(id);
+    await sync.catch((e) => console.error('github link sync', id, e.message));
+  }
+  return changed;
+}
 
 let labelReady = false;
 async function ensureLabel() {
@@ -399,6 +433,9 @@ export const commands = enabled ? [
     .addStringOption((o) => o.setName('username').setDescription('Your GitHub username').setRequired(true).setMaxLength(39))
     .addBooleanOption((o) => o.setName('credit').setDescription("Show your Discord name and GitHub together on the hub's contributors page (default: no)"))
     .addUserOption((o) => o.setName('member').setDescription('Mods: link someone else')),
+  new SlashCommandBuilder().setName('link-gitlab').setDescription('Staff: link a GitLab username for native Horizon merges')
+    .addUserOption((o) => o.setName('member').setDescription('Who').setRequired(true))
+    .addStringOption((o) => o.setName('username').setDescription('GitLab username').setRequired(true).setMaxLength(100)),
 ] : [];
 
 export const handlers = {
@@ -446,13 +483,27 @@ export const handlers = {
     if (!/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(wanted)) return i.editReply(ephemeral(`\`${wanted}\` isn't a GitHub username.`));
     const ghUser = await gh.get(`/users/${encodeURIComponent(wanted)}`, { person: true });
     if (!ghUser) return i.editReply(ephemeral(`There's no GitHub user \`${wanted}\`.`));
-    const taken = userOf(ghUser.login);
+    const githubId = ghUser.id == null ? null : String(ghUser.id);
+    const taken = userOf(ghUser.login, githubId);
     if (taken && taken !== target.id && !isSeniorStaff(i.member)) return i.editReply(ephemeral(`\`${ghUser.login}\` is already linked to someone else. Ask a mod if that's wrong.`));
     // A changed login (or one taken from someone else, by a mod) loses its verification, and the role with it.
-    const dropped = Object.entries(work.links).filter(([id, login]) => id !== target.id && login.toLowerCase() === ghUser.login.toLowerCase()).map(([id]) => id);
+    const dropped = Object.entries(work.links).filter(([id, link]) => {
+      const identity = typeof link === 'string' ? { id: null, login: link } : link;
+      return id !== target.id && ((githubId && identity?.id && String(identity.id) === githubId) || identity?.login?.toLowerCase() === ghUser.login.toLowerCase());
+    }).map(([id]) => id);
     for (const id of dropped) delete work.links[id];
-    const changed = work.links[target.id]?.toLowerCase() !== ghUser.login.toLowerCase();
-    work.links[target.id] = ghUser.login;
+    const current = identityOf(target.id);
+    const sameAccount = !!(current?.id && githubId && String(current.id) === githubId);
+    const conflictingAccount = !!(current?.id && githubId && String(current.id) !== githubId);
+    const renamed = sameAccount && current.login.toLowerCase() !== ghUser.login.toLowerCase();
+    const changed = conflictingAccount || (!sameAccount && current?.login?.toLowerCase() !== ghUser.login.toLowerCase());
+    work.links[target.id] = githubId ? { id: githubId, ...(ghUser.node_id ? { nodeId: ghUser.node_id } : {}), login: ghUser.login } : { login: ghUser.login };
+    if (renamed) {
+      const proof = work.verified?.[target.id];
+      if ((proof?.id && String(proof.id) === githubId) || (typeof proof === 'string' && proof.toLowerCase() === current.login.toLowerCase())) work.verified[target.id] = { id: githubId, ...(ghUser.node_id ? { nodeId: ghUser.node_id } : {}), login: ghUser.login };
+      const rank = work.ranks?.[target.id];
+      if (rank?.login?.toLowerCase() === current.login.toLowerCase()) rank.login = ghUser.login;
+    }
     // Only the member decides whether the pair is public (a mod linking someone else never turns it on).
     const credit = target.id === i.user.id ? i.options.getBoolean('credit') : null;
     work.credit ??= {};
@@ -460,22 +511,36 @@ export const handlers = {
     else if (credit === false || target.id !== i.user.id) delete work.credit[target.id];
     save();
     for (const id of changed ? [target.id, ...dropped] : dropped) await contributors.relinked(id);
+    if (renamed) await contributors.syncMember(target.id);
     refreshSoon();
     const shown = work.credit[target.id] ? ` It shows on the hub's contributors page (\`/link-github ${ghUser.login} credit:False\` hides it).` : target.id === i.user.id ? ` To be credited on the hub's contributors page with both names: \`/link-github ${ghUser.login} credit:True\`.` : '';
     const more = target.id === i.user.id ? await contributors.linkNote(target.id).catch(() => '') : '';
     return i.editReply(ephemeral(`🔗 <@${target.id}> is GitHub **${ghUser.login}**: their pull requests show their Discord name on the board.${shown}${more}`));
+  },
+  async 'link-gitlab'(i) {
+    if (!isSeniorStaff(i.member)) return i.reply(ephemeral('Only a Senior Mod, the Chief of Mods or the Team can link a GitLab account.'));
+    const target = i.options.getUser('member');
+    const username = i.options.getString('username').trim().replace(/^@/, '');
+    if (!/^[a-zA-Z0-9._-]{1,100}$/.test(username)) return i.reply(ephemeral(`\`${username}\` isn't a GitLab username.`));
+    const member = await i.guild.members.fetch(target.id).catch(() => null);
+    if (!member) return i.reply(ephemeral("They're not in the server."));
+    work.gitlab[target.id] = username;
+    save();
+    await modlog('GitLab contributor link', `<@${i.user.id}> linked GitLab **${username}** to <@${target.id}>.`);
+    await contributors.syncMember(target.id).catch((e) => console.error('gitlab link sync', e.message));
+    return i.reply(ephemeral(`🔗 Linked GitLab **${username}** to <@${target.id}>. Native Horizon merges now count for Contributor and ranks.`));
   },
 };
 
 // The Discord ↔ GitHub pairs members agreed to show (/link-github credit:True), for the hub's contributors page:
 // the GitHub login and the Discord name only, members still on the server only, sorted by login.
 export function creditedPairs() {
-  return Object.keys(work.credit ?? {}).filter((id) => work.links[id]).map((id) => ({ github: work.links[id], discord: displayName(id) }))
+  return Object.keys(work.credit ?? {}).filter((id) => work.links[id]).map((id) => ({ github: loginOf(id), discord: displayName(id) }))
     .filter((p) => p.discord).sort((a, b) => a.github.localeCompare(b.github));
 }
 
 // Discord id → GitHub login for the members who agreed to show both (/link-github credit:True): the hub's org chart.
-export const creditedLogins = () => Object.fromEntries(Object.keys(work.credit ?? {}).filter((id) => work.links[id]).map((id) => [id, work.links[id]]));
+export const creditedLogins = () => Object.fromEntries(Object.keys(work.credit ?? {}).filter((id) => work.links[id]).map((id) => [id, loginOf(id)]));
 
 // For end-to-end checks (scratch scripts): the GitHub client can be swapped.
 export const _test = { work, setGitHub: (g) => { gh = g; }, release, rebuild, render, notices, setRaw: (r) => { raw = r; }, openPulls };
@@ -485,6 +550,7 @@ export function setup() {
   console.log(`work board: on, ${Object.keys(work.claims).length} claims`);
   client.once('clientReady', async () => {
     await client.guilds.cache.first()?.members.fetch().catch(() => {}); // Discord names on the board from the first refresh
+    await migrateLinks().catch((e) => console.error('github links migration', e.message));
     refreshSoon(10_000);
     setInterval(() => { if (Date.now() - lastRefresh >= webhook.every(WORK.refreshMs, WORK.slowRefreshMs) - 5_000) refresh(); }, WORK.refreshMs);
   });
