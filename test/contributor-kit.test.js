@@ -77,8 +77,8 @@ test('renamed users use GraphQL history and takeover credit, deduped by PR numbe
     get: async (path) => {
       calls.push(['search', decodeURIComponent(path)]);
       return { total_count: 2, items: [
-        { number: 10, body: 'Moved from [GitLab !10](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
-        { number: 13, body: 'Moved from [GitLab !13](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
+        { number: 10, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !10](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
+        { number: 13, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !13](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
       ] };
     },
   };
