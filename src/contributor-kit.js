@@ -255,7 +255,7 @@ async function graphqlCount(gh, owner, identity, repo = null, manualGitlab = nul
     const key = `${repository.owner.login}/${repository.name}#${pull.number}`.toLowerCase();
     if (!seen.has(key)) { seen.add(key); if (pull.mergeCommit?.oid) seen.add(`sha:${pull.mergeCommit.oid.toLowerCase()}`); count++; }
   }
-  count += await movedCreditCount(gh, owner, repo ?? 'horizon', login, seen);
+  count += await movedCreditCount(gh, owner, repo ?? 'horizon', manualGitlab ?? login, seen);
   return count + gitlabNativeCount(identity, manualGitlab, seen);
 }
 
@@ -289,14 +289,14 @@ export async function mergedPublicCount(gh, owner, identity, repos = null, manua
         const key = `${repository.owner.login}/${repository.name}#${pull.number}`.toLowerCase();
         if (!seen.has(key)) { seen.add(key); if (pull.mergeCommit?.oid) seen.add(`sha:${pull.mergeCommit.oid.toLowerCase()}`); count++; }
       }
-      count += await movedCreditCountInRepos(gh, owner, selected, login, seen);
+      count += await movedCreditCountInRepos(gh, owner, selected, manualGitlab ?? login, seen);
       return count + gitlabNativeCount(identity, manualGitlab, seen);
     }
   }
   const seen = new Set();
   let count = 0;
   for (const repo of selected) count += await searchCount(gh, `repo:${owner}/${repo} is:public`, login, seen);
-  count += await movedCreditCountInRepos(gh, owner, selected, login, seen);
+  count += await movedCreditCountInRepos(gh, owner, selected, manualGitlab ?? login, seen);
   return count + gitlabNativeCount(identity, manualGitlab, seen);
 }
 async function searchCount(gh, scope, login, existing = null) {

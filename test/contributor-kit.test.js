@@ -106,6 +106,21 @@ test('GitHub identity migration falls back to REST when GraphQL identity lookup 
   assert.deepEqual(await kit.resolveGitHubIdentity(gh, { id: '165512828', login: 'Detimes' }), { id: '165512828', nodeId: 'U_rest', login: 'LionSpacer' });
 });
 
+test('manual GitLab usernames receive moved-credit matching beside a GitHub identity', async () => {
+  const gh = {
+    graphql: async () => ({ data: { user: { pullRequests: {
+      nodes: [{ number: 1, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } }],
+      pageInfo: { hasNextPage: false, endCursor: null },
+    } } } }),
+    get: async (path) => decodeURIComponent(path).includes('Moved from') ? { total_count: 1, items: [
+      { number: 2, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !42](https://gitlab.com/x) by [manual-gitlab](https://gitlab.com/manual-gitlab)' },
+    ] } : { total_count: 0, items: [] },
+  };
+  const identity = { id: '42', login: 'github-login' };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', identity, 'manual-gitlab'), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', identity, ['horizon'], 'manual-gitlab'), 2);
+});
+
 test('native GitLab merges count only the frozen non-imported snapshot', () => {
   assert.equal(kit.gitlabNativeCount({ login: 'LionSpacer' }), 47);
   assert.equal(kit.gitlabNativeCount({ login: 'lionspacer' }), 47);
