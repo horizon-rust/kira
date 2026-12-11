@@ -175,15 +175,19 @@ async function graphqlPulls(gh, login) {
   if (!gh.graphql || !LOGIN.test(login)) return null;
   const pulls = [];
   let cursor = null;
-  for (;;) {
-    const result = await gh.graphql(USER_PULLS, { login, cursor });
-    if (result?.errors?.length) throw new Error(result.errors.map((e) => e.message).join('; '));
-    const connection = result?.data?.user?.pullRequests;
-    if (!connection) return null;
-    pulls.push(...(connection.nodes ?? []));
-    if (!connection.pageInfo?.hasNextPage) return pulls;
-    cursor = connection.pageInfo.endCursor;
-    if (!cursor) return pulls;
+  try {
+    for (;;) {
+      const result = await gh.graphql(USER_PULLS, { login, cursor });
+      if (result?.errors?.length) throw new Error(result.errors.map((e) => e.message).join('; '));
+      const connection = result?.data?.user?.pullRequests;
+      if (!connection) return null;
+      pulls.push(...(connection.nodes ?? []));
+      if (!connection.pageInfo?.hasNextPage) return pulls;
+      cursor = connection.pageInfo.endCursor;
+      if (!cursor) return pulls;
+    }
+  } catch {
+    return null;
   }
 }
 
@@ -353,7 +357,7 @@ export async function mergedAuthors(gh, owner, repo, { today = new Date(), sleep
 // ── Ranks ────────────────────────────────────────────────────────────────────
 // `ranks`: [{ key, min, name }] lowest first (CONTRIBUTORS.ranks with the role names); the first is the base role,
 // 🛠️ Contributor. The ranks above it are held one at a time (the highest reached), with the base kept. They count
-// merged pull requests in every public repo of the org, summed. Ranks only go up: `reached` ({ key, login } in work.ranks) keeps the
+// merged pull requests in the configured Horizon repositories, summed. Ranks only go up: `reached` ({ key, login } in work.ranks) keeps the
 // best one a member had with the login they still have verified; a new login starts again from its own count.
 
 export const rankIndex = (ranks, key) => ranks.findIndex((r) => r.key === key);
@@ -458,7 +462,7 @@ export const codeInstructions = (login, challenge) => [
 
 export const welcomeLine = (id, login, rank = null) => `🛠️ Welcome <@${id}>! A pull request by **${login}** is merged in Horizon: you are a contributor now${rank ? `, at **${rank.name}** already` : ''}.`;
 
-export const COUNTED = 'merged pull requests in every public horizon-rust repo, summed';
+export const COUNTED = 'merged pull requests in Horizon core repositories, summed';
 const plural = (n) => `${n} merged pull request${n === 1 ? '' : 's'}`;
 
 // One line in #contributors, no ping.

@@ -3,7 +3,7 @@
 // #contributors. Granted when they verify, when Kira sees their pull request merge, and by a daily sweep; it is
 // never taken away because of a count, only when the link or the verification goes (src/contributor-kit.js).
 // Ranks (⛏️ Iron … 🟪 Netherite, CONTRIBUTORS.ranks) sit above it, from the merged pull requests in
-// every public repo of the org summed, settled on the same paths; they only go up, and go only with the link or the verification.
+// the configured Horizon repositories summed, settled on the same paths; they only go up, and go only with the link or the verification.
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { rateLimiter } from '../agents.js';
 import { CONTRIBUTORS, GITHUB, GUILD_ID, OWNER_ID, ROLES, WORK } from '../config.js';
@@ -26,7 +26,7 @@ const roleId = () => state.roles[CONTRIBUTORS.role];
 const gitlabLogin = (id) => work.gitlab?.[id] ?? null;
 const memberLogin = (id) => kit.loginOf(work, id, WORK.github) ?? gitlabLogin(id);
 const merged = async (identity, id = null) => kit.mergedCount(gh, GITHUB.owner, WORK.repo, identity, id ? gitlabLogin(id) : null);
-// The count the ranks use: every public repo of the org, summed (one search).
+// The count the ranks use: the configured Horizon repositories, summed.
 const mergedAll = async (identity, id = null) => kit.mergedPublicCount(gh, GITHUB.owner, identity, CONTRIBUTORS.rankRepos, id ? gitlabLogin(id) : null);
 const RANKS = CONTRIBUTORS.ranks.map((r) => ({ ...r, name: ROLES.find((x) => x.key === r.key)?.name ?? r.key }));
 // A rank role's id: setup's (state.roles, which only setup writes) or the one the admin route made (work.rankRoles).
@@ -303,7 +303,7 @@ async function verifyMyself(i, check) {
 }
 
 export const commands = enabled ? [
-  new SlashCommandBuilder().setName('ranks').setDescription('The top 10 contributors by merged pull requests (every public Horizon repo)'),
+  new SlashCommandBuilder().setName('ranks').setDescription('The top 10 contributors by merged pull requests (Horizon core repositories)'),
   new SlashCommandBuilder().setName('verify-github').setDescription('Prove your linked GitHub account is yours (a merged Horizon PR then gives you Contributor)')
     .addBooleanOption((o) => o.setName('check').setDescription('I put the code on GitHub: check it now'))
     .addUserOption((o) => o.setName('member').setDescription('Mods: verify someone by hand')),

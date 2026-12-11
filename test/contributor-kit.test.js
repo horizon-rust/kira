@@ -89,6 +89,15 @@ test('renamed users use GraphQL history and takeover credit, deduped by PR numbe
   assert.equal(kit.movedAuthor('Moved from [GitLab !13](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)'), 'LionSpacer');
 });
 
+test('GraphQL failures fall back to REST counts', async () => {
+  const gh = {
+    graphql: async () => { throw new Error('GitHub GraphQL HTTP 401'); },
+    get: async (path) => decodeURIComponent(path).includes('author:ana') ? { total_count: 2, items: [] } : { total_count: 0, items: [] },
+  };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'ana'), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana', ['horizon']), 2);
+});
+
 test('native GitLab merges count only the frozen non-imported snapshot', () => {
   assert.equal(kit.gitlabNativeCount({ login: 'LionSpacer' }), 47);
   assert.equal(kit.gitlabNativeCount({ login: 'lionspacer' }), 47);
@@ -315,7 +324,7 @@ test('the leaderboard: top by count, ties by login, nobody at 0; the help says w
   assert.deepEqual(kit.topRanks(rows, 2).map((r) => r.id), ['4', '2']);
   const text = kit.leaderboardText(RANKS, kit.topRanks(rows));
   assert.match(text, /\*\*1\.\*\* 🟪 <@4> · d · 300/);
-  assert.match(text, /every public horizon-rust repo, summed/);
+  assert.match(text, /Horizon core repositories, summed/);
   assert.match(kit.rankText(RANKS, { login: 'a', verified: true, entry: { count: 37 }, rank: RANKS[1] }), /⛏️ Iron.*37 merged pull requests.*next: \*\*🥇 Gold\*\* at 40 \(3 to go\)/);
   assert.match(kit.rankText(RANKS, { login: 'a', verified: true, entry: { count: 250 }, rank: RANKS[4] }), /highest rank/);
   assert.match(kit.rankText(RANKS, { login: 'a', verified: false }), /\/verify-github/);

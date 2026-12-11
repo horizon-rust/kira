@@ -45,7 +45,7 @@ core.state.channels.contributors = 'C1';
 const lines = [];
 core.client.channels.cache.set('C1', { send: async (m) => lines.push(m) });
 
-// GitHub: the Horizon-only count (repo:), and the count over every public repo of the org (org: … is:public).
+// GitHub: the Horizon-only count (repo:) and the configured Horizon repository list.
 const queries = [];
 const hub = { horizon: {}, all: {} };
 c._test.setGitHub({
@@ -173,7 +173,7 @@ test('/rank replies ephemerally, in #contributors and elsewhere', async () => {
   }
 });
 
-test('the ranks count every PUBLIC repo of the org in one search; the base role still counts horizon only', async () => {
+test('the ranks count the configured public repositories; the base role still counts horizon only', async () => {
   member('d'); verify('d', 'dee'); hub.horizon.dee = 0;
   await c.sweep(); // dee has no role yet: the base role is decided by the horizon-only search
   const q = queries.filter((x) => x.includes('author:ana') || x.includes('author:dee')).map((x) => x.replace(/^.*q=/, ''));
@@ -182,8 +182,8 @@ test('the ranks count every PUBLIC repo of the org in one search; the base role 
   assert.ok(queries.every((x) => !/org:horizon-rust is:pr/.test(x)), 'never a bare org: (it counts private repos)');
 });
 
-test('a change of counting rule raises people quietly: no line for a promotion caused only by the wider count', async () => {
-  // c had a record under the old rule (horizon + horizon-mods: 8, no rank above the base); the wider count says 12.
+test('a change of counting rule raises people quietly: no line for a promotion caused only by the configured scope', async () => {
+  // c had a record under the previous counting rule, below Iron. The configured scope later says 12.
   member('c'); verify('c', 'cy'); hub.horizon.cy = 5; hub.all.cy = 8;
   core.state.roles.contributor && members.get('c').roles.cache.add('1001');
   await c.sweep();
