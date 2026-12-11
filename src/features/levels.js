@@ -14,20 +14,29 @@ export function levelOf(xp) {
 }
 const noXp = new Set(LEVELS.noXp.map((k) => state.channels[k]));
 
+// Gives the role of the highest level tier reached and takes the lower ones. One request per role: roles.remove([...])
+// writes the whole role list from the member cache, which roles.add() doesn't update, so it took the new role away
+// again (2026-12-08: lvl 10 added, then removed with lvl 5).
+async function syncLevelRole(member, level) {
+  const earned = LEVEL_ROLES.filter((r) => r.level <= level).at(-1);
+  if (!earned || !state.roles[earned.key]) return earned;
+  if (!member.roles.cache.has(state.roles[earned.key])) await member.roles.add(state.roles[earned.key], `level ${level}`).catch(console.error);
+  for (const r of LEVEL_ROLES) {
+    const id = state.roles[r.key];
+    if (r !== earned && id && member.roles.cache.has(id)) await member.roles.remove(id, 'new level role').catch(console.error);
+  }
+  return earned;
+}
+
 async function grant(member, amount, where) {
   const me = (state.levels[member.id] ??= { xp: 0, messages: 0, voiceMin: 0 });
   const before = levelOf(me.xp).level;
   me.xp += amount;
   const after = levelOf(me.xp).level;
   saveSoon();
+  // Every grant checks the role, so a member who lost it (left and came back, an old bug) gets it back.
+  const earned = await syncLevelRole(member, after);
   if (after <= before) return;
-  // Level up: the roles of every level reached, and a message.
-  const earned = LEVEL_ROLES.filter((r) => r.level <= after).at(-1);
-  if (earned && state.roles[earned.key]) {
-    const others = LEVEL_ROLES.filter((r) => r !== earned).map((r) => state.roles[r.key]).filter((id) => member.roles.cache.has(id));
-    if (!member.roles.cache.has(state.roles[earned.key])) await member.roles.add(state.roles[earned.key], `level ${after}`).catch(console.error);
-    if (others.length) await member.roles.remove(others, 'new level role').catch(console.error);
-  }
   const reward = earned && earned.level === after ? ` and the **${earned.name}** role` : '';
   await (channel('botcommands') ?? where)?.send({ content: `🎉 <@${member.id}> reached **level ${after}**${reward}!`, allowedMentions: { parse: [] } }).catch(() => {});
 }
