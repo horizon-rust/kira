@@ -40,12 +40,12 @@ async function contributor(userId) {
   const verified = identity ? kit.isVerified(work, userId, WORK.github) : false;
   try {
     const merged = await kit.mergedCount(gh, GITHUB.owner, WORK.repo, identity, gitlab);
-    if (!identity) return { login, verified, merged, prs: [] };
+    if (!identity) return { login, verified, gitlab: true, merged, prs: [] };
     const q = encodeURIComponent(`repo:${GITHUB.owner}/${WORK.repo} is:pr is:merged author:${login}`);
     const found = await gh.get(`/search/issues?q=${q}&per_page=10&sort=created&order=desc`);
-    return { login, verified, merged, prs: (found?.items ?? []).map((p) => ({ number: p.number, title: String(p.title).slice(0, 200), url: p.html_url })) };
+    return { login, verified, gitlab: !!gitlab, merged, prs: (found?.items ?? []).map((p) => ({ number: p.number, title: String(p.title).slice(0, 200), url: p.html_url })) };
   } catch (e) {
-    return { login, verified, merged: null, prs: [], error: 'GitHub did not answer' };
+    return { login, verified, gitlab: !!gitlab, merged: null, prs: [], error: 'GitHub did not answer' };
   }
 }
 
