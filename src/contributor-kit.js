@@ -39,7 +39,11 @@ const verifiedIdentity = (work, id) => {
 export function isVerified(work, id, fixed = {}) {
   const identity = identityOf(work, id, fixed);
   if (!identity) return false;
-  if (fixed[id]) return true;
+  if (fixed[id]) {
+    const configured = typeof fixed[id] === 'string' ? { login: fixed[id] } : fixed[id];
+    if (configured?.id && identity.id) return String(configured.id) === identity.id;
+    return same(configured?.login, identity.login);
+  }
   const proof = verifiedIdentity(work, id);
   if (!proof) return false;
   if (identity.id && proof.id) return identity.id === proof.id;

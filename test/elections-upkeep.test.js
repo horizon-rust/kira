@@ -130,6 +130,9 @@ test('/grant: Proofreader is limited to the configured translations grantors and
   assert.match(lastIn(LOG).content, new RegExp(`<@${COCO}> gave ✍️ Proofreader to <@${A}>`));
   assert.match(await el.grant(COCO, { role: 'proofreader', member: A, action: 'remove' }, NOW), /Done: took ✍️ Proofreader/);
   assert.ok(!members.get(A).set.has(proofreader));
+  core.state.roles['lead-translations'] = 'MIGRATED-TRANSLATIONS';
+  members.get(TRANSLEAD).set.delete(R['lead-translations']);
+  members.get(TRANSLEAD).set.add('MIGRATED-TRANSLATIONS');
   assert.match(await el.grant(TRANSLEAD, { role: 'proofreader', member: A }, NOW), /Done: gave ✍️ Proofreader/);
 });
 

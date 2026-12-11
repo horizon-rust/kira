@@ -78,6 +78,11 @@ async function allMembers() {
 const holdersOf = (members, key) => (roleId(key) ? members.filter((m) => rolesOf(m).has(roleId(key))).map((m) => String(m.id)) : []);
 const sinceKey = (what, id) => `${what}:${id}`;
 
+const grantorRoleIds = (spec) => (spec.grantors?.roles ?? []).map((configured) => {
+  const key = Object.entries(GOVERNANCE.roles).find(([, id]) => String(id) === String(configured))?.[0];
+  return key ? roleId(key) : String(configured);
+});
+
 // The kit's member list for a body: kinds, and for a group, whether each holder of its role is active.
 async function bodyMembers(body, members) {
   const group = body.startsWith('group:') ? body.slice(6) : null;
@@ -639,7 +644,7 @@ export async function grant(by, { role: key, member, action = 'add' }, now = Dat
   const members = await allMembers();
   const byM = members.find((m) => String(m.id) === String(by));
   const kinds = byM ? kindsOfMember(byM) : new Set(isCouncil(by) ? ['council'] : []);
-  const configuredGrantor = spec.grantors && (spec.grantors.members.includes(String(by)) || spec.grantors.roles.some((role) => rolesOf(byM).has(role)) || byM?.permissions?.has?.(P.Administrator));
+  const configuredGrantor = spec.grantors && (spec.grantors.members.includes(String(by)) || grantorRoleIds(spec).some((role) => rolesOf(byM).has(role)) || byM?.permissions?.has?.(P.Administrator));
   const allowed = spec.grantors ? configuredGrantor || kinds.has('council') : kinds.has(spec.by) || kinds.has('council');
   if (!allowed) return spec.grantors
     ? `Only a configured translations grantor, a server administrator or a council member gives ${spec.label}.`

@@ -130,6 +130,12 @@ test('conflicting numeric identities make a login-only match unverified', () => 
   assert.deepEqual(work.verified[1], { id: 'old', nodeId: 'U_old', login: 'same-login' });
 });
 
+test('a configured maintainer stays verified only on the configured GitHub login', () => {
+  const work = { links: { M: 'someone-else' } };
+  assert.equal(kit.isVerified(work, 'M', { M: 'maint' }), false);
+  assert.equal(kit.isVerified({ links: {} }, 'M', { M: 'maint' }), true);
+});
+
 test('verifying a login takes it from anyone else who linked it', () => {
   const work = { links: { 1: 'ana', 2: 'ana' }, verified: {}, challenges: { 1: { code: 'x' } } };
   kit.markVerified(work, '1', 'ana');
