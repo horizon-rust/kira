@@ -897,8 +897,8 @@ test('a seat needs the owner\'s own proof: a mod-verified or config login waits,
   contributorKit.markVerified(work, SECOND, 'NikitaMGrimm'); // a moved link loses the proof
   assert.equal(contributorKit.selfProved(work, DUCKY), false);
   const src = readFileSync(new URL('../src/features/contributors.js', import.meta.url), 'utf8');
-  assert.equal(src.match(/markVerified\(work, id, login, \{ by: 'code' \}\)/g)?.length, 1);
-  assert.match(src, /async function verifyByHand[\s\S]*?kit\.markVerified\(work, target\.id, login\);/);
+  assert.equal(src.match(/markVerified\(work, id, login, \{ by: 'code', githubId: identity\?\.id, nodeId: identity\?\.nodeId \}\)/g)?.length, 1);
+  assert.match(src, /async function verifyByHand[\s\S]*?kit\.markVerified\(work, target\.id, login, \{ githubId: identity\.id, nodeId: identity\.nodeId \}\);/);
   const none = await plan('seats', ctxOf(mockRest(g), freshState({ work: {} }), memoryLog()));
   assert.match(none.notes[0], /waits: no member has proved that GitHub login/);
 });

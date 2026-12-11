@@ -25,9 +25,9 @@ const guild = () => client.guilds.cache.get(GUILD_ID);
 const roleId = () => state.roles[CONTRIBUTORS.role];
 const gitlabLogin = (id) => work.gitlab?.[id] ?? null;
 const memberLogin = (id) => kit.loginOf(work, id, WORK.github) ?? gitlabLogin(id);
-const merged = async (identity, id = null) => (await kit.mergedCount(gh, GITHUB.owner, WORK.repo, identity)) + kit.gitlabNativeCount(identity, id ? gitlabLogin(id) : null);
+const merged = async (identity, id = null) => kit.mergedCount(gh, GITHUB.owner, WORK.repo, identity, id ? gitlabLogin(id) : null);
 // The count the ranks use: every public repo of the org, summed (one search).
-const mergedAll = async (identity, id = null) => (await kit.mergedPublicCount(gh, GITHUB.owner, identity, CONTRIBUTORS.rankRepos)) + kit.gitlabNativeCount(identity, id ? gitlabLogin(id) : null);
+const mergedAll = async (identity, id = null) => kit.mergedPublicCount(gh, GITHUB.owner, identity, CONTRIBUTORS.rankRepos, id ? gitlabLogin(id) : null);
 const RANKS = CONTRIBUTORS.ranks.map((r) => ({ ...r, name: ROLES.find((x) => x.key === r.key)?.name ?? r.key }));
 // A rank role's id: setup's (state.roles, which only setup writes) or the one the admin route made (work.rankRoles).
 const rankRole = (key) => state.roles[key] ?? work.rankRoles?.[key];
@@ -91,6 +91,20 @@ async function settle(member, login, count) {
     await channel(CONTRIBUTORS.channel)?.send({ content: kit.rankUpLine(member.id, rank, count), allowedMentions: { parse: [] } }).catch((e) => console.error('contributors rank line', e.message));
   }
   return rank;
+}
+
+async function revokeStale(id, reason = 'GitLab link no longer has a merged contribution') {
+  const member = await fetchMember(id);
+  delete work.ranks?.[id];
+  save();
+  if (!member) return 'gone';
+  for (const rank of RANKS.slice(1)) {
+    const role = rankRole(rank.key);
+    if (role && member.roles.cache.has(role)) await member.roles.remove(role, reason).catch(() => {});
+  }
+  const role = roleId();
+  if (role && member.roles.cache.has(role) && !isStaffMember(member) && !isTrusted(id)) await member.roles.remove(role, reason).catch(() => {});
+  return 'none';
 }
 
 // Reads a holder's count again (when /rank finds it old), one read at a time per member.
@@ -184,7 +198,7 @@ export async function syncMember(id) {
   const member = await fetchMember(id);
   if (!member) return 'gone';
   const count = await merged(identity, id);
-  if (count < 1) return 'none';
+  if (count < 1) return revokeStale(id);
   if (!member.roles.cache.has(roleId())) await grant(id, login, count);
   else if (ranksReady()) await settle(member, login, await mergedAll(identity, id));
   return 'synced';
@@ -213,15 +227,13 @@ export async function afterRefresh(raw) {
 // The link changed or went: its verification goes too, and the role with it (staff keep what they have).
 // The ranks above it go for everyone, staff included: they count the pull requests of a proved account.
 export async function relinked(id) {
-  const had = !!work.verified?.[id];
   kit.clearVerification(work, id);
   delete work.ranks?.[id];
   save();
-  if (!had) return;
   const member = await fetchMember(id);
   const role = roleId();
   const ranks = RANKS.slice(1).map((r) => rankRole(r.key)).filter((r) => r && member?.roles.cache.has(r));
-  if (ranks.length) await member.roles.remove(ranks, 'GitHub link changed: verify again').catch(() => {});
+  for (const rank of ranks) await member.roles.remove(rank, 'GitHub link changed: verify again').catch(() => {});
   if (member && role && member.roles.cache.has(role) && !isStaffMember(member) && !isTrusted(id)) await member.roles.remove(role, 'GitHub link changed: verify again').catch(() => {});
 }
 
@@ -251,8 +263,7 @@ async function verifyByHand(i, target) {
   const identity = kit.identityOf(work, target.id, WORK.github);
   const login = identity?.login;
   if (!login) return i.editReply(ephemeral('They have not linked GitHub: they run `/link-github <username>` first (or a mod does it with `member:`).'));
-  kit.markVerified(work, target.id, login);
-  kit.attachIdentity(work, target.id, identity.id);
+  kit.markVerified(work, target.id, login, { githubId: identity.id, nodeId: identity.nodeId });
   save();
   await modlog('GitHub verified by hand', `<@${i.user.id}> verified <@${target.id}> as GitHub **${login}**.`, 0x5865f2);
   const result = await tryGrant(target.id);
@@ -283,8 +294,8 @@ async function verifyMyself(i, check) {
   if (!(await kit.codeIsPublished(gh, login, challenge.code))) {
     return i.editReply(ephemeral(`I don't see \`${challenge.code}\` in the bio of **${login}** (or in a public gist named \`${kit.GIST_FILE}\`). Save it on GitHub, wait a few seconds, and run \`/verify-github check:True\` again.`));
   }
-  kit.markVerified(work, id, login, { by: 'code' });
-  kit.attachIdentity(work, id, kit.githubIdOf(work, id, WORK.github));
+  const identity = kit.identityOf(work, id, WORK.github);
+  kit.markVerified(work, id, login, { by: 'code', githubId: identity?.id, nodeId: identity?.nodeId });
   save();
   const result = await tryGrant(id);
   return i.editReply(ephemeral(say(`✅ **${login}** is yours now. ${GRANTED[result]} You can remove the code from GitHub.`)));

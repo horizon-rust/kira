@@ -488,8 +488,9 @@ export const handlers = {
     for (const id of dropped) delete work.links[id];
     const current = identityOf(target.id);
     const sameAccount = !!(current?.id && githubId && String(current.id) === githubId);
+    const conflictingAccount = !!(current?.id && githubId && String(current.id) !== githubId);
     const renamed = sameAccount && current.login.toLowerCase() !== ghUser.login.toLowerCase();
-    const changed = sameAccount ? false : current?.login?.toLowerCase() !== ghUser.login.toLowerCase();
+    const changed = conflictingAccount || (!sameAccount && current?.login?.toLowerCase() !== ghUser.login.toLowerCase());
     work.links[target.id] = githubId ? { id: githubId, ...(ghUser.node_id ? { nodeId: ghUser.node_id } : {}), login: ghUser.login } : { login: ghUser.login };
     if (renamed) {
       const proof = work.verified?.[target.id];

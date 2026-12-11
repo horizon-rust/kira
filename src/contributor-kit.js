@@ -41,7 +41,9 @@ export function isVerified(work, id, fixed = {}) {
   if (!identity) return false;
   if (fixed[id]) return true;
   const proof = verifiedIdentity(work, id);
-  return !!proof && ((identity.id && proof.id && identity.id === proof.id) || same(proof.login, identity.login));
+  if (!proof) return false;
+  if (identity.id && proof.id) return identity.id === proof.id;
+  return same(proof.login, identity.login);
 }
 // Every member whose GitHub login is proved: [id, login].
 export function verifiedPairs(work, fixed = {}) {
@@ -57,11 +59,11 @@ export const selfProvedPairs = (work) => Object.keys(work.links ?? {}).filter((i
 
 // A login belongs to one member: verifying it takes it from anyone else who had linked it. `by`: 'code' when the
 // member proved it with the code, else 'mod'.
-export function markVerified(work, id, login, { by = 'mod', githubId = null } = {}) {
+export function markVerified(work, id, login, { by = 'mod', githubId = null, nodeId = null } = {}) {
   for (const [other, l] of Object.entries(work.links ?? {})) {
     if (other !== id && ((githubId && githubIdOf(work, other) === String(githubId)) || same(identityOf(work, other)?.login, login))) clearVerification(work, other, { link: true });
   }
-  const identity = githubId ? { id: String(githubId), login } : login;
+  const identity = githubId != null ? { id: String(githubId), ...(nodeId ? { nodeId } : {}), login } : login;
   (work.links ??= {})[id] = identity;
   (work.verified ??= {})[id] = identity;
   (work.proof ??= {})[id] = by === 'code' ? 'code' : 'mod';
@@ -120,15 +122,16 @@ export async function codeIsPublished(gh, login, code, pub = publicGet) {
 const USER_PULLS = `query($login: String!, $cursor: String) {
   user(login: $login) {
     pullRequests(states: MERGED, first: 100, after: $cursor, orderBy: { field: CREATED_AT, direction: ASC }) {
-      nodes { id number repository { name isPrivate owner { login } } }
+      nodes { id number mergeCommit { oid } repository { name isPrivate owner { login } } }
       pageInfo { hasNextPage endCursor }
     }
   }
 }`;
 const USER_NODE = `query($id: ID!) { node(id: $id) { ... on User { databaseId id login } } }`;
 
-const MOVED_FROM_GITLAB = /^Moved from \[[^\]]+\]\([^)]*\) by \[([^\]]+)\]\([^)]*\)/i;
-export const movedAuthor = (body) => String(body ?? '').match(MOVED_FROM_GITLAB)?.[1] ?? null;
+const MOVED_FROM_GITLAB = /^Moved from \[GitLab !(\d+)\]\([^)]*\) by \[([^\]]+)\]\([^)]*\)/i;
+export const movedGitlabIid = (body) => String(body ?? '').match(MOVED_FROM_GITLAB)?.[1] ?? null;
+export const movedAuthor = (body) => String(body ?? '').match(MOVED_FROM_GITLAB)?.[2] ?? null;
 
 const identityLogin = (identity) => typeof identity === 'string' ? identity : identity?.login;
 const identityId = (identity) => typeof identity === 'object' && identity?.id ? String(identity.id) : null;
@@ -150,11 +153,18 @@ export async function resolveGitHubIdentity(gh, identity) {
 // GitLab's native merges are a frozen public snapshot. Imported MRs are absent, so GitHub history and this list do
 // not count the same work twice. `manual` is the staff-only Discord-id → GitLab username link for members without a
 // GitHub account under the same name.
-export const gitlabNativeCount = (identity, manual = null) => {
+export const gitlabNativeCount = (identity, manual = null, existing = null) => {
   const username = manual ?? identityLogin(identity);
   if (!username) return 0;
   const key = username.toLowerCase();
-  return nativeMerges.merges.filter((merge) => merge.username.toLowerCase() === key).length;
+  let count = 0;
+  for (const merge of nativeMerges.merges.filter((item) => item.username.toLowerCase() === key)) {
+    const keys = [merge.iid == null ? null : `gitlab:${merge.iid}`, merge.sha ? `sha:${merge.sha.toLowerCase()}` : null].filter(Boolean);
+    if (existing && keys.some((item) => existing.has(item))) continue;
+    count++;
+    for (const item of keys) existing?.add(item);
+  }
+  return count;
 };
 
 async function graphqlPulls(gh, login) {
@@ -174,14 +184,16 @@ async function graphqlPulls(gh, login) {
 }
 
 async function movedCreditCount(gh, owner, repo, login, existing) {
-  const q = encodeURIComponent(`repo:${owner}/${repo} is:public is:pr is:merged "moved this merge request from GitLab"`);
+  const q = encodeURIComponent(`repo:${owner}/${repo} is:public is:pr is:merged "Moved from [GitLab"`);
   const results = await movedSearch(gh, q);
   const key = login.toLowerCase();
   let count = 0;
   for (const item of results) {
-    const pr = `${owner}/${repo}#${item.number}`;
-    if (existing.has(pr) || movedAuthor(item.body)?.toLowerCase() !== key) continue;
+    const pr = `${owner}/${repo}#${item.number}`.toLowerCase();
+    const iid = movedGitlabIid(item.body);
+    if (existing.has(pr) || (iid && existing.has(`gitlab:${iid}`)) || movedAuthor(item.body)?.toLowerCase() !== key) continue;
     existing.add(pr);
+    if (iid) existing.add(`gitlab:${iid}`);
     count++;
   }
   return count;
@@ -189,15 +201,17 @@ async function movedCreditCount(gh, owner, repo, login, existing) {
 
 async function movedCreditCountInRepos(gh, owner, repos, login, existing) {
   const allowed = new Set(repos.map((repo) => repo.toLowerCase()));
-  const q = encodeURIComponent(`org:${owner} is:public is:pr is:merged "moved this merge request from GitLab"`);
+  const q = encodeURIComponent(`org:${owner} is:public is:pr is:merged "Moved from [GitLab"`);
   const results = await movedSearch(gh, q);
   const key = login.toLowerCase();
   let count = 0;
   for (const item of results) {
     const repository = item.repository_url?.split(`/repos/${owner}/`)[1]?.split('/')[0]?.toLowerCase();
-    const pr = repository && `${owner}/${repository}#${item.number}`;
-    if (!repository || !allowed.has(repository) || existing.has(pr) || movedAuthor(item.body)?.toLowerCase() !== key) continue;
+    const pr = repository && `${owner}/${repository}#${item.number}`.toLowerCase();
+    const iid = movedGitlabIid(item.body);
+    if (!repository || !allowed.has(repository) || existing.has(pr) || (iid && existing.has(`gitlab:${iid}`)) || movedAuthor(item.body)?.toLowerCase() !== key) continue;
     existing.add(pr);
+    if (iid) existing.add(`gitlab:${iid}`);
     count++;
   }
   return count;
@@ -218,7 +232,7 @@ async function movedSearch(gh, q) {
   return results;
 }
 
-async function graphqlCount(gh, owner, identity, repo = null) {
+async function graphqlCount(gh, owner, identity, repo = null, manualGitlab = null) {
   const login = identityLogin(identity);
   const pulls = await graphqlPulls(gh, login);
   if (!pulls) return null;
@@ -228,51 +242,52 @@ async function graphqlCount(gh, owner, identity, repo = null) {
     const repository = pull.repository;
     if (repository?.isPrivate || repository?.owner?.login?.toLowerCase() !== owner.toLowerCase()) continue;
     if (repo && repository.name !== repo) continue;
-    const key = `${repository.owner.login}/${repository.name}#${pull.number}`;
-    if (!seen.has(key)) { seen.add(key); count++; }
+    const key = `${repository.owner.login}/${repository.name}#${pull.number}`.toLowerCase();
+    if (!seen.has(key)) { seen.add(key); if (pull.mergeCommit?.oid) seen.add(`sha:${pull.mergeCommit.oid.toLowerCase()}`); count++; }
   }
   count += await movedCreditCount(gh, owner, repo ?? 'horizon', login, seen);
-  return count;
+  return count + gitlabNativeCount(identity, manualGitlab, seen);
 }
 
 // How many pull requests by `identity` were merged in owner/repo. GraphQL follows renamed users,
 // while the search fallback keeps old test servers and anonymous deployments working.
-export async function mergedCount(gh, owner, repo, identity) {
+export async function mergedCount(gh, owner, repo, identity, manualGitlab = null) {
   const login = identityLogin(identity);
-  if (!LOGIN.test(login)) return 0;
-  const counted = await graphqlCount(gh, owner, identity, repo);
+  if (!LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
+  const counted = await graphqlCount(gh, owner, identity, repo, manualGitlab);
   if (counted != null) return counted;
   const seen = new Set();
   const own = await searchCount(gh, `repo:${owner}/${repo}`, login, seen);
-  return own + await movedCreditCount(gh, owner, repo, login, seen);
+  const moved = await movedCreditCount(gh, owner, repo, login, seen);
+  return own + moved + gitlabNativeCount(identity, manualGitlab, seen);
 }
 // The same summed over the explicit public repositories that make up Horizon itself. Callers pass the list so a
 // new org repository is counted only after it is intentionally added to config.
-export async function mergedPublicCount(gh, owner, identity, repos = null) {
+export async function mergedPublicCount(gh, owner, identity, repos = null, manualGitlab = null) {
   const login = identityLogin(identity);
-  if (!LOGIN.test(login)) return 0;
+  const selected = [...new Set((repos ?? ['horizon']).map((repo) => repo.toLowerCase()))];
+  if (!LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
   if (gh.graphql) {
     const pulls = await graphqlPulls(gh, login);
     if (pulls) {
-      const allowed = repos ? new Set(repos.map((r) => r.toLowerCase())) : null;
+      const allowed = new Set(selected);
       const seen = new Set();
       let count = 0;
       for (const pull of pulls) {
         const repository = pull.repository;
         if (repository?.isPrivate || repository?.owner?.login?.toLowerCase() !== owner.toLowerCase() || (allowed && !allowed.has(repository.name.toLowerCase()))) continue;
-        const key = `${repository.owner.login}/${repository.name}#${pull.number}`;
-        if (!seen.has(key)) { seen.add(key); count++; }
+        const key = `${repository.owner.login}/${repository.name}#${pull.number}`.toLowerCase();
+        if (!seen.has(key)) { seen.add(key); if (pull.mergeCommit?.oid) seen.add(`sha:${pull.mergeCommit.oid.toLowerCase()}`); count++; }
       }
-      count += await movedCreditCountInRepos(gh, owner, repos ?? ['horizon'], login, seen);
-      return count;
+      count += await movedCreditCountInRepos(gh, owner, selected, login, seen);
+      return count + gitlabNativeCount(identity, manualGitlab, seen);
     }
   }
-  const selected = repos ?? ['horizon'];
   const seen = new Set();
   let count = 0;
   for (const repo of selected) count += await searchCount(gh, `repo:${owner}/${repo} is:public`, login, seen);
   count += await movedCreditCountInRepos(gh, owner, selected, login, seen);
-  return count;
+  return count + gitlabNativeCount(identity, manualGitlab, seen);
 }
 async function searchCount(gh, scope, login, existing = null) {
   if (!LOGIN.test(login)) return 0;
@@ -285,6 +300,8 @@ async function searchCount(gh, scope, login, existing = null) {
       for (const item of items ?? []) {
         const repository = item.repository_url?.match(/\/repos\/([^/]+\/[^/]+)$/)?.[1]?.toLowerCase() ?? repoScope;
         if (repository && item.number != null) existing.add(`${repository}#${item.number}`);
+        const iid = movedGitlabIid(item.body);
+        if (iid) existing.add(`gitlab:${iid}`);
       }
     };
     add(found?.items);

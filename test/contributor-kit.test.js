@@ -67,7 +67,7 @@ test('renamed users use GraphQL history and takeover credit, deduped by PR numbe
       calls.push(['graphql', variables]);
       return { data: { user: { pullRequests: {
         nodes: [
-          { id: 'old-1', number: 10, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+          { id: 'old-1', number: 10, mergeCommit: { oid: '2816d655999268404d15c3387dab2a4d716434c2' }, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
           { id: 'old-2', number: 11, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
           { id: 'other', number: 12, repository: { name: 'plugin-horizon', isPrivate: false, owner: { login: 'other-org' } } },
         ],
@@ -77,14 +77,15 @@ test('renamed users use GraphQL history and takeover credit, deduped by PR numbe
     get: async (path) => {
       calls.push(['search', decodeURIComponent(path)]);
       return { total_count: 2, items: [
-        { number: 10, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !10](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
+        { number: 10, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !21294](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
         { number: 13, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !13](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
       ] };
     },
   };
-  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: '165512828', login: 'LionSpacer' }, ['horizon']), 3);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: '165512828', login: 'LionSpacer' }, ['horizon']), 49);
   assert.deepEqual(calls[0], ['graphql', { login: 'LionSpacer', cursor: null }]);
   assert.equal(calls.filter(([kind]) => kind === 'search').length, 1, 'takeover credit is the second, deduped step');
+  assert.match(calls.find(([kind]) => kind === 'search')[1], /Moved from \[GitLab/);
   assert.equal(kit.movedAuthor('Moved from [GitLab !13](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)'), 'LionSpacer');
 });
 
@@ -93,6 +94,7 @@ test('native GitLab merges count only the frozen non-imported snapshot', () => {
   assert.equal(kit.gitlabNativeCount({ login: 'lionspacer' }), 47);
   assert.equal(kit.gitlabNativeCount(null, 'pzsolt245'), 2);
   assert.equal(kit.gitlabNativeCount({ login: 'NikitaMGrimm' }), 59);
+  assert.equal(kit.gitlabNativeCount({ login: 'LionSpacer' }, null, new Set(['gitlab:21294'])), 46, 'an imported GitHub merge is not counted twice');
 });
 
 test('verified: the proved login, or the maintainers\' own; a changed link is not verified', () => {
@@ -113,6 +115,13 @@ test('numeric identity keeps verification across a GitHub rename', () => {
   work.links[1] = { id: '165512828', login: 'LionSpacer' };
   assert.equal(kit.isVerified(work, '1'), true);
   assert.equal(kit.loginOf(work, '1'), 'LionSpacer');
+});
+
+test('conflicting numeric identities make a login-only match unverified', () => {
+  const work = { links: { 1: { id: 'old', login: 'same-login' } }, verified: { 1: { id: 'new', login: 'same-login' } } };
+  assert.equal(kit.isVerified(work, '1'), false);
+  kit.markVerified(work, '1', 'same-login', { by: 'code', githubId: 'old', nodeId: 'U_old' });
+  assert.deepEqual(work.verified[1], { id: 'old', nodeId: 'U_old', login: 'same-login' });
 });
 
 test('verifying a login takes it from anyone else who linked it', () => {
@@ -254,6 +263,20 @@ test('the GraphQL fallback searches only the configured rank repositories', asyn
   assert.ok(calls.every((q) => !q.includes('org:horizon-rust is:public is:pr is:merged author:ana')));
 });
 
+test('the default GraphQL rank scope is Horizon only', async () => {
+  const gh = {
+    graphql: async () => ({ data: { user: { pullRequests: {
+      nodes: [
+        { number: 1, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+        { number: 2, repository: { name: 'horizon-mods', isPrivate: false, owner: { login: 'horizon-rust' } } },
+      ],
+      pageInfo: { hasNextPage: false, endCursor: null },
+    } } } }),
+    get: async () => ({ total_count: 0, items: [] }),
+  };
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana'), 1);
+});
+
 test('moved-credit search reads every result page up to the API limit', async () => {
   const gh = { get: async (path) => {
     const page = Number(path.match(/(?:[?&])page=(\d+)/)?.[1] ?? 0);
@@ -261,7 +284,7 @@ test('moved-credit search reads every result page up to the API limit', async ()
     const start = (page - 1) * 100;
     return { total_count: 150, items: Array.from({ length: page === 1 ? 100 : 50 }, (_, i) => ({ number: start + i + 1, body: 'Moved from [GitLab !1](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)', repository_url: 'https://api.github.com/repos/horizon-rust/horizon' })) };
   } };
-  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'LionSpacer'), 150);
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'Ana'), 150);
 });
 
 test('the rank roles go right above the given role, in order, and only the roles that move are sent', () => {
