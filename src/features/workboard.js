@@ -61,6 +61,7 @@ const nameOf = (member, user) => member?.displayName ?? user.globalName ?? user.
 // spelling used in replies, boards and rank records. A failed lookup leaves the old value for a later retry.
 export async function migrateLinks() {
   let changed = false;
+  const migrated = new Set();
   for (const [discordId, value] of Object.entries(work.links)) {
     const old = typeof value === 'string' ? { login: value } : value;
     const path = old?.id ? `/user/${encodeURIComponent(old.id)}` : old?.login ? `/users/${encodeURIComponent(old.login)}` : null;
@@ -68,14 +69,15 @@ export async function migrateLinks() {
     const account = await gh.get(path, { person: true }).catch(() => null);
     if (!account?.id || !account.login) continue;
     const identity = { id: String(account.id), login: account.login };
-    if (JSON.stringify(value) !== JSON.stringify(identity)) { work.links[discordId] = identity; changed = true; }
+    if (JSON.stringify(value) !== JSON.stringify(identity)) { work.links[discordId] = identity; changed = true; migrated.add(discordId); }
     const proof = work.verified?.[discordId];
     const proved = typeof proof === 'string' ? proof.toLowerCase() === String(old.login ?? '').toLowerCase() : proof?.id && String(proof.id) === identity.id;
-    if (proved && JSON.stringify(proof) !== JSON.stringify(identity)) { (work.verified ??= {})[discordId] = identity; changed = true; }
+    if (proved && JSON.stringify(proof) !== JSON.stringify(identity)) { (work.verified ??= {})[discordId] = identity; changed = true; migrated.add(discordId); }
     const rank = work.ranks?.[discordId];
-    if (rank?.login && rank.login.toLowerCase() === String(old.login ?? '').toLowerCase() && rank.login !== account.login) { rank.login = account.login; changed = true; }
+    if (rank?.login && rank.login.toLowerCase() === String(old.login ?? '').toLowerCase() && rank.login !== account.login) { rank.login = account.login; changed = true; migrated.add(discordId); }
   }
   if (changed) save();
+  for (const id of migrated) await contributors.syncMember(id).catch((e) => console.error('github link sync', id, e.message));
   return changed;
 }
 
