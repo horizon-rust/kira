@@ -648,8 +648,8 @@ export async function grant(by, { role: key, member, action = 'add' }, now = Dat
   if (!m || m.user?.bot) return "They aren't in the server.";
   const bot = guild()?.members?.me;
   const role = guild()?.roles?.cache?.get(spec.role);
-  if (spec.grantors && bot?.permissions?.has?.(P.ManageRoles) === false) return `Kira cannot manage ${spec.label}: give Kira **Manage Roles**.`;
-  if (spec.grantors && role?.editable === false) return `Kira cannot manage ${spec.label}: move Kira's bot role above it.`;
+  if (spec.grantors && !bot?.permissions?.has?.(P.ManageRoles)) return `Kira cannot manage ${spec.label}: give Kira **Manage Roles**.`;
+  if (spec.grantors && (!role || role.editable !== true)) return `Kira cannot manage ${spec.label}: move Kira's bot role above it.`;
   const has = rolesOf(m).has(spec.role);
   if (action === 'add' && has) return `They already have ${spec.label}.`;
   if (action === 'remove' && !has) return `They don't have ${spec.label}.`;

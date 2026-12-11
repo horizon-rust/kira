@@ -47,6 +47,8 @@ core.client.guilds.cache.set(GUILD_ID, {
   members: { cache: members, fetch: async (x) => (x === undefined ? members : members.get(x.user ?? x) ?? Promise.reject(new Error('Unknown Member'))) },
   fetchAuditLogs: async () => ({ entries: new Collection(audit.map((e, n) => [String(n), e])) }),
 });
+core.client.guilds.cache.get(GUILD_ID).roles = { cache: new Map([[ELECTIONS.grants.proofreader.role, { editable: true }]]) };
+core.client.guilds.cache.get(GUILD_ID).members.me = { permissions: { has: () => true } };
 const sent = [];
 const msgs = new Map();
 const makeChannel = (cid) => ({
