@@ -228,6 +228,23 @@ test('the public count fallback searches Horizon repositories and moved-credit b
   assert.equal(gh.calls.length, 2);
 });
 
+test('the REST fallback deduplicates moved PRs already returned by the author search', async () => {
+  const gh = {
+    get: async (path) => {
+      const query = decodeURIComponent(path);
+      if (query.includes('author:ana')) return { total_count: 2, items: [
+        { number: 10, repository_url: 'https://api.github.com/repos/horizon-rust/horizon' },
+        { number: 11, repository_url: 'https://api.github.com/repos/horizon-rust/horizon' },
+      ] };
+      return { total_count: 2, items: [
+        { number: 10, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !10](https://gitlab.com/x) by [ana](https://gitlab.com/ana)' },
+        { number: 12, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !12](https://gitlab.com/x) by [ana](https://gitlab.com/ana)' },
+      ] };
+    },
+  };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'ana'), 3);
+});
+
 test('the GraphQL fallback searches only the configured rank repositories', async () => {
   const calls = [];
   const gh = { get: async (path) => { calls.push(decodeURIComponent(path)); return { total_count: 2, items: [] }; } };

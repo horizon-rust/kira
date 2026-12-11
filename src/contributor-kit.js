@@ -242,8 +242,9 @@ export async function mergedCount(gh, owner, repo, identity) {
   if (!LOGIN.test(login)) return 0;
   const counted = await graphqlCount(gh, owner, identity, repo);
   if (counted != null) return counted;
-  const own = await searchCount(gh, `repo:${owner}/${repo}`, login);
-  return own + await movedCreditCount(gh, owner, repo, login, new Set());
+  const seen = new Set();
+  const own = await searchCount(gh, `repo:${owner}/${repo}`, login, seen);
+  return own + await movedCreditCount(gh, owner, repo, login, seen);
 }
 // The same summed over the explicit public repositories that make up Horizon itself. Callers pass the list so a
 // new org repository is counted only after it is intentionally added to config.
@@ -267,15 +268,32 @@ export async function mergedPublicCount(gh, owner, identity, repos = null) {
     }
   }
   const selected = repos ?? ['horizon'];
+  const seen = new Set();
   let count = 0;
-  for (const repo of selected) count += await searchCount(gh, `repo:${owner}/${repo} is:public`, login);
-  count += await movedCreditCountInRepos(gh, owner, selected, login, new Set());
+  for (const repo of selected) count += await searchCount(gh, `repo:${owner}/${repo} is:public`, login, seen);
+  count += await movedCreditCountInRepos(gh, owner, selected, login, seen);
   return count;
 }
-async function searchCount(gh, scope, login) {
+async function searchCount(gh, scope, login, existing = null) {
   if (!LOGIN.test(login)) return 0;
   const q = encodeURIComponent(`${scope} is:pr is:merged author:${login}`);
-  const found = await gh.get(`/search/issues?q=${q}&per_page=1`);
+  const perPage = existing ? 100 : 1;
+  const found = await gh.get(`/search/issues?q=${q}&per_page=${perPage}${existing ? '&page=1' : ''}`);
+  if (existing) {
+    const repoScope = scope.match(/(?:^|\s)repo:([^\s]+)/)?.[1]?.toLowerCase();
+    const add = (items) => {
+      for (const item of items ?? []) {
+        const repository = item.repository_url?.match(/\/repos\/([^/]+\/[^/]+)$/)?.[1]?.toLowerCase() ?? repoScope;
+        if (repository && item.number != null) existing.add(`${repository}#${item.number}`);
+      }
+    };
+    add(found?.items);
+    const total = Number(found?.total_count) || 0;
+    for (let page = 2; page <= 10 && (page - 1) * 100 < Math.min(total, 1000); page++) {
+      const next = await gh.get(`/search/issues?q=${q}&per_page=100&page=${page}`, { cache: false });
+      add(next?.items);
+    }
+  }
   return Number(found?.total_count) || 0;
 }
 
