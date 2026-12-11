@@ -187,6 +187,8 @@ const REPO_CACHE_MS = 5 * 60_000;
 export const clearRepositoryHistoryCache = () => { repositoryCache = new WeakMap(); };
 
 const pullTime = (pull) => pull.mergedAt ?? pull.merged_at ?? pull.updatedAt ?? pull.updated_at ?? '';
+const pullUpdatedTime = (pull) => pull.updatedAt ?? pull.updated_at ?? pullTime(pull);
+const pullMergeSha = (pull) => pull.mergeCommit?.oid ?? pull.merge_commit_sha ?? null;
 const repositoryPath = (owner, repo, { latest = false, page = 1 } = {}) =>
   `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=closed&per_page=100&sort=${latest ? 'updated' : 'created'}&direction=${latest ? 'desc' : 'asc'}&page=${page}`;
 
@@ -203,9 +205,12 @@ function reindexRepository(pulls) {
   const byAuthor = new Map();
   const countByAuthor = new Map();
   let latest = '';
+  let latestUpdated = '';
   for (const pull of pulls.values()) {
     const time = pullTime(pull);
     if (time > latest) latest = time;
+    const updated = pullUpdatedTime(pull);
+    if (updated > latestUpdated) latestUpdated = updated;
     const author = pull.author ?? pull.user;
     const keys = [
       author?.databaseId != null ? `id:${author.databaseId}` : author?.id != null ? `id:${author.id}` : null,
@@ -218,7 +223,7 @@ function reindexRepository(pulls) {
       countByAuthor.set(key, (countByAuthor.get(key) ?? 0) + 1);
     }
   }
-  return { pulls, byAuthor, countByAuthor, latest };
+  return { pulls, byAuthor, countByAuthor, latest, latestUpdated };
 }
 
 function addPulls(entry, rows) {
@@ -245,8 +250,8 @@ async function graphqlRepository(gh, owner, repo, existing) {
     if (!existing) {
       if (!connection.pageInfo?.hasNextPage || !connection.pageInfo.endCursor) done = true;
     } else {
-      const oldLatest = existing.latest;
-      const older = oldLatest && rows.length > 0 && rows.every((pull) => pullTime(pull) < oldLatest);
+      const oldLatest = existing.latestUpdated ?? existing.latest;
+      const older = oldLatest && rows.length > 0 && rows.every((pull) => pullUpdatedTime(pull) < oldLatest);
       if (older || !connection.pageInfo?.hasNextPage || !connection.pageInfo.endCursor) done = true;
     }
     if (!done) cursor = connection.pageInfo.endCursor;
@@ -262,8 +267,8 @@ async function restRepository(gh, owner, repo, existing) {
     const rows = await gh.get(repositoryPath(owner, repo, { latest: !!existing, page }), { cache: false });
     if (!Array.isArray(rows)) throw new Error(`GitHub returned no pull requests for ${owner}/${repo}`);
     addPulls({ pulls }, rows);
-    const oldLatest = existing?.latest;
-    const older = oldLatest && rows.length > 0 && rows.every((pull) => pullTime(pull) < oldLatest);
+    const oldLatest = existing?.latestUpdated ?? existing?.latest;
+    const older = oldLatest && rows.length > 0 && rows.every((pull) => pullUpdatedTime(pull) < oldLatest);
     done = !rows.length || (existing && older) || rows.length < 100;
     page++;
   } while (!done);
@@ -305,7 +310,8 @@ async function repositoryCount(gh, owner, repo, identity, manualGitlab, existing
     const isMoved = movedAuthor(pull.body)?.toLowerCase() === movedLogin?.toLowerCase();
     if ((!isOwn && !isMoved) || existing.has(key) || (iid && existing.has(`gitlab:${iid}`))) continue;
     existing.add(key);
-    if (pull.mergeCommit?.oid) existing.add(`sha:${pull.mergeCommit.oid.toLowerCase()}`);
+    const mergeSha = pullMergeSha(pull);
+    if (mergeSha) existing.add(`sha:${mergeSha.toLowerCase()}`);
     if (iid) existing.add(`gitlab:${iid}`);
     count++;
   }

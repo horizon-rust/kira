@@ -366,6 +366,44 @@ test('repository GraphQL history is paged once and reused for multiple members',
   assert.equal(calls.length, 2, 'the second member reuses the repository backfill');
 });
 
+test('incremental history refresh scans past edited older pulls before stopping', async () => {
+  const originalNow = Date.now;
+  let now = Date.parse('2026-12-11T00:00:00Z');
+  Date.now = () => now;
+  try {
+    kit.clearRepositoryHistoryCache();
+    const old = { number: 1, author: { databaseId: 'ana-id', login: 'ana' }, mergedAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' };
+    const edited = Array.from({ length: 100 }, (_, i) => ({ number: i + 1, author: i === 0 ? { databaseId: 'ana-id', login: 'ana' } : { databaseId: 'other', login: 'other' }, mergedAt: '2026-11-01T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z' }));
+    const fresh = { number: 200, author: { databaseId: 'ana-id', login: 'ana' }, mergedAt: '2026-12-03T00:00:00Z', updatedAt: '2026-12-03T00:00:00Z' };
+    const calls = [];
+    const gh = {
+      graphql: async (query, variables) => {
+        calls.push([query.includes('field: UPDATED_AT'), variables.cursor]);
+        const latest = query.includes('field: UPDATED_AT');
+        const nodes = latest ? (variables.cursor ? [fresh] : edited) : [old];
+        return { data: { repository: { pullRequests: { nodes, pageInfo: { hasNextPage: latest && !variables.cursor, endCursor: latest ? 'page-2' : null } } } } };
+      },
+    };
+    assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', { id: 'ana-id', login: 'ana' }), 1);
+    now += 10 * 60_000;
+    assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', { id: 'ana-id', login: 'ana' }), 2);
+    assert.deepEqual(calls, [[false, null], [true, null], [true, 'page-2']]);
+  } finally {
+    Date.now = originalNow;
+    kit.clearRepositoryHistoryCache();
+  }
+});
+
+test('REST history records merge SHAs for GitLab snapshot deduplication', async () => {
+  const gh = {
+    graphql: async () => { throw new Error('GraphQL unavailable'); },
+    get: async (path) => path.startsWith('/repos/') ? [
+      { number: 1, user: { login: 'cakePhone1' }, body: 'Moved from an imported GitLab change by [cakePhone1](https://gitlab.com/cakePhone1)', merge_commit_sha: 'b634a31f2b91aef11e9fdbbd0897da558e483c8f', merged_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' },
+    ] : [],
+  };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', null, 'cakePhone1'), 1);
+});
+
 test('the rank roles go right above the given role, in order, and only the roles that move are sent', () => {
   // @everyone, the two new ranks (made at the bottom), contributor, lvl50, booster
   const sorted = ['E', 'iron', 'gold', 'contrib', 'lvl50', 'boost'];
