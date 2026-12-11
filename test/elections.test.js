@@ -78,10 +78,10 @@ const elect = async (by, o) => {
   await el.handlers.elect({ user: { id: by }, options: { getString: (k) => o[k] ?? null, getUser: () => (o.member ? { id: o.member } : null) }, deferReply: async () => {}, editReply: async (m) => { out = m; } });
   return out.content;
 };
-const press = async (by, eid, verb) => {
+const press = async (by, eid, verb, at = NOW) => {
   let out;
   const e = core.state.elections.open[eid] ?? core.state.elections.closed[eid];
-  await el.onButton({ customId: `elect:${eid}:${verb}`, user: { id: by }, message: e && msgs.get(e.messageId), reply: async (m) => { out = m; } }, NOW);
+  await el.onButton({ customId: `elect:${eid}:${verb}`, user: { id: by }, message: e && msgs.get(e.messageId), reply: async (m) => { out = m; } }, at);
   return out?.content;
 };
 const decisions = () => poll.log.all();
@@ -203,7 +203,8 @@ test('a tie in the mods: the Chief of Mods breaks it; a failed election starts t
   assert.match(d.result.why, /broken by the Chief of Mods/);
   await elect(M1, { post: 'mod', member: CAND3 });
   const f = openE().at(-1);
-  for (const v of [M1, M2, M3, CHIEF]) await press(v, f.id, 'no'); // 6 mods now (CAND2 was elected): 4 No locks it
+  // On the real clock, like /elect below: a lock dated NOW is past the 30-day cooldown from 2026-12-10 on.
+  for (const v of [M1, M2, M3, CHIEF]) await press(v, f.id, 'no', Date.now()); // 6 mods now (CAND2 was elected): 4 No locks it
   assert.equal(core.state.elections.open[f.id], undefined, 'locked No');
   assert.match(await elect(M2, { post: 'mod', member: CAND3 }), /can't be started again/);
 });
