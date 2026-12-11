@@ -172,6 +172,22 @@ async function movedCreditCount(gh, owner, repo, login, existing) {
   return count;
 }
 
+async function movedCreditCountInRepos(gh, owner, repos, login, existing) {
+  const allowed = new Set(repos.map((repo) => repo.toLowerCase()));
+  const q = encodeURIComponent(`org:${owner} is:public is:pr is:merged "moved this merge request from GitLab"`);
+  const result = await gh.get(`/search/issues?q=${q}&per_page=100`, { cache: false });
+  const key = login.toLowerCase();
+  let count = 0;
+  for (const item of result?.items ?? []) {
+    const repository = item.repository_url?.split(`/repos/${owner}/`)[1]?.split('/')[0]?.toLowerCase();
+    const pr = repository && `${owner}/${repository}#${item.number}`;
+    if (!repository || !allowed.has(repository) || existing.has(pr) || movedAuthor(item.body)?.toLowerCase() !== key) continue;
+    existing.add(pr);
+    count++;
+  }
+  return count;
+}
+
 async function graphqlCount(gh, owner, identity, repo = null) {
   const login = identityLogin(identity);
   const pulls = await graphqlPulls(gh, login);
@@ -214,7 +230,7 @@ export async function mergedPublicCount(gh, owner, identity, repos = null) {
         const key = `${repository.owner.login}/${repository.name}#${pull.number}`;
         if (!seen.has(key)) { seen.add(key); count++; }
       }
-      for (const repo of repos ?? ['horizon']) count += await movedCreditCount(gh, owner, repo, login, seen);
+      count += await movedCreditCountInRepos(gh, owner, repos ?? ['horizon'], login, seen);
       return count;
     }
   }
