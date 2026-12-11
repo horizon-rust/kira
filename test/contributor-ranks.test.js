@@ -106,6 +106,36 @@ test('climbing: the new rank replaces the old one, one line in #contributors wit
   assert.equal(work.ranks.a.count, 41, 'a merge older than the stored count is not searched again');
 });
 
+test('rank changes use one role request at a time with a discord.js-like stale cache', async () => {
+  const lineCount = lines.length;
+  const cache = new Map([['1001', {}], [work.rankRoles.iron, {}]]);
+  const actual = new Set(cache.keys());
+  const stale = {
+    id: 'stale', user: { bot: false, username: 'stale' }, displayName: 'stale', actual,
+    roles: {
+      cache,
+      remove: async (roles) => {
+        if (Array.isArray(roles)) { actual.clear(); for (const id of cache.keys()) if (!roles.includes(id)) actual.add(id); }
+        else actual.delete(roles);
+      },
+      add: async (roles) => {
+        if (Array.isArray(roles)) { actual.clear(); for (const id of cache.keys()) actual.add(id); for (const id of roles) actual.add(id); }
+        else actual.add(roles);
+      },
+    },
+    send: async () => {},
+  };
+  members.set('stale', stale);
+  work.links.stale = 'stale-gh'; work.verified.stale = 'stale-gh';
+  work.ranks.stale = { key: 'iron', login: 'stale-gh', count: 10, at: Date.now(), scope: CONTRIBUTORS.countScope };
+  hub.horizon['stale-gh'] = 1; hub.all['stale-gh'] = 40;
+  await c.afterRefresh({ pulls: [{ merged_at: new Date().toISOString(), user: { login: 'stale-gh' } }] });
+  assert.deepEqual([...actual].sort(), ['1001', work.rankRoles.gold].sort(), 'an array request would restore iron from the stale cache');
+  members.delete('stale');
+  delete work.links.stale; delete work.verified.stale; delete work.ranks.stale;
+  lines.splice(lineCount);
+});
+
 test('ranks only go up: a lower count keeps the rank', async () => {
   hub.all.ana = 20;
   await c.sweep();

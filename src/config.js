@@ -642,7 +642,10 @@ export const CONTRIBUTORS = {
   // horizon-mixins was missing. 🛠️ Contributor itself still needs one merged in WORK.repo (horizon).
   // `countScope` names that rule. A stored rank written under another rule is rewritten silently by the next
   // settle (the count can only grow), so changing the rule never announces rank-ups; change the string with the rule.
-  countScope: 'org-public',
+  countScope: 'horizon-core',
+  // The repositories that make up Horizon itself. The mod registry and standalone mod repos are separate projects,
+  // so a new org repository is counted only after it is deliberately added here.
+  rankRepos: ['horizon', 'horizon-server', 'horizon-site', 'kira', 'horizon-mixins', 'horizon-mod-template', 'horizon-plain', 'gpui-fast', '.github'],
   // Lowest first; the first is the base role. Thresholds from the merged-PR counts per author in horizon and
   // horizon-mods on 2026-11-09 (305 authors, ludovic111 and bots left out): 98 had 10+, 34 had 40+, 13 had 100+,
   // 5 had 200+. The wider count only raises people.
@@ -743,6 +746,10 @@ export const ELECTIONS = {
   // council may give any of them too.
   grants: {
     support: { role: '1565697648269205699', label: '🤝 Support', by: 'seniormods' }, // not a Mod (owner, 2026-11-23)
+    proofreader: {
+      role: '1574141586739175787', label: '✍️ Proofreader',
+      grantors: { roles: [GOVERNANCE.roles['lead-translations']], members: CHANNEL_MODS.translations },
+    },
   },
   searchPaceMs: 2_200, // between two GitHub searches (30 a minute)
 };

@@ -179,6 +179,7 @@ export function makePublicGitHub({ appToken, keep = PUBLIC_KEEP, fetchImpl = fet
           tokenless = false;
           return data;
         } catch (e) {
+          if (!/HTTP (401|403|429|5\d\d)\b|holding back/.test(e?.message ?? '')) throw e;
           if (!tokenless) log(`github public reads: without a token until the GitHub App works again (${e.message})`);
           tokenless = true;
         }

@@ -23,9 +23,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const guild = () => client.guilds.cache.get(GUILD_ID);
 const roleId = () => state.roles[CONTRIBUTORS.role];
-const merged = (login) => kit.mergedCount(gh, GITHUB.owner, WORK.repo, login);
+const gitlabLogin = (id) => work.gitlab?.[id] ?? null;
+const memberLogin = (id) => kit.loginOf(work, id, WORK.github) ?? gitlabLogin(id);
+const merged = async (identity, id = null) => (await kit.mergedCount(gh, GITHUB.owner, WORK.repo, identity)) + kit.gitlabNativeCount(identity, id ? gitlabLogin(id) : null);
 // The count the ranks use: every public repo of the org, summed (one search).
-const mergedAll = (login) => kit.mergedPublicCount(gh, GITHUB.owner, login);
+const mergedAll = async (identity, id = null) => (await kit.mergedPublicCount(gh, GITHUB.owner, identity, CONTRIBUTORS.rankRepos)) + kit.gitlabNativeCount(identity, id ? gitlabLogin(id) : null);
 const RANKS = CONTRIBUTORS.ranks.map((r) => ({ ...r, name: ROLES.find((x) => x.key === r.key)?.name ?? r.key }));
 // A rank role's id: setup's (state.roles, which only setup writes) or the one the admin route made (work.rankRoles).
 const rankRole = (key) => state.roles[key] ?? work.rankRoles?.[key];
@@ -48,7 +50,7 @@ async function grant(id, login, count = null, total = null) {
   const role = roleId();
   if (!member || !role) return 'gone';
   delete work.grace?.[id];
-  total ??= ranksReady() ? await mergedAll(login).catch(() => null) : null;
+  total ??= ranksReady() ? await mergedAll(kit.identityOf(work, id, WORK.github), id).catch(() => null) : null;
   if (member.roles.cache.has(role)) {
     if (total !== null) await settle(member, login, total);
     save();
@@ -77,8 +79,8 @@ async function settle(member, login, count) {
   const { add, remove } = kit.rankRoles(RANKS, held, rank);
   const ids = (keys) => keys.filter((k) => k !== RANKS[0].key).map(rankRole);
   try {
-    if (ids(remove).length) await member.roles.remove(ids(remove), 'a higher contributor rank');
-    if (ids(add).length) await member.roles.add(ids(add), `contributor rank: ${count} merged pull requests`);
+    for (const id of ids(remove)) await member.roles.remove(id, 'a higher contributor rank');
+    for (const id of ids(add)) await member.roles.add(id, `contributor rank: ${count} merged pull requests`);
   } catch (e) { console.error('contributors rank roles', e.message); return reached ? RANKS[kit.rankIndex(RANKS, reached.key)] ?? null : null; }
   // A record written under another counting rule is only rewritten: the new rule can raise people without it being
   // a climb (CONTRIBUTORS.countScope). `reached` still decides the rank, so nobody goes down.
@@ -97,19 +99,20 @@ function refresh(id) {
   if (refreshing.has(id) || !ranksReady()) return;
   refreshing.add(id);
   (async () => {
-    const login = kit.loginOf(work, id, WORK.github);
+    const identity = kit.identityOf(work, id, WORK.github);
+    const login = identity?.login ?? gitlabLogin(id);
     const member = await fetchMember(id);
-    if (!login || !verified(id) || !member?.roles.cache.has(roleId())) return;
-    await settle(member, login, await mergedAll(login));
+    if (!login || (!verified(id) && !gitlabLogin(id)) || !member?.roles.cache.has(roleId())) return;
+    await settle(member, login, await mergedAll(identity, id));
   })().catch((e) => console.error('contributors rank refresh', e.message)).finally(() => refreshing.delete(id));
 }
 
 // /rank's contributor part (src/features/levels.js), from what is stored; an old count is read again in the background.
 export function rankNote(id) {
   if (!enabled || id === OWNER_ID) return '';
-  const login = kit.loginOf(work, id, WORK.github);
+  const login = memberLogin(id);
   if (!login) return '';
-  const isVerified = verified(id);
+  const isVerified = verified(id) || !!gitlabLogin(id);
   const stored = work.ranks?.[id];
   const entry = stored && sameLogin(stored.login, login) ? stored : null;
   if (isVerified && (!entry || Date.now() - entry.at > CONTRIBUTORS.rankRefreshMs)) refresh(id);
@@ -126,7 +129,7 @@ export function hasRank(member, key) {
 // The verified members on the board: [{ id, login, count, key }] (their stored counts).
 export function rankRows() {
   return Object.entries(work.ranks ?? {})
-    .filter(([id, e]) => id !== OWNER_ID && verified(id) && sameLogin(e.login, kit.loginOf(work, id, WORK.github)))
+    .filter(([id, e]) => id !== OWNER_ID && (verified(id) || !!gitlabLogin(id)) && sameLogin(e.login, memberLogin(id)))
     .map(([id, e]) => ({ id, login: e.login, count: e.count, key: e.key }));
 }
 
@@ -165,11 +168,26 @@ export async function ensureRankRoles({ dry = true } = {}) {
 
 // For a verified member: reads the count on GitHub and grants. 'none': verified, no merged pull request yet.
 async function tryGrant(id) {
-  const login = kit.loginOf(work, id, WORK.github);
-  if (!login || !verified(id)) return 'unverified';
-  const count = await merged(login);
+  const identity = kit.identityOf(work, id, WORK.github);
+  const login = identity?.login ?? gitlabLogin(id);
+  if (!login || (!verified(id) && !gitlabLogin(id))) return 'unverified';
+  const count = await merged(identity, id);
   if (count < 1) return 'none';
   return grant(id, login, count);
+}
+
+// Re-check one member after a staff mapping or an identity migration, without sweeping every member.
+export async function syncMember(id) {
+  const identity = kit.identityOf(work, id, WORK.github);
+  const login = identity?.login ?? gitlabLogin(id);
+  if (!login || (!verified(id) && !gitlabLogin(id))) return 'unlinked';
+  const member = await fetchMember(id);
+  if (!member) return 'gone';
+  const count = await merged(identity, id);
+  if (count < 1) return 'none';
+  if (!member.roles.cache.has(roleId())) await grant(id, login, count);
+  else if (ranksReady()) await settle(member, login, await mergedAll(identity, id));
+  return 'synced';
 }
 
 // Kira's own feed of merges (the work board's refresh): a merged pull request by a verified login grants the role.
@@ -211,7 +229,7 @@ export async function relinked(id) {
 export async function linkNote(id) {
   const login = kit.loginOf(work, id, WORK.github);
   if (!login || verified(id) || work.told?.[id]) return graceNote(id);
-  const count = await merged(login).catch(() => 0);
+  const count = await merged(kit.identityOf(work, id, WORK.github) ?? login).catch(() => 0);
   if (count < 1) return '';
   (work.told ??= {})[id] = true;
   save();
@@ -230,9 +248,11 @@ const say = (text) => linkify(text, state);
 
 async function verifyByHand(i, target) {
   if (!isSeniorStaff(i.member)) return i.editReply(ephemeral('Only a Senior Mod, the Chief of Mods or the Team verify someone else.'));
-  const login = work.links?.[target.id];
+  const identity = kit.identityOf(work, target.id, WORK.github);
+  const login = identity?.login;
   if (!login) return i.editReply(ephemeral('They have not linked GitHub: they run `/link-github <username>` first (or a mod does it with `member:`).'));
   kit.markVerified(work, target.id, login);
+  kit.attachIdentity(work, target.id, identity.id);
   save();
   await modlog('GitHub verified by hand', `<@${i.user.id}> verified <@${target.id}> as GitHub **${login}**.`, 0x5865f2);
   const result = await tryGrant(target.id);
@@ -264,6 +284,7 @@ async function verifyMyself(i, check) {
     return i.editReply(ephemeral(`I don't see \`${challenge.code}\` in the bio of **${login}** (or in a public gist named \`${kit.GIST_FILE}\`). Save it on GitHub, wait a few seconds, and run \`/verify-github check:True\` again.`));
   }
   kit.markVerified(work, id, login, { by: 'code' });
+  kit.attachIdentity(work, id, kit.githubIdOf(work, id, WORK.github));
   save();
   const result = await tryGrant(id);
   return i.editReply(ephemeral(say(`✅ **${login}** is yours now. ${GRANTED[result]} You can remove the code from GitHub.`)));
@@ -310,10 +331,11 @@ export async function cleanup({ dry = true } = {}) {
   if (!g || !role) throw new Error('the guild or the Contributor role is not known yet');
   await g.members.fetch();
   const count = new Map(); // login → merged count (or null: GitHub failed)
-  const lookup = async (login) => {
+  const lookup = async (identity, id = null) => {
+    const login = identity?.login ?? identity;
     const key = login.toLowerCase();
     if (!count.has(key)) {
-      count.set(key, await merged(login).catch(() => null));
+      count.set(key, await merged(identity, id).catch(() => null));
       await sleep(CONTRIBUTORS.searchPaceMs);
     }
     return count.get(key);
@@ -343,7 +365,8 @@ export async function cleanup({ dry = true } = {}) {
     out.holders++;
     if (isStaffMember(m)) { out.staff++; out.kept.push(`${who(m)}: staff`); continue; }
     // The login that counts: the linked one, the maintainers' (config.js), or a trusted reviewer's (found by hand).
-    const login = kit.loginOf(work, m.id, WORK.github) ?? CONTRIBUTORS.protectedMembers[m.id] ?? null;
+    const identity = kit.identityOf(work, m.id, WORK.github);
+    const login = identity?.login ?? gitlabLogin(m.id) ?? CONTRIBUTORS.protectedMembers[m.id] ?? null;
     if (!login) {
       // Not linked: only the Discord username is compared with the merged-PR authors (display names are too loose).
       const guess = authors ? kit.matchLogin([m.user.username], authors.values()) : null;
@@ -356,13 +379,13 @@ export async function cleanup({ dry = true } = {}) {
       if (!authors) { out.unknown++; continue; } // the list of authors failed: nobody is removed on a guess
       out.removeNoLink++;
     } else {
-      const n = await lookup(login);
+      const n = await lookup(identity ?? { login }, m.id);
       if (n === null) { out.unknown++; continue; }
       const qualifies = n >= 1 || guarded.has(login.toLowerCase()) || isTrusted(m.id);
-      if (qualifies && verified(m.id)) { out.keepVerified++; out.kept.push(`${who(m)}: verified ${login}`); delete work.grace?.[m.id]; continue; }
+      if (qualifies && (verified(m.id) || !!gitlabLogin(m.id))) { out.keepVerified++; out.kept.push(`${who(m)}: verified ${login}`); delete work.grace?.[m.id]; continue; }
       if (qualifies) {
         out.kept.push(`${who(m)}: ${login}`);
-        await giveGrace(m, 'graceDm', kit.loginOf(work, m.id, WORK.github) ? (until) => kit.graceDm(login, until, n >= 1) : kit.graceDmUnlinked);
+        await giveGrace(m, 'graceDm', identity ? (until) => kit.graceDm(login, until, n >= 1) : kit.graceDmUnlinked);
         continue;
       }
       out.removeNoMergedPr++;
@@ -377,11 +400,20 @@ export async function cleanup({ dry = true } = {}) {
     } catch { out.removeFailed++; }
   }
   // Everyone who linked GitHub, holder or not: who already has a merged PR and only needs /verify-github.
-  for (const [id, login] of Object.entries(work.links ?? {})) {
+  for (const id of Object.keys(work.links ?? {})) {
     if (!g.members.cache.has(id)) continue;
+    const identity = kit.identityOf(work, id, WORK.github);
+    const login = identity?.login;
+    if (!login) continue;
     out.linked++;
-    const n = await lookup(login);
+    const n = await lookup(identity, id);
     if (n >= 1) { out.linkedQualify++; if (!verified(id)) out.linkedQualifyNeedVerify++; }
+  }
+  for (const id of Object.keys(work.gitlab ?? {})) {
+    if (!g.members.cache.has(id) || work.links?.[id]) continue;
+    out.linked++;
+    const n = await lookup({ login: gitlabLogin(id) }, id);
+    if (n >= 1) { out.linkedQualify++; out.linkedQualifyNeedVerify++; }
   }
   if (!dry) {
     save();
@@ -405,19 +437,23 @@ export async function sweep() {
   const role = roleId();
   const g = guild();
   if (!g || !role) return;
-  for (const [id, login] of kit.verifiedPairs(work, WORK.github)) {
+  const ids = new Set([...kit.verifiedPairs(work, WORK.github).map(([id]) => id), ...Object.keys(work.gitlab ?? {})]);
+  for (const id of ids) {
     if (id === OWNER_ID) continue;
+    const identity = kit.identityOf(work, id, WORK.github);
+    const login = memberLogin(id);
+    if (!login || (!verified(id) && !gitlabLogin(id))) continue;
     const member = await fetchMember(id);
     if (!member) continue;
     try {
       if (member.roles.cache.has(role)) {
         if (!ranksReady()) continue;
-        const total = await mergedAll(login);
+        const total = await mergedAll(identity, id);
         await sleep(CONTRIBUTORS.searchPaceMs);
         await settle(member, login, total);
         continue;
       }
-      const n = await merged(login);
+      const n = await merged(identity, id);
       await sleep(CONTRIBUTORS.searchPaceMs);
       if (n >= 1) { await grant(id, login, n); await sleep(CONTRIBUTORS.searchPaceMs); }
     } catch (e) { console.error('contributors sweep', e.message); }
@@ -425,8 +461,8 @@ export async function sweep() {
   for (const id of kit.graceOver(work, Date.now())) {
     const member = await fetchMember(id);
     try {
-      const login = kit.loginOf(work, id, WORK.github);
-      const ok = member && login && verified(id) && (CONTRIBUTORS.protectedLogins.some((l) => l.toLowerCase() === login.toLowerCase()) || (await merged(login)) >= 1);
+      const login = memberLogin(id);
+      const ok = member && login && (verified(id) || !!gitlabLogin(id)) && (CONTRIBUTORS.protectedLogins.some((l) => l.toLowerCase() === login.toLowerCase()) || (await merged(kit.identityOf(work, id, WORK.github), id)) >= 1);
       if (member && !ok && !isTrusted(id) && member.roles.cache.has(role)) await member.roles.remove(role, 'did not verify GitHub in time');
       delete work.grace[id];
       save();

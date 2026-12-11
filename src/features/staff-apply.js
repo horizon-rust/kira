@@ -33,7 +33,7 @@ async function member(userId) {
 // What GitHub says about the member: their linked login, whether it is verified, their merged pull requests in Horizon.
 async function contributor(userId) {
   const work = state.work ?? {};
-  const login = { ...WORK.github, ...work.links }[userId] ?? null;
+  const login = kit.loginOf(work, userId, WORK.github);
   if (!login) return null;
   const verified = kit.isVerified(work, userId, WORK.github);
   try {

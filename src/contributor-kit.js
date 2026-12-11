@@ -1,12 +1,13 @@
 // Who counts as a Horizon contributor, with no Discord: the one-time code that proves a GitHub account is the
 // member's, who is verified, the 7-day grace of the role holders who haven't verified, and the merged-PR count.
 // src/features/contributors.js does the talking. The data lives in `work` (state.work, shared with the work board):
-//   links:      Discord id → GitHub login (/link-github)
-//   verified:   Discord id → login proved with /verify-github (or by a mod)
+//   links:      Discord id → { id, login } (/link-github); old login strings are read for migration
+//   verified:   Discord id → { id, login } proved with /verify-github (or by a mod)
 //   proof:      Discord id → 'code' (they proved it themselves, the code in their bio or a gist) or 'mod' (a mod said so)
 //   challenges: Discord id → { login, code, expires }
 //   grace:      Discord id → { until, dmFailed } (holds the role until `until`, then loses it unless verified)
 import { randomInt } from 'node:crypto';
+import nativeMerges from '../data/gitlab-native-merges.json' with { type: 'json' };
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // no 0/o/1/i/l: the code is typed and read by people
 export const GIST_FILE = 'kira.txt';
@@ -18,11 +19,29 @@ export const newCode = (rand = randomInt) => 'kira-' + Array.from({ length: 8 },
 // ── Who is verified ──────────────────────────────────────────────────────────
 
 // `fixed`: the logins the maintainers set in config.js (WORK.github): trusted, no proof needed.
-export const loginOf = (work, id, fixed = {}) => work.links?.[id] ?? fixed[id] ?? null;
+export const identityOf = (work, id, fixed = {}) => {
+  const link = work.links?.[id] ?? fixed[id] ?? null;
+  if (!link) return null;
+  if (typeof link === 'string') return { id: null, login: link };
+  if (typeof link !== 'object' || typeof link.login !== 'string') return null;
+  return { id: link.id == null ? null : String(link.id), login: link.login };
+};
+export const loginOf = (work, id, fixed = {}) => identityOf(work, id, fixed)?.login ?? null;
+export const githubIdOf = (work, id, fixed = {}) => identityOf(work, id, fixed)?.id ?? null;
+const verifiedIdentity = (work, id) => {
+  const proof = work.verified?.[id];
+  if (!proof) return null;
+  if (typeof proof === 'string') return { id: null, login: proof };
+  if (typeof proof !== 'object' || typeof proof.login !== 'string') return null;
+  return { id: proof.id == null ? null : String(proof.id), login: proof.login };
+};
 // Verified: the login in use is the one proved, or the one the maintainers set.
 export function isVerified(work, id, fixed = {}) {
-  const login = loginOf(work, id, fixed);
-  return !!login && (same(work.verified?.[id], login) || same(fixed[id], login));
+  const identity = identityOf(work, id, fixed);
+  if (!identity) return false;
+  if (fixed[id]) return true;
+  const proof = verifiedIdentity(work, id);
+  return !!proof && ((identity.id && proof.id && identity.id === proof.id) || same(proof.login, identity.login));
 }
 // Every member whose GitHub login is proved: [id, login].
 export function verifiedPairs(work, fixed = {}) {
@@ -33,19 +52,26 @@ export function verifiedPairs(work, fixed = {}) {
 export const holderOf = (work, login, fixed = {}) => verifiedPairs(work, fixed).find(([, l]) => same(l, login))?.[0] ?? null;
 
 // The member's own proof (the code), not a mod's word or config: what a council seat needs (/kira-setup step:seats).
-export const selfProved = (work, id) => work.proof?.[id] === 'code' && !!work.links?.[id] && same(work.verified?.[id], work.links[id]);
-export const selfProvedPairs = (work) => Object.keys(work.links ?? {}).filter((id) => selfProved(work, id)).map((id) => [id, work.links[id]]);
+export const selfProved = (work, id) => work.proof?.[id] === 'code' && isVerified(work, id);
+export const selfProvedPairs = (work) => Object.keys(work.links ?? {}).filter((id) => selfProved(work, id)).map((id) => [id, loginOf(work, id)]);
 
 // A login belongs to one member: verifying it takes it from anyone else who had linked it. `by`: 'code' when the
 // member proved it with the code, else 'mod'.
-export function markVerified(work, id, login, { by = 'mod' } = {}) {
+export function markVerified(work, id, login, { by = 'mod', githubId = null } = {}) {
   for (const [other, l] of Object.entries(work.links ?? {})) {
-    if (other !== id && same(l, login)) clearVerification(work, other, { link: true });
+    if (other !== id && ((githubId && githubIdOf(work, other) === String(githubId)) || same(identityOf(work, other)?.login, login))) clearVerification(work, other, { link: true });
   }
-  (work.links ??= {})[id] = login;
-  (work.verified ??= {})[id] = login;
+  const identity = githubId ? { id: String(githubId), login } : login;
+  (work.links ??= {})[id] = identity;
+  (work.verified ??= {})[id] = identity;
   (work.proof ??= {})[id] = by === 'code' ? 'code' : 'mod';
   delete work.challenges?.[id];
+}
+export function attachIdentity(work, id, githubId) {
+  const login = loginOf(work, id);
+  if (!login || githubId == null || !work.verified?.[id]) return;
+  work.links[id] = { id: String(githubId), login };
+  work.verified[id] = { id: String(githubId), login };
 }
 // A changed or removed link, or a removed verification.
 export function clearVerification(work, id, { link = false } = {}) {
@@ -91,13 +117,107 @@ export async function codeIsPublished(gh, login, code, pub = publicGet) {
 
 // ── Merged pull requests ─────────────────────────────────────────────────────
 
-// How many pull requests by `login` were merged in owner/repo (the search API: its own limit, 30 a minute).
-export async function mergedCount(gh, owner, repo, login) {
-  return searchCount(gh, `repo:${owner}/${repo}`, login);
+const USER_PULLS = `query($login: String!, $cursor: String) {
+  user(login: $login) {
+    pullRequests(states: MERGED, first: 100, after: $cursor, orderBy: { field: CREATED_AT, direction: ASC }) {
+      nodes { id number repository { name isPrivate owner { login } } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`;
+
+const MOVED_FROM_GITLAB = /^Moved from \[[^\]]+\]\([^)]*\) by \[([^\]]+)\]\([^)]*\)/i;
+export const movedAuthor = (body) => String(body ?? '').match(MOVED_FROM_GITLAB)?.[1] ?? null;
+
+const identityLogin = (identity) => typeof identity === 'string' ? identity : identity?.login;
+const identityId = (identity) => typeof identity === 'object' && identity?.id ? String(identity.id) : null;
+
+// GitLab's native merges are a frozen public snapshot. Imported MRs are absent, so GitHub history and this list do
+// not count the same work twice. `manual` is the staff-only Discord-id → GitLab username link for members without a
+// GitHub account under the same name.
+export const gitlabNativeCount = (identity, manual = null) => {
+  const username = manual ?? identityLogin(identity);
+  if (!username) return 0;
+  const key = username.toLowerCase();
+  return nativeMerges.merges.filter((merge) => merge.username.toLowerCase() === key).length;
+};
+
+async function graphqlPulls(gh, login) {
+  if (!gh.graphql || !LOGIN.test(login)) return null;
+  const pulls = [];
+  let cursor = null;
+  for (;;) {
+    const result = await gh.graphql(USER_PULLS, { login, cursor });
+    if (result?.errors?.length) throw new Error(result.errors.map((e) => e.message).join('; '));
+    const connection = result?.data?.user?.pullRequests;
+    if (!connection) return null;
+    pulls.push(...(connection.nodes ?? []));
+    if (!connection.pageInfo?.hasNextPage) return pulls;
+    cursor = connection.pageInfo.endCursor;
+    if (!cursor) return pulls;
+  }
 }
-// The same summed over every PUBLIC repo of the org `owner`, in one search. `is:public` matters: a bare `org:` also
-// counts the private repos the token can see (checked on 2026-11-09: 2198 public + 149 private = 2347).
-export async function mergedPublicCount(gh, owner, login) {
+
+async function movedCreditCount(gh, owner, repo, login, existing) {
+  const q = encodeURIComponent(`repo:${owner}/${repo} is:public is:pr is:merged "moved this merge request from GitLab"`);
+  const result = await gh.get(`/search/issues?q=${q}&per_page=100`, { cache: false });
+  const key = login.toLowerCase();
+  let count = 0;
+  for (const item of result?.items ?? []) {
+    const pr = `${owner}/${repo}#${item.number}`;
+    if (existing.has(pr) || movedAuthor(item.body)?.toLowerCase() !== key) continue;
+    existing.add(pr);
+    count++;
+  }
+  return count;
+}
+
+async function graphqlCount(gh, owner, identity, repo = null) {
+  const login = identityLogin(identity);
+  const pulls = await graphqlPulls(gh, login);
+  if (!pulls) return null;
+  const seen = new Set();
+  let count = 0;
+  for (const pull of pulls) {
+    const repository = pull.repository;
+    if (repository?.isPrivate || repository?.owner?.login?.toLowerCase() !== owner.toLowerCase()) continue;
+    if (repo && repository.name !== repo) continue;
+    const key = `${repository.owner.login}/${repository.name}#${pull.number}`;
+    if (!seen.has(key)) { seen.add(key); count++; }
+  }
+  count += await movedCreditCount(gh, owner, repo ?? 'horizon', login, seen);
+  return count;
+}
+
+// How many pull requests by `identity` were merged in owner/repo. GraphQL follows renamed users,
+// while the search fallback keeps old test servers and anonymous deployments working.
+export async function mergedCount(gh, owner, repo, identity) {
+  const login = identityLogin(identity);
+  if (!LOGIN.test(login)) return 0;
+  const counted = await graphqlCount(gh, owner, identity, repo);
+  return counted ?? searchCount(gh, `repo:${owner}/${repo}`, login);
+}
+// The same summed over the explicit public repositories that make up Horizon itself. Callers pass the list so a
+// new org repository is counted only after it is intentionally added to config.
+export async function mergedPublicCount(gh, owner, identity, repos = null) {
+  const login = identityLogin(identity);
+  if (!LOGIN.test(login)) return 0;
+  if (gh.graphql) {
+    const pulls = await graphqlPulls(gh, login);
+    if (pulls) {
+      const allowed = repos ? new Set(repos.map((r) => r.toLowerCase())) : null;
+      const seen = new Set();
+      let count = 0;
+      for (const pull of pulls) {
+        const repository = pull.repository;
+        if (repository?.isPrivate || repository?.owner?.login?.toLowerCase() !== owner.toLowerCase() || (allowed && !allowed.has(repository.name.toLowerCase()))) continue;
+        const key = `${repository.owner.login}/${repository.name}#${pull.number}`;
+        if (!seen.has(key)) { seen.add(key); count++; }
+      }
+      for (const repo of repos ?? ['horizon']) count += await movedCreditCount(gh, owner, repo, login, seen);
+      return count;
+    }
+  }
   return searchCount(gh, `org:${owner} is:public`, login);
 }
 async function searchCount(gh, scope, login) {

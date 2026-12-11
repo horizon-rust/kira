@@ -60,6 +60,41 @@ test('merged pull requests: 0 and 3, counted by the search API for that repo and
   assert.equal(await kit.mergedCount(gh, 'o', 'r', 'x y'), 0);
 });
 
+test('renamed users use GraphQL history and takeover credit, deduped by PR number', async () => {
+  const calls = [];
+  const gh = {
+    graphql: async (query, variables) => {
+      calls.push(['graphql', variables]);
+      return { data: { user: { pullRequests: {
+        nodes: [
+          { id: 'old-1', number: 10, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+          { id: 'old-2', number: 11, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+          { id: 'other', number: 12, repository: { name: 'plugin-horizon', isPrivate: false, owner: { login: 'other-org' } } },
+        ],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      } } } };
+    },
+    get: async (path) => {
+      calls.push(['search', decodeURIComponent(path)]);
+      return { total_count: 2, items: [
+        { number: 10, body: 'Moved from [GitLab !10](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
+        { number: 13, body: 'Moved from [GitLab !13](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
+      ] };
+    },
+  };
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: '165512828', login: 'LionSpacer' }, ['horizon']), 3);
+  assert.deepEqual(calls[0], ['graphql', { login: 'LionSpacer', cursor: null }]);
+  assert.equal(calls.filter(([kind]) => kind === 'search').length, 1, 'takeover credit is the second, deduped step');
+  assert.equal(kit.movedAuthor('Moved from [GitLab !13](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)'), 'LionSpacer');
+});
+
+test('native GitLab merges count only the frozen non-imported snapshot', () => {
+  assert.equal(kit.gitlabNativeCount({ login: 'LionSpacer' }), 47);
+  assert.equal(kit.gitlabNativeCount({ login: 'lionspacer' }), 47);
+  assert.equal(kit.gitlabNativeCount(null, 'pzsolt245'), 2);
+  assert.equal(kit.gitlabNativeCount({ login: 'NikitaMGrimm' }), 59);
+});
+
 test('verified: the proved login, or the maintainers\' own; a changed link is not verified', () => {
   const fixed = { M: 'maint' };
   const work = { links: { 1: 'ana', 2: 'bob', M: 'maint' }, verified: { 1: 'Ana', 2: 'old-bob' } };
@@ -70,6 +105,14 @@ test('verified: the proved login, or the maintainers\' own; a changed link is no
   assert.equal(kit.isVerified(work, '3', fixed), false);
   assert.deepEqual(kit.verifiedPairs(work, fixed).sort(), [['1', 'ana'], ['M', 'maint']]);
   assert.equal(kit.holderOf(work, 'ANA', fixed), '1');
+});
+
+test('numeric identity keeps verification across a GitHub rename', () => {
+  const work = { links: { 1: { id: '165512828', login: 'Detimes' } }, verified: { 1: { id: '165512828', login: 'Detimes' } } };
+  assert.equal(kit.isVerified(work, '1'), true);
+  work.links[1] = { id: '165512828', login: 'LionSpacer' };
+  assert.equal(kit.isVerified(work, '1'), true);
+  assert.equal(kit.loginOf(work, '1'), 'LionSpacer');
 });
 
 test('verifying a login takes it from anyone else who linked it', () => {
