@@ -253,7 +253,7 @@ async function graphqlCount(gh, owner, identity, repo = null, manualGitlab = nul
 // while the search fallback keeps old test servers and anonymous deployments working.
 export async function mergedCount(gh, owner, repo, identity, manualGitlab = null) {
   const login = identityLogin(identity);
-  if (!LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
+  if (!login || !LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
   const counted = await graphqlCount(gh, owner, identity, repo, manualGitlab);
   if (counted != null) return counted;
   const seen = new Set();
@@ -266,7 +266,7 @@ export async function mergedCount(gh, owner, repo, identity, manualGitlab = null
 export async function mergedPublicCount(gh, owner, identity, repos = null, manualGitlab = null) {
   const login = identityLogin(identity);
   const selected = [...new Set((repos ?? ['horizon']).map((repo) => repo.toLowerCase()))];
-  if (!LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
+  if (!login || !LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
   if (gh.graphql) {
     const pulls = await graphqlPulls(gh, login);
     if (pulls) {

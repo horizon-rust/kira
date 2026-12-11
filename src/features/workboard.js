@@ -68,10 +68,10 @@ export async function migrateLinks() {
     const account = await ckit.resolveGitHubIdentity(gh, old).catch(() => null);
     if (!account?.id || !account.login) continue;
     const identity = { id: String(account.id), ...(account.nodeId ? { nodeId: account.nodeId } : {}), login: account.login };
-    const conflict = old?.id != null && String(old.id) !== identity.id;
-    if (conflict) conflicting.add(discordId);
-    if (JSON.stringify(value) !== JSON.stringify(identity)) { work.links[discordId] = identity; changed = true; migrated.add(discordId); }
     const proof = work.verified?.[discordId];
+    const conflict = (old?.id != null && String(old.id) !== identity.id) || (proof?.id != null && String(proof.id) !== identity.id);
+    if (conflict) { conflicting.add(discordId); migrated.add(discordId); changed = true; }
+    if (JSON.stringify(value) !== JSON.stringify(identity)) { work.links[discordId] = identity; changed = true; migrated.add(discordId); }
     const proved = typeof proof === 'string' ? proof.toLowerCase() === String(old.login ?? '').toLowerCase() : proof?.id && String(proof.id) === identity.id;
     if (!conflict && proved && JSON.stringify(proof) !== JSON.stringify(identity)) { (work.verified ??= {})[discordId] = identity; changed = true; migrated.add(discordId); }
     const rank = work.ranks?.[discordId];

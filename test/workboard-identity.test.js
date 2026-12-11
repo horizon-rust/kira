@@ -52,3 +52,24 @@ test('startup migration clears proof, rank state and roles when the stored GitHu
   assert.equal(roles.has('CONTRIBUTOR'), false);
   assert.equal(roles.has('IRON'), false);
 });
+
+test('startup migration cleans a conflicting proof even when the stored link is current', async () => {
+  const roles = new Set(['CONTRIBUTOR', 'IRON']);
+  const member = { id: 'member', roles: { cache: roles, remove: async (role) => roles.delete(role) }, permissions: { has: () => false }, user: { bot: false, username: 'member' } };
+  core.state.roles.contributor = 'CONTRIBUTOR';
+  core.state.roles.iron = 'IRON';
+  core.save({ setup: true });
+  core.client.guilds.cache.set(GUILD_ID, { members: { cache: new Map([['member', member]]), fetch: async (id) => id === 'member' ? member : null } });
+  work.links = { member: { id: 'same-id', login: 'same-login' } };
+  work.verified = { member: { id: 'old-proof', login: 'same-login' } };
+  work.ranks = { member: { key: 'iron', login: 'same-login', count: 10 } };
+  wb._test.setGitHub({
+    graphql: async () => ({ data: { node: { databaseId: 'same-id', id: 'U_same', login: 'same-login' } } }),
+    get: async () => null,
+  });
+  assert.equal(await wb.migrateLinks(), true);
+  assert.equal(work.verified.member, undefined);
+  assert.equal(work.ranks.member, undefined);
+  assert.equal(roles.has('CONTRIBUTOR'), false);
+  assert.equal(roles.has('IRON'), false);
+});

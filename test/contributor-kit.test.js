@@ -97,6 +97,12 @@ test('native GitLab merges count only the frozen non-imported snapshot', () => {
   assert.equal(kit.gitlabNativeCount({ login: 'LionSpacer' }, null, new Set(['gitlab:21294'])), 46, 'an imported GitHub merge is not counted twice');
 });
 
+test('GitLab-only identities use native merges without entering GitHub counting', async () => {
+  const gh = { graphql: async () => { throw new Error('GitHub should not be queried'); }, get: async () => { throw new Error('GitHub should not be queried'); } };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', null, 'pzsolt245'), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', null, ['horizon'], 'pzsolt245'), 2);
+});
+
 test('verified: the proved login, or the maintainers\' own; a changed link is not verified', () => {
   const fixed = { M: 'maint' };
   const work = { links: { 1: 'ana', 2: 'bob', M: 'maint' }, verified: { 1: 'Ana', 2: 'old-bob' } };
