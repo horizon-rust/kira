@@ -194,7 +194,8 @@ async function tryGrant(id) {
 export async function syncMember(id) {
   const identity = kit.identityOf(work, id, WORK.github);
   const login = identity?.login ?? gitlabLogin(id);
-  if (!login || (!verified(id) && !gitlabLogin(id))) return 'unlinked';
+  if (!login) return revokeStale(id, 'Contributor link is no longer available');
+  if (!verified(id) && !gitlabLogin(id)) return revokeStale(id, 'GitHub link is no longer verified');
   const member = await fetchMember(id);
   if (!member) return 'gone';
   const count = await merged(identity, id);

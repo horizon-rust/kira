@@ -31,3 +31,24 @@ test('startup migration refreshes a renamed login from the stored numeric identi
   assert.deepEqual(work.verified.member, { id: '165512828', nodeId: 'U_kgDOCd2GfA', login: 'LionSpacer' });
   assert.equal(work.ranks.member.login, 'LionSpacer');
 });
+
+test('startup migration clears proof, rank state and roles when the stored GitHub id conflicts', async () => {
+  const roles = new Set(['CONTRIBUTOR', 'IRON']);
+  const member = { id: 'member', roles: { cache: roles, remove: async (role) => roles.delete(role) }, permissions: { has: () => false }, user: { bot: false, username: 'member' } };
+  core.state.roles.contributor = 'CONTRIBUTOR';
+  core.state.roles.iron = 'IRON';
+  core.save({ setup: true });
+  core.client.guilds.cache.set(GUILD_ID, { members: { cache: new Map([['member', member]]), fetch: async (id) => id === 'member' ? member : null } });
+  work.links = { member: { id: 'old-id', login: 'same-login' } };
+  work.verified = { member: { id: 'old-id', login: 'same-login' } };
+  work.ranks = { member: { key: 'iron', login: 'same-login', count: 10 } };
+  wb._test.setGitHub({
+    graphql: async () => ({ data: { node: { databaseId: 'new-id', id: 'U_new', login: 'same-login' } } }),
+    get: async () => null,
+  });
+  assert.equal(await wb.migrateLinks(), true);
+  assert.equal(work.verified.member, undefined);
+  assert.equal(work.ranks.member, undefined);
+  assert.equal(roles.has('CONTRIBUTOR'), false);
+  assert.equal(roles.has('IRON'), false);
+});

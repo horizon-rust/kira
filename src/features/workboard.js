@@ -62,20 +62,26 @@ const nameOf = (member, user) => member?.displayName ?? user.globalName ?? user.
 export async function migrateLinks() {
   let changed = false;
   const migrated = new Set();
+  const conflicting = new Set();
   for (const [discordId, value] of Object.entries(work.links)) {
     const old = typeof value === 'string' ? { login: value } : value;
     const account = await ckit.resolveGitHubIdentity(gh, old).catch(() => null);
     if (!account?.id || !account.login) continue;
     const identity = { id: String(account.id), ...(account.nodeId ? { nodeId: account.nodeId } : {}), login: account.login };
+    const conflict = old?.id != null && String(old.id) !== identity.id;
+    if (conflict) conflicting.add(discordId);
     if (JSON.stringify(value) !== JSON.stringify(identity)) { work.links[discordId] = identity; changed = true; migrated.add(discordId); }
     const proof = work.verified?.[discordId];
     const proved = typeof proof === 'string' ? proof.toLowerCase() === String(old.login ?? '').toLowerCase() : proof?.id && String(proof.id) === identity.id;
-    if (proved && JSON.stringify(proof) !== JSON.stringify(identity)) { (work.verified ??= {})[discordId] = identity; changed = true; migrated.add(discordId); }
+    if (!conflict && proved && JSON.stringify(proof) !== JSON.stringify(identity)) { (work.verified ??= {})[discordId] = identity; changed = true; migrated.add(discordId); }
     const rank = work.ranks?.[discordId];
-    if (rank?.login && rank.login.toLowerCase() === String(old.login ?? '').toLowerCase() && rank.login !== account.login) { rank.login = account.login; changed = true; migrated.add(discordId); }
+    if (!conflict && rank?.login && rank.login.toLowerCase() === String(old.login ?? '').toLowerCase() && rank.login !== account.login) { rank.login = account.login; changed = true; migrated.add(discordId); }
   }
   if (changed) save();
-  for (const id of migrated) await contributors.syncMember(id).catch((e) => console.error('github link sync', id, e.message));
+  for (const id of migrated) {
+    const sync = conflicting.has(id) ? contributors.relinked(id) : contributors.syncMember(id);
+    await sync.catch((e) => console.error('github link sync', id, e.message));
+  }
   return changed;
 }
 
