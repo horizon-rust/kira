@@ -50,13 +50,20 @@ test('a GitHub App token refused the gists (HTTP 403): the public gists are read
   await assert.rejects(kit.codeIsPublished(app(500), 'ana', code, pub.get), /HTTP 500/);
 });
 
-test('merged pull requests: 0 and 3, counted by the search API for that repo and author', async () => {
-  const gh = fakeGh({ '/search/issues': { total_count: 3 } });
+test('merged pull requests: 0 and 3, counted from the repository history without search', async () => {
+  const calls = [];
+  const gh = { get: async (path) => {
+    calls.push(path);
+    return path.startsWith('/repos/') ? [
+      { number: 1, author: { login: 'ana-gh' }, merged_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' },
+      { number: 2, author: { login: 'ana-gh' }, merged_at: '2026-12-02T00:00:00Z', updated_at: '2026-12-02T00:00:00Z' },
+      { number: 3, author: { login: 'ana-gh' }, merged_at: '2026-12-03T00:00:00Z', updated_at: '2026-12-03T00:00:00Z' },
+    ] : [];
+  } };
   assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'ana-gh'), 3);
-  const q = decodeURIComponent(gh.calls[0]);
-  assert.match(q, /repo:horizon-rust\/horizon is:pr is:merged author:ana-gh&per_page=1/);
-  assert.equal(await kit.mergedCount(fakeGh({ '/search/issues': { total_count: 0 } }), 'o', 'r', 'ana'), 0);
-  assert.equal(await kit.mergedCount(fakeGh({}), 'o', 'r', 'ana'), 0);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /\/repos\/horizon-rust\/horizon\/pulls/);
+  assert.equal(await kit.mergedCount({ get: async (path) => path.startsWith('/repos/') ? [] : [] }, 'o', 'r', 'ana'), 0);
   assert.equal(await kit.mergedCount(gh, 'o', 'r', 'x y'), 0);
 });
 
@@ -65,6 +72,14 @@ test('renamed users use GraphQL history and takeover credit, deduped by PR numbe
   const gh = {
     graphql: async (query, variables) => {
       calls.push(['graphql', variables]);
+      if (variables.owner) return { data: { repository: { pullRequests: {
+        nodes: [
+          { number: 10, body: 'Moved from [GitLab !21294](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)', author: { databaseId: '165512828', login: 'LionSpacer' }, mergeCommit: { oid: '2816d655999268404d15c3387dab2a4d716434c2' } },
+          { number: 11, body: null, author: { databaseId: '165512828', login: 'LionSpacer' } },
+          { number: 13, body: 'Moved from [GitLab !13](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)' },
+        ],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      } } } };
       return { data: { user: { pullRequests: {
         nodes: [
           { id: 'old-1', number: 10, mergeCommit: { oid: '2816d655999268404d15c3387dab2a4d716434c2' }, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
@@ -83,16 +98,18 @@ test('renamed users use GraphQL history and takeover credit, deduped by PR numbe
     },
   };
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: '165512828', login: 'LionSpacer' }, ['horizon']), 49);
-  assert.deepEqual(calls[0], ['graphql', { login: 'LionSpacer', cursor: null }]);
-  assert.equal(calls.filter(([kind]) => kind === 'search').length, 1, 'takeover credit is the second, deduped step');
-  assert.match(calls.find(([kind]) => kind === 'search')[1], /Moved from \[GitLab/);
+  assert.deepEqual(calls[0], ['graphql', { owner: 'horizon-rust', repo: 'horizon', cursor: null }]);
+  assert.equal(calls.filter(([kind]) => kind === 'search').length, 0, 'GraphQL history avoids the search index');
   assert.equal(kit.movedAuthor('Moved from [GitLab !13](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)'), 'LionSpacer');
 });
 
-test('GraphQL failures fall back to REST counts', async () => {
+test('GraphQL failures fall back to direct REST repository history', async () => {
   const gh = {
     graphql: async () => { throw new Error('GitHub GraphQL HTTP 401'); },
-    get: async (path) => decodeURIComponent(path).includes('author:ana') ? { total_count: 2, items: [] } : { total_count: 0, items: [] },
+    get: async (path) => path.startsWith('/repos/') ? [
+      { number: 1, user: { login: 'ana' }, merged_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' },
+      { number: 2, user: { login: 'ana' }, merged_at: '2026-12-02T00:00:00Z', updated_at: '2026-12-02T00:00:00Z' },
+    ] : [],
   };
   assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'ana'), 2);
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana', ['horizon']), 2);
@@ -108,55 +125,61 @@ test('GitHub identity migration falls back to REST when GraphQL identity lookup 
 
 test('manual GitLab usernames receive moved-credit matching beside a GitHub identity', async () => {
   const gh = {
-    graphql: async () => ({ data: { user: { pullRequests: {
-      nodes: [{ number: 1, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } }],
+    graphql: async () => ({ data: { repository: { pullRequests: {
+      nodes: [
+        { number: 1, author: { databaseId: '42', login: 'github-login' } },
+        { number: 2, body: 'Moved from [GitLab !42](https://gitlab.com/x) by [manual-gitlab](https://gitlab.com/manual-gitlab)' },
+      ],
       pageInfo: { hasNextPage: false, endCursor: null },
     } } } }),
-    get: async (path) => decodeURIComponent(path).includes('Moved from') ? { total_count: 1, items: [
-      { number: 2, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !42](https://gitlab.com/x) by [manual-gitlab](https://gitlab.com/manual-gitlab)' },
-    ] } : { total_count: 0, items: [] },
+    get: async (path) => path.startsWith('/repos/') ? [
+      { number: 1, user: { id: 42, login: 'github-login' }, merged_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' },
+      { number: 2, body: 'Moved from [GitLab !42](https://gitlab.com/x) by [manual-gitlab](https://gitlab.com/manual-gitlab)', merged_at: '2026-12-02T00:00:00Z', updated_at: '2026-12-02T00:00:00Z' },
+    ] : [],
   };
   const identity = { id: '42', login: 'github-login' };
   assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', identity, 'manual-gitlab'), 2);
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', identity, ['horizon'], 'manual-gitlab'), 2);
   const rest = {
     graphql: async () => { throw new Error('GraphQL unavailable'); },
-    get: async (path) => decodeURIComponent(path).includes('author:github-login') ? { total_count: 1, items: [] } : { total_count: 1, items: [
-      { number: 2, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !42](https://gitlab.com/x) by [manual-gitlab](https://gitlab.com/manual-gitlab)' },
-    ] },
+    get: async (path) => path.startsWith('/repos/') ? [
+      { number: 1, user: { id: 42, login: 'github-login' }, merged_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' },
+      { number: 2, body: 'Moved from [GitLab !42](https://gitlab.com/x) by [manual-gitlab](https://gitlab.com/manual-gitlab)', merged_at: '2026-12-02T00:00:00Z', updated_at: '2026-12-02T00:00:00Z' },
+    ] : [],
   };
   assert.equal(await kit.mergedCount(rest, 'horizon-rust', 'horizon', identity, 'manual-gitlab'), 2);
 });
 
-test('direct user GraphQL history counts Horizon merges missing from the search index', async () => {
+test('direct repository GraphQL history counts Horizon merges missing from the search index', async () => {
   const history = {
     SkyeSlav: [
-      { number: 19487, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
-      { number: 19476, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
-      { number: 1159, repository: { name: 'horizon-mods', isPrivate: false, owner: { login: 'horizon-rust' } } },
+      { number: 19487, author: { databaseId: '13040310', login: 'SkyeSlav' } },
+      { number: 19476, author: { databaseId: '13040310', login: 'SkyeSlav' } },
     ],
     d3xc0: [
-      { number: 5770, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
-      { number: 11348, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+      { number: 5770, author: { databaseId: '136307382', login: 'd3xc0' } },
+      { number: 11348, author: { databaseId: '136307382', login: 'd3xc0' } },
     ],
+    CocofireHD: Array.from({ length: 57 }, (_, i) => ({ number: 20000 + i, author: { databaseId: 'coco-id', login: 'CocofireHD' } })),
   };
   const gh = {
-    graphql: async (query, variables) => ({ data: { user: { pullRequests: { nodes: history[variables.login], pageInfo: { hasNextPage: false, endCursor: null } } } } }),
+    graphql: async (query, variables) => ({ data: { repository: { pullRequests: { nodes: variables.repo === 'horizon' ? (variables.cursor ? [] : [...history.SkyeSlav, ...history.d3xc0, ...history.CocofireHD]) : [], pageInfo: { hasNextPage: false, endCursor: null } } } } }),
     get: async () => ({ total_count: 0, items: [] }),
   };
-  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'skye', login: 'SkyeSlav' }, ['horizon']), 2);
-  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'd3', login: 'd3xc0' }, ['horizon']), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: '13040310', login: 'SkyeSlav' }, ['horizon']), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: '136307382', login: 'd3xc0' }, ['horizon']), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'coco-id', login: 'CocofireHD' }, ['horizon']), 57);
 });
 
-test('a moved-credit search rate limit does not discard direct GraphQL history', async () => {
+test('a broken search endpoint does not affect direct GraphQL history', async () => {
   const gh = {
-    graphql: async () => ({ data: { user: { pullRequests: {
-      nodes: [{ number: 19487, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } }],
+    graphql: async () => ({ data: { repository: { pullRequests: {
+      nodes: [{ number: 19487, author: { databaseId: '13040310', login: 'SkyeSlav' } }],
       pageInfo: { hasNextPage: false, endCursor: null },
     } } } }),
-    get: async () => { throw new Error('GitHub GET /search/issues: HTTP 403 {"message":"rate limit exceeded"}'); },
+    get: async (path) => { if (path.includes('/search/')) throw new Error('search must not be called'); return []; },
   };
-  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'skye', login: 'SkyeSlav' }, ['horizon']), 1);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: '13040310', login: 'SkyeSlav' }, ['horizon']), 1);
 });
 
 test('native GitLab merges count only the frozen non-imported snapshot', () => {
@@ -168,7 +191,7 @@ test('native GitLab merges count only the frozen non-imported snapshot', () => {
 });
 
 test('GitLab-only identities use native merges without entering GitHub counting', async () => {
-  const gh = { graphql: async () => { throw new Error('GitHub should not be queried'); }, get: async () => { throw new Error('GitHub should not be queried'); } };
+  const gh = { graphql: async () => { throw new Error('GraphQL unavailable'); }, get: async (path) => path.startsWith('/repos/') ? [] : [] };
   assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', null, 'pzsolt245'), 2);
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', null, ['horizon'], 'pzsolt245'), 2);
 });
@@ -310,63 +333,37 @@ test('a climb is announced; a first record or the same rank is not', () => {
   assert.equal(kit.climbed(RANKS, { key: null }, RANKS[1]), true);
 });
 
-test('the public count fallback searches Horizon repositories and moved-credit bodies', async () => {
-  const gh = fakeGh({ '/search/issues': { total_count: 7 } });
-  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana'), 7);
-  assert.equal(gh.calls.length, 2, 'the fallback also checks moved-credit bodies');
-  assert.match(decodeURIComponent(gh.calls[0]), /q=repo:horizon-rust\/horizon is:public is:pr is:merged author:ana/);
-  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'x y'), 0, 'a bad login is never searched');
-  assert.equal(gh.calls.length, 2);
-});
-
-test('the REST fallback deduplicates moved PRs already returned by the author search', async () => {
+test('the public count reads every configured repository and deduplicates moved GitLab credits', async () => {
   const gh = {
     get: async (path) => {
-      const query = decodeURIComponent(path);
-      if (query.includes('author:ana')) return { total_count: 2, items: [
-        { number: 10, repository_url: 'https://api.github.com/repos/horizon-rust/horizon' },
-        { number: 11, repository_url: 'https://api.github.com/repos/horizon-rust/horizon' },
-      ] };
-      return { total_count: 2, items: [
-        { number: 10, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !10](https://gitlab.com/x) by [ana](https://gitlab.com/ana)' },
-        { number: 12, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !12](https://gitlab.com/x) by [ana](https://gitlab.com/ana)' },
-      ] };
+      if (!path.startsWith('/repos/')) throw new Error('search must not be called');
+      const repo = path.split('/')[4];
+      return repo === 'horizon' ? [
+        { number: 10, user: { login: 'ana' }, body: 'Moved from [GitLab !10](https://gitlab.com/x) by [ana](https://gitlab.com/ana)', merged_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' },
+        { number: 12, body: 'Moved from [GitLab !12](https://gitlab.com/x) by [ana](https://gitlab.com/ana)', merged_at: '2026-12-02T00:00:00Z', updated_at: '2026-12-02T00:00:00Z' },
+      ] : [
+        { number: 10, body: 'Moved from [GitLab !10](https://gitlab.com/x) by [ana](https://gitlab.com/ana)', merged_at: '2026-12-03T00:00:00Z', updated_at: '2026-12-03T00:00:00Z' },
+        { number: 20, user: { login: 'ana' }, merged_at: '2026-12-04T00:00:00Z', updated_at: '2026-12-04T00:00:00Z' },
+      ];
     },
   };
-  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'ana'), 3);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana', ['horizon', 'kira']), 3);
 });
 
-test('the GraphQL fallback searches only the configured rank repositories', async () => {
+test('repository GraphQL history is paged once and reused for multiple members', async () => {
   const calls = [];
-  const gh = { get: async (path) => { calls.push(decodeURIComponent(path)); return { total_count: 2, items: [] }; } };
-  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana', ['horizon', 'kira']), 4);
-  assert.ok(calls.some((q) => q.includes('repo:horizon-rust/horizon is:public')));
-  assert.ok(calls.some((q) => q.includes('repo:horizon-rust/kira is:public')));
-  assert.ok(calls.every((q) => !q.includes('org:horizon-rust is:public is:pr is:merged author:ana')));
-});
-
-test('the default GraphQL rank scope is Horizon only', async () => {
+  const first = Array.from({ length: 100 }, (_, i) => ({ number: i + 1, author: { databaseId: 'other', login: 'other' } }));
+  const second = [{ number: 101, author: { databaseId: '13040310', login: 'SkyeSlav' } }];
   const gh = {
-    graphql: async () => ({ data: { user: { pullRequests: {
-      nodes: [
-        { number: 1, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
-        { number: 2, repository: { name: 'horizon-mods', isPrivate: false, owner: { login: 'horizon-rust' } } },
-      ],
-      pageInfo: { hasNextPage: false, endCursor: null },
-    } } } }),
-    get: async () => ({ total_count: 0, items: [] }),
+    graphql: async (query, variables) => {
+      calls.push(variables);
+      const page = variables.cursor ? second : first;
+      return { data: { repository: { pullRequests: { nodes: page, pageInfo: { hasNextPage: !variables.cursor, endCursor: 'page-2' } } } } };
+    },
   };
-  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana'), 1);
-});
-
-test('moved-credit search reads every result page up to the API limit', async () => {
-  const gh = { get: async (path) => {
-    const page = Number(path.match(/(?:[?&])page=(\d+)/)?.[1] ?? 0);
-    if (!page) return { total_count: 0, items: [] };
-    const start = (page - 1) * 100;
-    return { total_count: 150, items: Array.from({ length: page === 1 ? 100 : 50 }, (_, i) => ({ number: start + i + 1, body: 'Moved from [GitLab !1](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)', repository_url: 'https://api.github.com/repos/horizon-rust/horizon' })) };
-  } };
-  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'Ana'), 150);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: '13040310', login: 'SkyeSlav' }, ['horizon']), 1);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'other', login: 'other' }, ['horizon']), 100);
+  assert.equal(calls.length, 2, 'the second member reuses the repository backfill');
 });
 
 test('the rank roles go right above the given role, in order, and only the roles that move are sent', () => {
