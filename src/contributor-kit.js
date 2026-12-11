@@ -466,7 +466,7 @@ export const COUNTED = 'merged pull requests in Horizon core repositories, summe
 const plural = (n) => `${n} merged pull request${n === 1 ? '' : 's'}`;
 
 // One line in #contributors, no ping.
-export const rankUpLine = (id, rank, count) => `${rank.name.split(' ')[0]} <@${id}> reached **${rank.name}**: ${plural(count)} in Horizon.`;
+export const rankUpLine = (id, rank, count) => `${rank.name.split(' ')[0]} <@${id}> reached **${rank.name}**: ${plural(count)} in Horizon core repositories.`;
 
 // /rank's contributor part. `entry`: { login, count, at } or null; `verified`: the member's GitHub is proved.
 export function rankText(ranks, { login = null, verified = false, entry = null, rank = null } = {}) {

@@ -98,7 +98,7 @@ test('climbing: the new rank replaces the old one, one line in #contributors wit
   assert.equal(has('a', 'iron'), false);
   assert.equal(has('a', 'contributor'), true, 'the base stays');
   assert.equal(lines.length, 2);
-  assert.match(lines[1].content, /<@a> reached \*\*🥇 Gold\*\*: 41 merged pull requests/);
+  assert.match(lines[1].content, /<@a> reached \*\*🥇 Gold\*\*: 41 merged pull requests in Horizon core repositories/);
   assert.deepEqual(lines[1].allowedMentions, { parse: [] });
   await c.sweep();
   assert.equal(lines.length, 2, 'the same rank again is not announced');
@@ -199,7 +199,7 @@ test('a change of counting rule raises people quietly: no line for a promotion c
   hub.all.cy = 41; // a real climb under the new rule is announced again
   await c.sweep();
   assert.equal(lines.length, before + 1);
-  assert.match(lines.at(-1).content, /<@c> reached \*\*🥇 Gold\*\*/);
+  assert.match(lines.at(-1).content, /<@c> reached \*\*🥇 Gold\*\*: .*Horizon core repositories/);
 });
 
 test('the rank goes with the link: roles removed, the record dropped, off the board', async () => {
