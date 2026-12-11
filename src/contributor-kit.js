@@ -231,14 +231,19 @@ async function movedSearch(gh, q) {
   const results = [];
   let page = 1;
   let total = 0;
-  do {
-    const result = await gh.get(`/search/issues?q=${q}&per_page=100&page=${page}`, { cache: false });
-    total = Number(result?.total_count) || 0;
-    const items = result?.items ?? [];
-    results.push(...items);
-    if (!items.length) break;
-    page++;
-  } while (results.length < Math.min(total, 1000) && page <= 10);
+  try {
+    do {
+      const result = await gh.get(`/search/issues?q=${q}&per_page=100&page=${page}`, { cache: false });
+      total = Number(result?.total_count) || 0;
+      const items = result?.items ?? [];
+      results.push(...items);
+      if (!items.length) break;
+      page++;
+    } while (results.length < Math.min(total, 1000) && page <= 10);
+  } catch (e) {
+    if (/HTTP (403|422)\b/.test(e?.message ?? '')) return [];
+    throw e;
+  }
   return results;
 }
 

@@ -148,6 +148,17 @@ test('direct user GraphQL history counts Horizon merges missing from the search 
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'd3', login: 'd3xc0' }, ['horizon']), 2);
 });
 
+test('a moved-credit search rate limit does not discard direct GraphQL history', async () => {
+  const gh = {
+    graphql: async () => ({ data: { user: { pullRequests: {
+      nodes: [{ number: 19487, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } }],
+      pageInfo: { hasNextPage: false, endCursor: null },
+    } } } }),
+    get: async () => { throw new Error('GitHub GET /search/issues: HTTP 403 {"message":"rate limit exceeded"}'); },
+  };
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'skye', login: 'SkyeSlav' }, ['horizon']), 1);
+});
+
 test('native GitLab merges count only the frozen non-imported snapshot', () => {
   assert.equal(kit.gitlabNativeCount({ login: 'LionSpacer' }), 47);
   assert.equal(kit.gitlabNativeCount({ login: 'lionspacer' }), 47);
