@@ -127,7 +127,7 @@ const USER_NODE = `query($id: ID!) { node(id: $id) { ... on User { databaseId id
 const REPO_PULLS = `query($owner: String!, $repo: String!, $cursor: String) {
   repository(owner: $owner, name: $repo) {
     pullRequests(states: MERGED, first: 100, after: $cursor, orderBy: { field: CREATED_AT, direction: ASC }) {
-      nodes { number title url body updatedAt mergedAt author { databaseId login } mergeCommit { oid } }
+      nodes { number title url body updatedAt mergedAt author { login ... on User { databaseId } } mergeCommit { oid } }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -135,7 +135,7 @@ const REPO_PULLS = `query($owner: String!, $repo: String!, $cursor: String) {
 const REPO_PULLS_LATEST = `query($owner: String!, $repo: String!, $cursor: String) {
   repository(owner: $owner, name: $repo) {
     pullRequests(states: MERGED, first: 100, after: $cursor, orderBy: { field: UPDATED_AT, direction: DESC }) {
-      nodes { number title url body updatedAt mergedAt author { databaseId login } mergeCommit { oid } }
+      nodes { number title url body updatedAt mergedAt author { login ... on User { databaseId } } mergeCommit { oid } }
       pageInfo { hasNextPage endCursor }
     }
   }

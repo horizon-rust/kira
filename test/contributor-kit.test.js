@@ -71,6 +71,7 @@ test('renamed users use GraphQL history and takeover credit, deduped by PR numbe
   const calls = [];
   const gh = {
     graphql: async (query, variables) => {
+      assert.match(query, /author \{ login \.\.\. on User \{ databaseId \} \}/, 'repository author IDs use the User inline fragment');
       calls.push(['graphql', variables]);
       if (variables.owner) return { data: { repository: { pullRequests: {
         nodes: [
