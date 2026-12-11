@@ -219,13 +219,32 @@ test('a climb is announced; a first record or the same rank is not', () => {
   assert.equal(kit.climbed(RANKS, { key: null }, RANKS[1]), true);
 });
 
-test('the public count is one org-wide search restricted to public repos', async () => {
+test('the public count fallback searches Horizon repositories and moved-credit bodies', async () => {
   const gh = fakeGh({ '/search/issues': { total_count: 7 } });
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana'), 7);
-  assert.equal(gh.calls.length, 1);
-  assert.match(decodeURIComponent(gh.calls[0]), /q=org:horizon-rust is:public is:pr is:merged author:ana/);
+  assert.equal(gh.calls.length, 2, 'the fallback also checks moved-credit bodies');
+  assert.match(decodeURIComponent(gh.calls[0]), /q=repo:horizon-rust\/horizon is:public is:pr is:merged author:ana/);
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'x y'), 0, 'a bad login is never searched');
-  assert.equal(gh.calls.length, 1);
+  assert.equal(gh.calls.length, 2);
+});
+
+test('the GraphQL fallback searches only the configured rank repositories', async () => {
+  const calls = [];
+  const gh = { get: async (path) => { calls.push(decodeURIComponent(path)); return { total_count: 2, items: [] }; } };
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana', ['horizon', 'kira']), 4);
+  assert.ok(calls.some((q) => q.includes('repo:horizon-rust/horizon is:public')));
+  assert.ok(calls.some((q) => q.includes('repo:horizon-rust/kira is:public')));
+  assert.ok(calls.every((q) => !q.includes('org:horizon-rust is:public is:pr is:merged author:ana')));
+});
+
+test('moved-credit search reads every result page up to the API limit', async () => {
+  const gh = { get: async (path) => {
+    const page = Number(path.match(/(?:[?&])page=(\d+)/)?.[1] ?? 0);
+    if (!page) return { total_count: 0, items: [] };
+    const start = (page - 1) * 100;
+    return { total_count: 150, items: Array.from({ length: page === 1 ? 100 : 50 }, (_, i) => ({ number: start + i + 1, body: 'Moved from [GitLab !1](https://gitlab.com/x) by [LionSpacer](https://gitlab.com/LionSpacer)', repository_url: 'https://api.github.com/repos/horizon-rust/horizon' })) };
+  } };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'LionSpacer'), 150);
 });
 
 test('the rank roles go right above the given role, in order, and only the roles that move are sent', () => {

@@ -24,7 +24,7 @@ export const identityOf = (work, id, fixed = {}) => {
   if (!link) return null;
   if (typeof link === 'string') return { id: null, login: link };
   if (typeof link !== 'object' || typeof link.login !== 'string') return null;
-  return { id: link.id == null ? null : String(link.id), login: link.login };
+  return { id: link.id == null ? null : String(link.id), nodeId: link.nodeId ?? link.node_id ?? null, login: link.login };
 };
 export const loginOf = (work, id, fixed = {}) => identityOf(work, id, fixed)?.login ?? null;
 export const githubIdOf = (work, id, fixed = {}) => identityOf(work, id, fixed)?.id ?? null;
@@ -125,12 +125,27 @@ const USER_PULLS = `query($login: String!, $cursor: String) {
     }
   }
 }`;
+const USER_NODE = `query($id: ID!) { node(id: $id) { ... on User { databaseId id login } } }`;
 
 const MOVED_FROM_GITLAB = /^Moved from \[[^\]]+\]\([^)]*\) by \[([^\]]+)\]\([^)]*\)/i;
 export const movedAuthor = (body) => String(body ?? '').match(MOVED_FROM_GITLAB)?.[1] ?? null;
 
 const identityLogin = (identity) => typeof identity === 'string' ? identity : identity?.login;
 const identityId = (identity) => typeof identity === 'object' && identity?.id ? String(identity.id) : null;
+export const legacyNodeId = (id) => Buffer.from(`04:User${String(id)}`).toString('base64');
+
+export async function resolveGitHubIdentity(gh, identity) {
+  const id = identityId(identity);
+  if (id && gh.graphql) {
+    const result = await gh.graphql(USER_NODE, { id: identity.nodeId ?? legacyNodeId(id) });
+    const user = result?.data?.node;
+    if (user?.databaseId != null && user.login && user.id) return { id: String(user.databaseId), nodeId: user.id, login: user.login };
+  }
+  const login = identityLogin(identity);
+  if (!login) return null;
+  const user = await gh.get(`/users/${encodeURIComponent(login)}`, { person: true });
+  return user?.id != null && user.login ? { id: String(user.id), nodeId: user.node_id ?? null, login: user.login } : null;
+}
 
 // GitLab's native merges are a frozen public snapshot. Imported MRs are absent, so GitHub history and this list do
 // not count the same work twice. `manual` is the staff-only Discord-id → GitLab username link for members without a
@@ -160,10 +175,10 @@ async function graphqlPulls(gh, login) {
 
 async function movedCreditCount(gh, owner, repo, login, existing) {
   const q = encodeURIComponent(`repo:${owner}/${repo} is:public is:pr is:merged "moved this merge request from GitLab"`);
-  const result = await gh.get(`/search/issues?q=${q}&per_page=100`, { cache: false });
+  const results = await movedSearch(gh, q);
   const key = login.toLowerCase();
   let count = 0;
-  for (const item of result?.items ?? []) {
+  for (const item of results) {
     const pr = `${owner}/${repo}#${item.number}`;
     if (existing.has(pr) || movedAuthor(item.body)?.toLowerCase() !== key) continue;
     existing.add(pr);
@@ -175,10 +190,10 @@ async function movedCreditCount(gh, owner, repo, login, existing) {
 async function movedCreditCountInRepos(gh, owner, repos, login, existing) {
   const allowed = new Set(repos.map((repo) => repo.toLowerCase()));
   const q = encodeURIComponent(`org:${owner} is:public is:pr is:merged "moved this merge request from GitLab"`);
-  const result = await gh.get(`/search/issues?q=${q}&per_page=100`, { cache: false });
+  const results = await movedSearch(gh, q);
   const key = login.toLowerCase();
   let count = 0;
-  for (const item of result?.items ?? []) {
+  for (const item of results) {
     const repository = item.repository_url?.split(`/repos/${owner}/`)[1]?.split('/')[0]?.toLowerCase();
     const pr = repository && `${owner}/${repository}#${item.number}`;
     if (!repository || !allowed.has(repository) || existing.has(pr) || movedAuthor(item.body)?.toLowerCase() !== key) continue;
@@ -186,6 +201,21 @@ async function movedCreditCountInRepos(gh, owner, repos, login, existing) {
     count++;
   }
   return count;
+}
+
+async function movedSearch(gh, q) {
+  const results = [];
+  let page = 1;
+  let total = 0;
+  do {
+    const result = await gh.get(`/search/issues?q=${q}&per_page=100&page=${page}`, { cache: false });
+    total = Number(result?.total_count) || 0;
+    const items = result?.items ?? [];
+    results.push(...items);
+    if (!items.length) break;
+    page++;
+  } while (results.length < Math.min(total, 1000) && page <= 10);
+  return results;
 }
 
 async function graphqlCount(gh, owner, identity, repo = null) {
@@ -211,7 +241,9 @@ export async function mergedCount(gh, owner, repo, identity) {
   const login = identityLogin(identity);
   if (!LOGIN.test(login)) return 0;
   const counted = await graphqlCount(gh, owner, identity, repo);
-  return counted ?? searchCount(gh, `repo:${owner}/${repo}`, login);
+  if (counted != null) return counted;
+  const own = await searchCount(gh, `repo:${owner}/${repo}`, login);
+  return own + await movedCreditCount(gh, owner, repo, login, new Set());
 }
 // The same summed over the explicit public repositories that make up Horizon itself. Callers pass the list so a
 // new org repository is counted only after it is intentionally added to config.
@@ -234,7 +266,11 @@ export async function mergedPublicCount(gh, owner, identity, repos = null) {
       return count;
     }
   }
-  return searchCount(gh, `org:${owner} is:public`, login);
+  const selected = repos ?? ['horizon'];
+  let count = 0;
+  for (const repo of selected) count += await searchCount(gh, `repo:${owner}/${repo} is:public`, login);
+  count += await movedCreditCountInRepos(gh, owner, selected, login, new Set());
+  return count;
 }
 async function searchCount(gh, scope, login) {
   if (!LOGIN.test(login)) return 0;

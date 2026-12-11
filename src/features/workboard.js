@@ -64,11 +64,9 @@ export async function migrateLinks() {
   const migrated = new Set();
   for (const [discordId, value] of Object.entries(work.links)) {
     const old = typeof value === 'string' ? { login: value } : value;
-    const path = old?.id ? `/user/${encodeURIComponent(old.id)}` : old?.login ? `/users/${encodeURIComponent(old.login)}` : null;
-    if (!path) continue;
-    const account = await gh.get(path, { person: true }).catch(() => null);
+    const account = await ckit.resolveGitHubIdentity(gh, old).catch(() => null);
     if (!account?.id || !account.login) continue;
-    const identity = { id: String(account.id), login: account.login };
+    const identity = { id: String(account.id), ...(account.nodeId ? { nodeId: account.nodeId } : {}), login: account.login };
     if (JSON.stringify(value) !== JSON.stringify(identity)) { work.links[discordId] = identity; changed = true; migrated.add(discordId); }
     const proof = work.verified?.[discordId];
     const proved = typeof proof === 'string' ? proof.toLowerCase() === String(old.login ?? '').toLowerCase() : proof?.id && String(proof.id) === identity.id;
@@ -489,8 +487,16 @@ export const handlers = {
     }).map(([id]) => id);
     for (const id of dropped) delete work.links[id];
     const current = identityOf(target.id);
-    const changed = current?.id && githubId ? String(current.id) !== githubId : current?.login?.toLowerCase() !== ghUser.login.toLowerCase();
-    work.links[target.id] = githubId ? { id: githubId, login: ghUser.login } : { login: ghUser.login };
+    const sameAccount = !!(current?.id && githubId && String(current.id) === githubId);
+    const renamed = sameAccount && current.login.toLowerCase() !== ghUser.login.toLowerCase();
+    const changed = sameAccount ? false : current?.login?.toLowerCase() !== ghUser.login.toLowerCase();
+    work.links[target.id] = githubId ? { id: githubId, ...(ghUser.node_id ? { nodeId: ghUser.node_id } : {}), login: ghUser.login } : { login: ghUser.login };
+    if (renamed) {
+      const proof = work.verified?.[target.id];
+      if ((proof?.id && String(proof.id) === githubId) || (typeof proof === 'string' && proof.toLowerCase() === current.login.toLowerCase())) work.verified[target.id] = { id: githubId, ...(ghUser.node_id ? { nodeId: ghUser.node_id } : {}), login: ghUser.login };
+      const rank = work.ranks?.[target.id];
+      if (rank?.login?.toLowerCase() === current.login.toLowerCase()) rank.login = ghUser.login;
+    }
     // Only the member decides whether the pair is public (a mod linking someone else never turns it on).
     const credit = target.id === i.user.id ? i.options.getBoolean('credit') : null;
     work.credit ??= {};
@@ -498,6 +504,7 @@ export const handlers = {
     else if (credit === false || target.id !== i.user.id) delete work.credit[target.id];
     save();
     for (const id of changed ? [target.id, ...dropped] : dropped) await contributors.relinked(id);
+    if (renamed) await contributors.syncMember(target.id);
     refreshSoon();
     const shown = work.credit[target.id] ? ` It shows on the hub's contributors page (\`/link-github ${ghUser.login} credit:False\` hides it).` : target.id === i.user.id ? ` To be credited on the hub's contributors page with both names: \`/link-github ${ghUser.login} credit:True\`.` : '';
     const more = target.id === i.user.id ? await contributors.linkNote(target.id).catch(() => '') : '';
