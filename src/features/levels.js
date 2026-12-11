@@ -17,11 +17,11 @@ const noXp = new Set(LEVELS.noXp.map((k) => state.channels[k]));
 // Gives the role of the highest level tier reached and, at a level-up, takes the other level roles. One request per
 // role: roles.remove([...]) writes the whole role list from the member cache, which roles.add() doesn't update, so it
 // took the new role away again (2026-12-08: lvl 10 added, then removed with lvl 5). Roles Kira can't edit (above its
-// own, or no Manage Roles) are skipped, so a missing permission doesn't fail a request on every message.
+// own, no Manage Roles, or deleted) are skipped, so they don't fail a request on every message.
 async function syncLevelRole(member, level, levelUp) {
   const earned = LEVEL_ROLES.filter((r) => r.level <= level).at(-1);
   if (!earned || !state.roles[earned.key]) return earned;
-  const editable = (id) => member.guild?.roles.cache.get(id)?.editable !== false;
+  const editable = (id) => !member.guild || member.guild.roles.cache.get(id)?.editable === true;
   const id = state.roles[earned.key];
   if (!member.roles.cache.has(id) && editable(id)) await member.roles.add(id, `level ${level}`).catch(console.error);
   if (!levelUp) return earned;
