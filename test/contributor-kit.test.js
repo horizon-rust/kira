@@ -121,6 +121,26 @@ test('manual GitLab usernames receive moved-credit matching beside a GitHub iden
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', identity, ['horizon'], 'manual-gitlab'), 2);
 });
 
+test('direct user GraphQL history counts Horizon merges missing from the search index', async () => {
+  const history = {
+    SkyeSlav: [
+      { number: 19487, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+      { number: 19476, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+      { number: 1159, repository: { name: 'horizon-mods', isPrivate: false, owner: { login: 'horizon-rust' } } },
+    ],
+    d3xc0: [
+      { number: 5770, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+      { number: 11348, repository: { name: 'horizon', isPrivate: false, owner: { login: 'horizon-rust' } } },
+    ],
+  };
+  const gh = {
+    graphql: async (query, variables) => ({ data: { user: { pullRequests: { nodes: history[variables.login], pageInfo: { hasNextPage: false, endCursor: null } } } } }),
+    get: async () => ({ total_count: 0, items: [] }),
+  };
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'skye', login: 'SkyeSlav' }, ['horizon']), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'd3', login: 'd3xc0' }, ['horizon']), 2);
+});
+
 test('native GitLab merges count only the frozen non-imported snapshot', () => {
   assert.equal(kit.gitlabNativeCount({ login: 'LionSpacer' }), 47);
   assert.equal(kit.gitlabNativeCount({ login: 'lionspacer' }), 47);
