@@ -14,16 +14,20 @@ export function levelOf(xp) {
 }
 const noXp = new Set(LEVELS.noXp.map((k) => state.channels[k]));
 
-// Gives the role of the highest level tier reached and takes the lower ones. One request per role: roles.remove([...])
-// writes the whole role list from the member cache, which roles.add() doesn't update, so it took the new role away
-// again (2026-12-08: lvl 10 added, then removed with lvl 5).
-async function syncLevelRole(member, level) {
+// Gives the role of the highest level tier reached and, at a level-up, takes the other level roles. One request per
+// role: roles.remove([...]) writes the whole role list from the member cache, which roles.add() doesn't update, so it
+// took the new role away again (2026-12-08: lvl 10 added, then removed with lvl 5). Roles Kira can't edit (above its
+// own, or no Manage Roles) are skipped, so a missing permission doesn't fail a request on every message.
+async function syncLevelRole(member, level, levelUp) {
   const earned = LEVEL_ROLES.filter((r) => r.level <= level).at(-1);
   if (!earned || !state.roles[earned.key]) return earned;
-  if (!member.roles.cache.has(state.roles[earned.key])) await member.roles.add(state.roles[earned.key], `level ${level}`).catch(console.error);
+  const editable = (id) => member.guild?.roles.cache.get(id)?.editable !== false;
+  const id = state.roles[earned.key];
+  if (!member.roles.cache.has(id) && editable(id)) await member.roles.add(id, `level ${level}`).catch(console.error);
+  if (!levelUp) return earned;
   for (const r of LEVEL_ROLES) {
-    const id = state.roles[r.key];
-    if (r !== earned && id && member.roles.cache.has(id)) await member.roles.remove(id, 'new level role').catch(console.error);
+    const other = state.roles[r.key];
+    if (r !== earned && other && member.roles.cache.has(other) && editable(other)) await member.roles.remove(other, 'new level role').catch(console.error);
   }
   return earned;
 }
@@ -35,7 +39,7 @@ async function grant(member, amount, where) {
   const after = levelOf(me.xp).level;
   saveSoon();
   // Every grant checks the role, so a member who lost it (left and came back, an old bug) gets it back.
-  const earned = await syncLevelRole(member, after);
+  const earned = await syncLevelRole(member, after, after > before);
   if (after <= before) return;
   const reward = earned && earned.level === after ? ` and the **${earned.name}** role` : '';
   await (channel('botcommands') ?? where)?.send({ content: `🎉 <@${member.id}> reached **level ${after}**${reward}!`, allowedMentions: { parse: [] } }).catch(() => {});
