@@ -98,6 +98,14 @@ test('GraphQL failures fall back to REST counts', async () => {
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', 'ana', ['horizon']), 2);
 });
 
+test('GitHub identity migration falls back to REST when GraphQL identity lookup fails', async () => {
+  const gh = {
+    graphql: async () => { throw new Error('GitHub GraphQL HTTP 401'); },
+    get: async (path) => path === '/users/Detimes' ? { id: '165512828', node_id: 'U_rest', login: 'LionSpacer' } : null,
+  };
+  assert.deepEqual(await kit.resolveGitHubIdentity(gh, { id: '165512828', login: 'Detimes' }), { id: '165512828', nodeId: 'U_rest', login: 'LionSpacer' });
+});
+
 test('native GitLab merges count only the frozen non-imported snapshot', () => {
   assert.equal(kit.gitlabNativeCount({ login: 'LionSpacer' }), 47);
   assert.equal(kit.gitlabNativeCount({ login: 'lionspacer' }), 47);

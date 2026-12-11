@@ -144,9 +144,11 @@ export const legacyNodeId = (id) => Buffer.from(`04:User${String(id)}`).toString
 export async function resolveGitHubIdentity(gh, identity) {
   const id = identityId(identity);
   if (id && gh.graphql) {
-    const result = await gh.graphql(USER_NODE, { id: identity.nodeId ?? legacyNodeId(id) });
-    const user = result?.data?.node;
-    if (user?.databaseId != null && user.login && user.id) return { id: String(user.databaseId), nodeId: user.id, login: user.login };
+    try {
+      const result = await gh.graphql(USER_NODE, { id: identity.nodeId ?? legacyNodeId(id) });
+      const user = result?.data?.node;
+      if (user?.databaseId != null && user.login && user.id) return { id: String(user.databaseId), nodeId: user.id, login: user.login };
+    } catch { /* use the REST lookup below */ }
   }
   const login = identityLogin(identity);
   if (!login) return null;
