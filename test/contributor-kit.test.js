@@ -119,6 +119,13 @@ test('manual GitLab usernames receive moved-credit matching beside a GitHub iden
   const identity = { id: '42', login: 'github-login' };
   assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', identity, 'manual-gitlab'), 2);
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', identity, ['horizon'], 'manual-gitlab'), 2);
+  const rest = {
+    graphql: async () => { throw new Error('GraphQL unavailable'); },
+    get: async (path) => decodeURIComponent(path).includes('author:github-login') ? { total_count: 1, items: [] } : { total_count: 1, items: [
+      { number: 2, repository_url: 'https://api.github.com/repos/horizon-rust/horizon', body: 'Moved from [GitLab !42](https://gitlab.com/x) by [manual-gitlab](https://gitlab.com/manual-gitlab)' },
+    ] },
+  };
+  assert.equal(await kit.mergedCount(rest, 'horizon-rust', 'horizon', identity, 'manual-gitlab'), 2);
 });
 
 test('direct user GraphQL history counts Horizon merges missing from the search index', async () => {

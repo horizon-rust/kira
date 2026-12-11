@@ -268,7 +268,7 @@ export async function mergedCount(gh, owner, repo, identity, manualGitlab = null
   if (counted != null) return counted;
   const seen = new Set();
   const own = await searchCount(gh, `repo:${owner}/${repo}`, login, seen);
-  const moved = await movedCreditCount(gh, owner, repo, login, seen);
+  const moved = await movedCreditCount(gh, owner, repo, manualGitlab ?? login, seen);
   return own + moved + gitlabNativeCount(identity, manualGitlab, seen);
 }
 // The same summed over the explicit public repositories that make up Horizon itself. Callers pass the list so a
