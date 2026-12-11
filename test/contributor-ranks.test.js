@@ -10,6 +10,7 @@ import { Collection, MessageFlags } from 'discord.js';
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-ranks-')), 'state.json');
 process.env.GITHUB_TOKEN = 'test-token-not-used';
 const { GUILD_ID, CONTRIBUTORS } = await import('../src/config.js');
+CONTRIBUTORS.rankRepos = ['horizon'];
 CONTRIBUTORS.searchPaceMs = 0;
 const core = await import('../src/core.js');
 const c = await import('../src/features/contributors.js');
@@ -52,7 +53,7 @@ c._test.setGitHub({
     const q = decodeURIComponent(path);
     const login = q.match(/author:([\w-]+)/)?.[1];
     queries.push(q);
-    if (login) return { total_count: (q.includes('org:horizon-rust is:public') ? hub.all : hub.horizon)[login] ?? 0 };
+    if (login) return { total_count: (q.includes('is:public') ? hub.all : hub.horizon)[login] ?? 0 };
     return null;
   },
   write: async () => ({}),
@@ -176,7 +177,7 @@ test('the ranks count every PUBLIC repo of the org in one search; the base role 
   member('d'); verify('d', 'dee'); hub.horizon.dee = 0;
   await c.sweep(); // dee has no role yet: the base role is decided by the horizon-only search
   const q = queries.filter((x) => x.includes('author:ana') || x.includes('author:dee')).map((x) => x.replace(/^.*q=/, ''));
-  assert.ok(q.some((x) => /^org:horizon-rust is:public is:pr is:merged author:ana/.test(x)), q.join('\n'));
+  assert.ok(q.some((x) => /^repo:horizon-rust\/horizon is:public is:pr is:merged author:ana/.test(x)), q.join('\n'));
   assert.ok(q.some((x) => /^repo:horizon-rust\/horizon is:pr is:merged author:dee/.test(x)), 'the base role: horizon only');
   assert.ok(queries.every((x) => !/org:horizon-rust is:pr/.test(x)), 'never a bare org: (it counts private repos)');
 });
