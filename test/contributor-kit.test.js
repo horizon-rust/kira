@@ -61,8 +61,8 @@ test('merged pull requests: 0 and 3, counted from the repository history without
     ] : [];
   } };
   assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', 'ana-gh'), 3);
-  assert.equal(calls.length, 1);
-  assert.match(calls[0], /\/repos\/horizon-rust\/horizon\/pulls/);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /\/repos\/horizon-rust\/horizon\/pulls/);
   assert.equal(await kit.mergedCount({ get: async (path) => path.startsWith('/repos/') ? [] : [] }, 'o', 'r', 'ana'), 0);
   assert.equal(await kit.mergedCount(gh, 'o', 'r', 'x y'), 0);
 });
@@ -164,12 +164,22 @@ test('direct repository GraphQL history counts Horizon merges missing from the s
     CocofireHD: Array.from({ length: 57 }, (_, i) => ({ number: 20000 + i, author: { databaseId: 'coco-id', login: 'CocofireHD' } })),
   };
   const gh = {
-    graphql: async (query, variables) => ({ data: { repository: { pullRequests: { nodes: variables.repo === 'horizon' ? (variables.cursor ? [] : [...history.SkyeSlav, ...history.d3xc0, ...history.CocofireHD]) : [], pageInfo: { hasNextPage: false, endCursor: null } } } } }),
+        graphql: async (query, variables) => ({ data: { repository: { isPrivate: false, pullRequests: { nodes: variables.repo === 'horizon' ? (variables.cursor ? [] : [...history.SkyeSlav, ...history.d3xc0, ...history.CocofireHD]) : [], pageInfo: { hasNextPage: false, endCursor: null } } } } }),
     get: async () => ({ total_count: 0, items: [] }),
   };
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: '13040310', login: 'SkyeSlav' }, ['horizon']), 2);
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: '136307382', login: 'd3xc0' }, ['horizon']), 2);
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'coco-id', login: 'CocofireHD' }, ['horizon']), 57);
+});
+
+test('private configured repositories are excluded from the public count', async () => {
+  const gh = {
+    graphql: async (query, variables) => ({ data: { repository: {
+      isPrivate: variables.repo === 'kira',
+      pullRequests: { nodes: [{ number: 1, author: { databaseId: 'ana-id', login: 'ana' } }], pageInfo: { hasNextPage: false, endCursor: null } },
+    } } }),
+  };
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', { id: 'ana-id', login: 'ana' }, ['horizon', 'kira']), 1);
 });
 
 test('a broken search endpoint does not affect direct GraphQL history', async () => {
@@ -193,6 +203,12 @@ test('native GitLab merges count only the frozen non-imported snapshot', () => {
 
 test('GitLab-only identities use native merges without entering GitHub counting', async () => {
   const gh = { graphql: async () => { throw new Error('GraphQL unavailable'); }, get: async (path) => path.startsWith('/repos/') ? [] : [] };
+  assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', null, 'pzsolt245'), 2);
+  assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', null, ['horizon'], 'pzsolt245'), 2);
+});
+
+test('GitLab-only identities keep their native count during a complete GitHub outage', async () => {
+  const gh = { graphql: async () => { throw new Error('GraphQL unavailable'); }, get: async () => { throw new Error('GitHub unavailable'); } };
   assert.equal(await kit.mergedCount(gh, 'horizon-rust', 'horizon', null, 'pzsolt245'), 2);
   assert.equal(await kit.mergedPublicCount(gh, 'horizon-rust', null, ['horizon'], 'pzsolt245'), 2);
 });

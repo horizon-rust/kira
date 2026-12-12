@@ -126,6 +126,7 @@ export async function codeIsPublished(gh, login, code, pub = publicGet) {
 const USER_NODE = `query($id: ID!) { node(id: $id) { ... on User { databaseId id login } } }`;
 const REPO_PULLS = `query($owner: String!, $repo: String!, $cursor: String) {
   repository(owner: $owner, name: $repo) {
+    isPrivate
     pullRequests(states: MERGED, first: 100, after: $cursor, orderBy: { field: CREATED_AT, direction: ASC }) {
       nodes { number title url body updatedAt mergedAt author { login ... on User { databaseId } } mergeCommit { oid } }
       pageInfo { hasNextPage endCursor }
@@ -134,6 +135,7 @@ const REPO_PULLS = `query($owner: String!, $repo: String!, $cursor: String) {
 }`;
 const REPO_PULLS_LATEST = `query($owner: String!, $repo: String!, $cursor: String) {
   repository(owner: $owner, name: $repo) {
+    isPrivate
     pullRequests(states: MERGED, first: 100, after: $cursor, orderBy: { field: UPDATED_AT, direction: DESC }) {
       nodes { number title url body updatedAt mergedAt author { login ... on User { databaseId } } mergeCommit { oid } }
       pageInfo { hasNextPage endCursor }
@@ -242,7 +244,9 @@ async function graphqlRepository(gh, owner, repo, existing) {
   do {
     const result = await gh.graphql(existing ? REPO_PULLS_LATEST : REPO_PULLS, { owner, repo, cursor });
     if (result?.errors?.length) throw new Error(result.errors.map((e) => e.message).join('; '));
-    const connection = result?.data?.repository?.pullRequests;
+    const repository = result?.data?.repository;
+    if (repository?.isPrivate === true) return reindexRepository(new Map());
+    const connection = repository?.pullRequests;
     if (!connection) throw new Error(`GitHub returned no merged pull requests for ${owner}/${repo}`);
     const rows = connection.nodes ?? [];
     addPulls({ pulls }, rows);
@@ -260,6 +264,8 @@ async function graphqlRepository(gh, owner, repo, existing) {
 }
 
 async function restRepository(gh, owner, repo, existing) {
+  const repository = await gh.get(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, { cache: false });
+  if (repository?.private === true) return reindexRepository(new Map());
   const pulls = new Map(existing?.pulls ?? []);
   let page = 1;
   let done = false;
@@ -345,7 +351,7 @@ export async function mergedEvidence(gh, owner, repo, identity, manualGitlab = n
 export async function mergedCount(gh, owner, repo, identity, manualGitlab = null) {
   const login = identityLogin(identity);
   if (login && !LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
-  if (!login && !manualGitlab) return 0;
+  if (!login) return gitlabNativeCount(identity, manualGitlab);
   const seen = new Set();
   const own = await repositoryCount(gh, owner, repo, identity, manualGitlab, seen);
   if (own == null) throw new Error(`GitHub merged history unavailable for ${owner}/${repo}`);
@@ -357,7 +363,7 @@ export async function mergedPublicCount(gh, owner, identity, repos = null, manua
   const login = identityLogin(identity);
   const selected = [...new Set((repos ?? ['horizon']).map((repo) => repo.toLowerCase()))];
   if (login && !LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
-  if (!login && !manualGitlab) return 0;
+  if (!login) return gitlabNativeCount(identity, manualGitlab);
   const seen = new Set();
   let count = 0;
   for (const repo of selected) {
