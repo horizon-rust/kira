@@ -123,15 +123,25 @@ export async function codeIsPublished(gh, login, code, pub = publicGet) {
 
 // ── Merged pull requests ─────────────────────────────────────────────────────
 
-const USER_PULLS = `query($login: String!, $cursor: String) {
-  user(login: $login) {
+const USER_NODE = `query($id: ID!) { node(id: $id) { ... on User { databaseId id login } } }`;
+const REPO_PULLS = `query($owner: String!, $repo: String!, $cursor: String) {
+  repository(owner: $owner, name: $repo) {
+    isPrivate
     pullRequests(states: MERGED, first: 100, after: $cursor, orderBy: { field: CREATED_AT, direction: ASC }) {
-      nodes { id number mergeCommit { oid } repository { name isPrivate owner { login } } }
+      nodes { number title url body updatedAt mergedAt author { login ... on User { databaseId } } mergeCommit { oid } }
       pageInfo { hasNextPage endCursor }
     }
   }
 }`;
-const USER_NODE = `query($id: ID!) { node(id: $id) { ... on User { databaseId id login } } }`;
+const REPO_PULLS_LATEST = `query($owner: String!, $repo: String!, $cursor: String) {
+  repository(owner: $owner, name: $repo) {
+    isPrivate
+    pullRequests(states: MERGED, first: 100, after: $cursor, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes { number title url body updatedAt mergedAt author { login ... on User { databaseId } } mergeCommit { oid } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`;
 
 const MOVED_FROM_GITLAB = /^Moved from \[GitLab !(\d+)\]\([^)]*\) by \[([^\]]+)\]\([^)]*\)/i;
 export const movedGitlabIid = (body) => String(body ?? '').match(MOVED_FROM_GITLAB)?.[1] ?? null;
@@ -173,157 +183,196 @@ export const gitlabNativeCount = (identity, manual = null, existing = null) => {
   return count;
 };
 
-async function graphqlPulls(gh, login) {
-  if (!gh.graphql || !LOGIN.test(login)) return null;
-  const pulls = [];
-  let cursor = null;
-  try {
-    for (;;) {
-      const result = await gh.graphql(USER_PULLS, { login, cursor });
-      if (result?.errors?.length) throw new Error(result.errors.map((e) => e.message).join('; '));
-      const connection = result?.data?.user?.pullRequests;
-      if (!connection) return null;
-      pulls.push(...(connection.nodes ?? []));
-      if (!connection.pageInfo?.hasNextPage) return pulls;
-      cursor = connection.pageInfo.endCursor;
-      if (!cursor) return pulls;
+let repositoryCache = new WeakMap();
+const REPO_CACHE_MS = 5 * 60_000;
+
+export const clearRepositoryHistoryCache = () => { repositoryCache = new WeakMap(); };
+
+const pullTime = (pull) => pull.mergedAt ?? pull.merged_at ?? pull.updatedAt ?? pull.updated_at ?? '';
+const pullUpdatedTime = (pull) => pull.updatedAt ?? pull.updated_at ?? pullTime(pull);
+const pullMergeSha = (pull) => pull.mergeCommit?.oid ?? pull.merge_commit_sha ?? null;
+const repositoryPath = (owner, repo, { latest = false, page = 1 } = {}) =>
+  `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=closed&per_page=100&sort=${latest ? 'updated' : 'created'}&direction=${latest ? 'desc' : 'asc'}&page=${page}`;
+
+function repositoryEntry(gh, owner, repo) {
+  let cache = repositoryCache.get(gh);
+  if (!cache) { cache = new Map(); repositoryCache.set(gh, cache); }
+  const key = `${owner.toLowerCase()}/${repo.toLowerCase()}`;
+  const existing = cache.get(key);
+  if (existing && Date.now() - existing.checkedAt < REPO_CACHE_MS) return { cache, key, existing };
+  return { cache, key, existing };
+}
+
+function reindexRepository(pulls) {
+  const byAuthor = new Map();
+  const countByAuthor = new Map();
+  let latest = '';
+  let latestUpdated = '';
+  for (const pull of pulls.values()) {
+    const time = pullTime(pull);
+    if (time > latest) latest = time;
+    const updated = pullUpdatedTime(pull);
+    if (updated > latestUpdated) latestUpdated = updated;
+    const author = pull.author ?? pull.user;
+    const keys = [
+      author?.databaseId != null ? `id:${author.databaseId}` : author?.id != null ? `id:${author.id}` : null,
+      author?.login ? `login:${author.login.toLowerCase()}` : null,
+    ].filter(Boolean);
+    for (const key of keys) {
+      const authored = byAuthor.get(key) ?? [];
+      authored.push(pull);
+      byAuthor.set(key, authored);
+      countByAuthor.set(key, (countByAuthor.get(key) ?? 0) + 1);
     }
-  } catch {
-    return null;
+  }
+  return { pulls, byAuthor, countByAuthor, latest, latestUpdated };
+}
+
+function addPulls(entry, rows) {
+  for (const pull of rows ?? []) {
+    if ((pull.mergedAt ?? pull.merged_at) === null) continue;
+    if (pull.number != null) entry.pulls.set(String(pull.number), pull);
   }
 }
 
-async function movedCreditCount(gh, owner, repo, login, existing) {
-  const q = encodeURIComponent(`repo:${owner}/${repo} is:public is:pr is:merged "Moved from [GitLab"`);
-  const results = await movedSearch(gh, q);
-  const key = login.toLowerCase();
-  let count = 0;
-  for (const item of results) {
-    const pr = `${owner}/${repo}#${item.number}`.toLowerCase();
-    const iid = movedGitlabIid(item.body);
-    if (existing.has(pr) || (iid && existing.has(`gitlab:${iid}`)) || movedAuthor(item.body)?.toLowerCase() !== key) continue;
-    existing.add(pr);
-    if (iid) existing.add(`gitlab:${iid}`);
-    count++;
-  }
-  return count;
-}
-
-async function movedCreditCountInRepos(gh, owner, repos, login, existing) {
-  const allowed = new Set(repos.map((repo) => repo.toLowerCase()));
-  const q = encodeURIComponent(`org:${owner} is:public is:pr is:merged "Moved from [GitLab"`);
-  const results = await movedSearch(gh, q);
-  const key = login.toLowerCase();
-  let count = 0;
-  for (const item of results) {
-    const repository = item.repository_url?.split(`/repos/${owner}/`)[1]?.split('/')[0]?.toLowerCase();
-    const pr = repository && `${owner}/${repository}#${item.number}`.toLowerCase();
-    const iid = movedGitlabIid(item.body);
-    if (!repository || !allowed.has(repository) || existing.has(pr) || (iid && existing.has(`gitlab:${iid}`)) || movedAuthor(item.body)?.toLowerCase() !== key) continue;
-    existing.add(pr);
-    if (iid) existing.add(`gitlab:${iid}`);
-    count++;
-  }
-  return count;
-}
-
-async function movedSearch(gh, q) {
-  const results = [];
-  let page = 1;
-  let total = 0;
+async function graphqlRepository(gh, owner, repo, existing) {
+  if (!gh.graphql) throw new Error('GitHub GraphQL is unavailable');
+  const pulls = new Map(existing?.pulls ?? []);
+  let cursor = null;
+  let pages = 0;
+  let done = false;
   do {
-    const result = await gh.get(`/search/issues?q=${q}&per_page=100&page=${page}`, { cache: false });
-    total = Number(result?.total_count) || 0;
-    const items = result?.items ?? [];
-    results.push(...items);
-    if (!items.length) break;
+    const result = await gh.graphql(existing ? REPO_PULLS_LATEST : REPO_PULLS, { owner, repo, cursor });
+    if (result?.errors?.length) throw new Error(result.errors.map((e) => e.message).join('; '));
+    const repository = result?.data?.repository;
+    if (repository?.isPrivate === true) return reindexRepository(new Map());
+    const connection = repository?.pullRequests;
+    if (!connection) throw new Error(`GitHub returned no merged pull requests for ${owner}/${repo}`);
+    const rows = connection.nodes ?? [];
+    addPulls({ pulls }, rows);
+    pages++;
+    if (!existing) {
+      if (!connection.pageInfo?.hasNextPage || !connection.pageInfo.endCursor) done = true;
+    } else {
+      const oldLatest = existing.latestUpdated ?? existing.latest;
+      const older = oldLatest && rows.length > 0 && rows.every((pull) => pullUpdatedTime(pull) < oldLatest);
+      if (older || !connection.pageInfo?.hasNextPage || !connection.pageInfo.endCursor) done = true;
+    }
+    if (!done) cursor = connection.pageInfo.endCursor;
+  } while (!done);
+  return reindexRepository(pulls);
+}
+
+async function restRepository(gh, owner, repo, existing) {
+  const repository = await gh.get(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, { cache: false });
+  if (repository?.private === true) return reindexRepository(new Map());
+  const pulls = new Map(existing?.pulls ?? []);
+  let page = 1;
+  let done = false;
+  do {
+    const rows = await gh.get(repositoryPath(owner, repo, { latest: !!existing, page }), { cache: false });
+    if (!Array.isArray(rows)) throw new Error(`GitHub returned no pull requests for ${owner}/${repo}`);
+    addPulls({ pulls }, rows);
+    const oldLatest = existing?.latestUpdated ?? existing?.latest;
+    const older = oldLatest && rows.length > 0 && rows.every((pull) => pullUpdatedTime(pull) < oldLatest);
+    done = !rows.length || (existing && older) || rows.length < 100;
     page++;
-  } while (results.length < Math.min(total, 1000) && page <= 10);
-  return results;
+  } while (!done);
+  return reindexRepository(pulls);
 }
 
-async function graphqlCount(gh, owner, identity, repo = null, manualGitlab = null) {
-  const login = identityLogin(identity);
-  const pulls = await graphqlPulls(gh, login);
-  if (!pulls) return null;
-  const seen = new Set();
-  let count = 0;
-  for (const pull of pulls) {
-    const repository = pull.repository;
-    if (repository?.isPrivate || repository?.owner?.login?.toLowerCase() !== owner.toLowerCase()) continue;
-    if (repo && repository.name !== repo) continue;
-    const key = `${repository.owner.login}/${repository.name}#${pull.number}`.toLowerCase();
-    if (!seen.has(key)) { seen.add(key); if (pull.mergeCommit?.oid) seen.add(`sha:${pull.mergeCommit.oid.toLowerCase()}`); count++; }
+async function repositoryHistory(gh, owner, repo) {
+  const { cache, key, existing } = repositoryEntry(gh, owner, repo);
+  if (existing && Date.now() - existing.checkedAt < REPO_CACHE_MS) return existing;
+  let index;
+  try {
+    index = await graphqlRepository(gh, owner, repo, existing);
+  } catch (graphqlError) {
+    try {
+      index = await restRepository(gh, owner, repo, existing);
+    } catch (restError) {
+      if (existing) return existing;
+      throw new Error(`GitHub merged history unavailable for ${owner}/${repo}: ${restError.message}`, { cause: graphqlError });
+    }
   }
-  count += await movedCreditCount(gh, owner, repo ?? 'horizon', manualGitlab ?? login, seen);
-  return count + gitlabNativeCount(identity, manualGitlab, seen);
+  const stored = { ...index, checkedAt: Date.now() };
+  cache.set(key, stored);
+  return stored;
 }
 
-// How many pull requests by `identity` were merged in owner/repo. GraphQL follows renamed users,
-// while the search fallback keeps old test servers and anonymous deployments working.
+async function repositoryCount(gh, owner, repo, identity, manualGitlab, existing) {
+  const history = await repositoryHistory(gh, owner, repo).catch(() => null);
+  if (!history) return null;
+  const login = identityLogin(identity);
+  const movedLogin = manualGitlab ?? login;
+  let count = 0;
+  const authorKey = identityId(identity) ? `id:${identityId(identity)}` : login ? `login:${login.toLowerCase()}` : null;
+  const own = authorKey && history.countByAuthor.get(authorKey) ? history.byAuthor.get(authorKey) : [];
+  const candidates = new Set([...own, ...[...history.pulls.values()].filter((pull) => movedAuthor(pull.body)?.toLowerCase() === movedLogin?.toLowerCase())]);
+  for (const pull of candidates) {
+    const key = `${owner}/${repo}#${pull.number}`.toLowerCase();
+    const iid = movedGitlabIid(pull.body);
+    const isOwn = own.includes(pull);
+    const isMoved = movedAuthor(pull.body)?.toLowerCase() === movedLogin?.toLowerCase();
+    if ((!isOwn && !isMoved) || existing.has(key) || (iid && existing.has(`gitlab:${iid}`))) continue;
+    existing.add(key);
+    const mergeSha = pullMergeSha(pull);
+    if (mergeSha) existing.add(`sha:${mergeSha.toLowerCase()}`);
+    if (iid) existing.add(`gitlab:${iid}`);
+    count++;
+  }
+  return count;
+}
+
+// The application dashboard shows a few matching GitHub PRs as evidence. It uses the same repository history as
+// the contributor count so the evidence follows numeric identities and moved GitLab credits too.
+export async function mergedEvidence(gh, owner, repo, identity, manualGitlab = null, limit = 10) {
+  const history = await repositoryHistory(gh, owner, repo);
+  const login = identityLogin(identity);
+  const movedLogin = manualGitlab ?? login;
+  const authorKey = identityId(identity) ? `id:${identityId(identity)}` : login ? `login:${login.toLowerCase()}` : null;
+  const own = authorKey ? history.byAuthor.get(authorKey) ?? [] : [];
+  const candidates = [...new Set([...own, ...[...history.pulls.values()].filter((pull) => movedAuthor(pull.body)?.toLowerCase() === movedLogin?.toLowerCase())])];
+  const seen = new Set();
+  return candidates
+    .sort((a, b) => pullTime(b).localeCompare(pullTime(a)))
+    .filter((pull) => {
+      const key = `${owner}/${repo}#${pull.number}`.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, limit)
+    .map((pull) => ({ number: pull.number, title: String(pull.title ?? '').slice(0, 200), url: pull.url ?? pull.html_url ?? null }));
+}
+
+// How many pull requests by `identity` were merged in owner/repo. The repository history is read directly,
+// because GitHub's search index can omit old or restored pull requests.
 export async function mergedCount(gh, owner, repo, identity, manualGitlab = null) {
   const login = identityLogin(identity);
-  if (!login || !LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
-  const counted = await graphqlCount(gh, owner, identity, repo, manualGitlab);
-  if (counted != null) return counted;
+  if (login && !LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
+  if (!login) return gitlabNativeCount(identity, manualGitlab);
   const seen = new Set();
-  const own = await searchCount(gh, `repo:${owner}/${repo}`, login, seen);
-  const moved = await movedCreditCount(gh, owner, repo, manualGitlab ?? login, seen);
-  return own + moved + gitlabNativeCount(identity, manualGitlab, seen);
+  const own = await repositoryCount(gh, owner, repo, identity, manualGitlab, seen);
+  if (own == null) throw new Error(`GitHub merged history unavailable for ${owner}/${repo}`);
+  return own + gitlabNativeCount(identity, manualGitlab, seen);
 }
 // The same summed over the explicit public repositories that make up Horizon itself. Callers pass the list so a
 // new org repository is counted only after it is intentionally added to config.
 export async function mergedPublicCount(gh, owner, identity, repos = null, manualGitlab = null) {
   const login = identityLogin(identity);
   const selected = [...new Set((repos ?? ['horizon']).map((repo) => repo.toLowerCase()))];
-  if (!login || !LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
-  if (gh.graphql) {
-    const pulls = await graphqlPulls(gh, login);
-    if (pulls) {
-      const allowed = new Set(selected);
-      const seen = new Set();
-      let count = 0;
-      for (const pull of pulls) {
-        const repository = pull.repository;
-        if (repository?.isPrivate || repository?.owner?.login?.toLowerCase() !== owner.toLowerCase() || (allowed && !allowed.has(repository.name.toLowerCase()))) continue;
-        const key = `${repository.owner.login}/${repository.name}#${pull.number}`.toLowerCase();
-        if (!seen.has(key)) { seen.add(key); if (pull.mergeCommit?.oid) seen.add(`sha:${pull.mergeCommit.oid.toLowerCase()}`); count++; }
-      }
-      count += await movedCreditCountInRepos(gh, owner, selected, manualGitlab ?? login, seen);
-      return count + gitlabNativeCount(identity, manualGitlab, seen);
-    }
-  }
+  if (login && !LOGIN.test(login)) return gitlabNativeCount(identity, manualGitlab);
+  if (!login) return gitlabNativeCount(identity, manualGitlab);
   const seen = new Set();
   let count = 0;
-  for (const repo of selected) count += await searchCount(gh, `repo:${owner}/${repo} is:public`, login, seen);
-  count += await movedCreditCountInRepos(gh, owner, selected, manualGitlab ?? login, seen);
+  for (const repo of selected) {
+    const part = await repositoryCount(gh, owner, repo, identity, manualGitlab, seen);
+    if (part == null) throw new Error(`GitHub merged history unavailable for ${owner}/${repo}`);
+    count += part;
+  }
   return count + gitlabNativeCount(identity, manualGitlab, seen);
 }
-async function searchCount(gh, scope, login, existing = null) {
-  if (!LOGIN.test(login)) return 0;
-  const q = encodeURIComponent(`${scope} is:pr is:merged author:${login}`);
-  const perPage = existing ? 100 : 1;
-  const found = await gh.get(`/search/issues?q=${q}&per_page=${perPage}${existing ? '&page=1' : ''}`);
-  if (existing) {
-    const repoScope = scope.match(/(?:^|\s)repo:([^\s]+)/)?.[1]?.toLowerCase();
-    const add = (items) => {
-      for (const item of items ?? []) {
-        const repository = item.repository_url?.match(/\/repos\/([^/]+\/[^/]+)$/)?.[1]?.toLowerCase() ?? repoScope;
-        if (repository && item.number != null) existing.add(`${repository}#${item.number}`);
-        const iid = movedGitlabIid(item.body);
-        if (iid) existing.add(`gitlab:${iid}`);
-      }
-    };
-    add(found?.items);
-    const total = Number(found?.total_count) || 0;
-    for (let page = 2; page <= 10 && (page - 1) * 100 < Math.min(total, 1000); page++) {
-      const next = await gh.get(`/search/issues?q=${q}&per_page=100&page=${page}`, { cache: false });
-      add(next?.items);
-    }
-  }
-  return Number(found?.total_count) || 0;
-}
-
 // Every distinct GitHub login that has a merged pull request in owner/repo, bots left out. The search API shows only
 // the first 1000 results of a query, so the merge dates are split into windows (halved while one holds more than 1000).
 export async function mergedAuthors(gh, owner, repo, { today = new Date(), sleep = async () => {}, paceMs = 0 } = {}) {

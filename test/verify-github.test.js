@@ -15,6 +15,7 @@ CONTRIBUTORS.protectedMembers.rdbtid = 'rdbtCVS';
 const TRUSTED = Object.keys(CONTRIBUTORS.protectedMembers);
 const core = await import('../src/core.js');
 const c = await import('../src/features/contributors.js');
+const kit = await import('../src/contributor-kit.js');
 
 // A server with members; a member has roles, can be DMed and has permissions.
 const sent = { contributors: [], announcements: [], dms: [] };
@@ -42,6 +43,16 @@ c._test.setGitHub({
   get: async (path) => {
     if (hub.down) throw new Error('HTTP 500');
     if (path === '/repos/horizon-rust/horizon') return { created_at: new Date().toISOString() };
+    if (path.startsWith('/repos/horizon-rust/horizon/pulls?')) {
+      return Object.entries(hub.merged).flatMap(([login, count], memberIndex) => Array.from({ length: count }, (_, n) => ({
+        number: memberIndex * 1000 + n + 1,
+        user: { id: login === 'id-gh' ? '9009' : login, login },
+        merged_at: `2026-12-${String((n % 9) + 1).padStart(2, '0')}T00:00:00Z`,
+        updated_at: `2026-12-${String((n % 9) + 1).padStart(2, '0')}T00:00:00Z`,
+        title: `PR ${n + 1}`,
+        html_url: `https://github.com/horizon-rust/horizon/pull/${n + 1}`,
+      })));
+    }
     if (decodeURIComponent(path).includes('merged:')) return { total_count: hub.authors.length, items: hub.authors.map((login) => ({ user: { login } })) };
     const user = path.match(/^\/users\/([^/?]+)$/)?.[1];
     if (user) return { login: user, bio: hub.bio[user] ?? '' };
@@ -52,6 +63,7 @@ c._test.setGitHub({
   },
   write: async () => ({}),
 });
+test.afterEach(() => kit.clearRepositoryHistoryCache());
 const work = c._test.work;
 work.links ??= {};
 

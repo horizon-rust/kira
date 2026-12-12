@@ -493,4 +493,4 @@ export function setup() {
   });
 }
 
-export const _test = { work, RANKS, setGitHub: (g) => { gh = g; } };
+export const _test = { work, RANKS, setGitHub: (g) => { gh = g; }, clearGitHubHistory: kit.clearRepositoryHistoryCache };
