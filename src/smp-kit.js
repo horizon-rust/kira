@@ -6,7 +6,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 
 export const FILES = new Set(['market.json', 'economy.json']);
-export const MAX_BYTES = 8 * 1024 * 1024;
+export const MAX_BYTES = 32 * 1024 * 1024;
 
 // A document the mod wrote: schema 1 and a time; anything else is refused.
 export function valid(doc) {

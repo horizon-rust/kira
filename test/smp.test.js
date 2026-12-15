@@ -70,6 +70,11 @@ test('smp: the routes take the server\'s page with its token and serve it as sen
   // Gzipped, as the server sends it; a bomb that unpacks past the limit is refused.
   assert.equal((await call('POST /smp/ingest/market.json', { body: page({ n: 3, generated: 1_900_000_000_000 }), auth: 'Bearer tok-123', gzip: true })).status, 200);
   assert.equal(JSON.parse((await call('GET /smp/market.json')).body).n, 3);
+  // Multi-week market.json snapshots exceed the old 8 MiB cap; gzipped payloads up to 32 MiB are accepted.
+  assert.equal(MAX_BYTES, 32 * 1024 * 1024);
+  const largePage = `${page({ n: 4, generated: 1_900_000_060_000 })}${' '.repeat(9 * 1024 * 1024)}`;
+  assert.equal((await call('POST /smp/ingest/market.json', { body: largePage, auth: 'Bearer tok-123', gzip: true })).status, 200);
+  assert.equal(JSON.parse((await call('GET /smp/market.json')).body).n, 4);
   assert.equal((await call('POST /smp/ingest/market.json', { body: ' '.repeat(MAX_BYTES + 10), auth: 'Bearer tok-123', gzip: true })).status, 413);
   assert.equal((await call('POST /smp/ingest/market.json', { body: 'not gzip', auth: 'Bearer tok-123' , gzip: false })).status, 400);
   assert.ok(!routes['POST /smp/ingest/server.toml'] && !routes['GET /smp/ingest/market.json']);
