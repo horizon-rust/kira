@@ -48,24 +48,34 @@ export function channelData({ spec, cat, ch, state, overwrites, existing = [], q
 
 // Onboarding PUT replaces the whole document. GET nests each option's emoji.
 // Preserve the live prompts and their IDs so existing members keep their answers.
+export const TRANSLATOR_ONBOARDING = {
+  emoji: '🌐',
+  title: 'New strings to translate',
+  description: 'Pinged in #translations when new strings land on Crowdin (at most weekly)',
+};
 export const hasOnboarding = (current) => current.enabled || current.prompts.length > 0 || current.default_channel_ids.length > 0;
 export function onboardingBody(state, id, current, guildId = GUILD_ID) {
+  const c = state.channels ?? {}, r = state.roles ?? {};
+  const option = (emoji, title, description, roles, channels) => ({ id: id(), emoji_name: emoji, title, description, role_ids: roles.filter(Boolean), channel_ids: channels.filter(Boolean) });
   if (current && hasOnboarding(current)) {
-    const prompts = current.prompts.map(({ options, ...prompt }) => ({
-      ...prompt,
-      options: options.filter((o) => !(guildId === HORIZON_GUILD_ID && prompt.title === 'Want to be pinged?' && o.title === 'New videos')).map(({ emoji, ...option }) => {
-        if (emoji) Object.assign(option, { emoji_id: emoji.id, emoji_name: emoji.name, emoji_animated: emoji.animated });
-        if (option.channel_ids.includes(FORMER_HORIZON_CHAT_ID)) {
-          if (state.channels.general !== GENERAL_CHAT_ID) throw new Error('Onboarding needs the recorded general-chat channel to redirect horizon-chat');
-          option.channel_ids = [...new Set(option.channel_ids.map((v) => v === FORMER_HORIZON_CHAT_ID ? state.channels.general : v))];
+    const translatorRole = r.translator;
+    const hasTranslator = !!translatorRole && current.prompts.some((p) => p.options.some((o) => o.role_ids?.includes(translatorRole)));
+    const prompts = current.prompts.map(({ options, ...prompt }) => {
+      const nextOptions = options.filter((o) => !(guildId === HORIZON_GUILD_ID && prompt.title === 'Want to be pinged?' && o.title === 'New videos')).map(({ emoji, ...opt }) => {
+        if (emoji) Object.assign(opt, { emoji_id: emoji.id, emoji_name: emoji.name, emoji_animated: emoji.animated });
+        if (opt.channel_ids.includes(FORMER_HORIZON_CHAT_ID)) {
+          if (c.general !== GENERAL_CHAT_ID) throw new Error('Onboarding needs the recorded general-chat channel to redirect horizon-chat');
+          opt.channel_ids = [...new Set(opt.channel_ids.map((v) => v === FORMER_HORIZON_CHAT_ID ? c.general : v))];
         }
-        return option;
-      }),
-    }));
+        return opt;
+      });
+      if (translatorRole && !hasTranslator && prompt.title === 'Want to be pinged?') {
+        nextOptions.push(option(TRANSLATOR_ONBOARDING.emoji, TRANSLATOR_ONBOARDING.title, TRANSLATOR_ONBOARDING.description, [translatorRole], [c.translations]));
+      }
+      return { ...prompt, options: nextOptions };
+    });
     return { enabled: current.enabled, mode: current.mode, prompts, default_channel_ids: current.default_channel_ids.filter((v) => !RETIRED_DEFAULT_IDS.includes(v)) };
   }
-  const c = state.channels, r = state.roles;
-  const option = (emoji, title, description, roles, channels) => ({ id: id(), emoji_name: emoji, title, description, role_ids: roles.filter(Boolean), channel_ids: channels.filter(Boolean) });
   return {
     enabled: true,
     mode: 0,
@@ -89,14 +99,15 @@ export function onboardingBody(state, id, current, guildId = GUILD_ID) {
         options: [
           option('📣', 'Big news', 'Major Horizon announcements', [r.horizon], []),
           option('📦', 'Every release', 'Each new Horizon version', [r.releases], []),
+          option(TRANSLATOR_ONBOARDING.emoji, TRANSLATOR_ONBOARDING.title, TRANSLATOR_ONBOARDING.description, [r.translator], [c.translations]),
         ],
       },
     ],
   };
 }
 // The channel and role keys the Onboarding names: all must resolve before it is sent.
-export const ONBOARDING_CHANNELS = [...new Set([...DEFAULT_CHANNELS, 'welcome', 'horizonsupport', 'showcase', 'horizonbugs', 'releases', 'horizonideas', 'updates', 'contributors', 'general', 'announcements'])];
-export const ONBOARDING_ROLES = ['modder', 'horizon', 'releases'];
+export const ONBOARDING_CHANNELS = [...new Set([...DEFAULT_CHANNELS, 'welcome', 'horizonsupport', 'showcase', 'horizonbugs', 'releases', 'horizonideas', 'updates', 'contributors', 'general', 'announcements', 'translations'])];
+export const ONBOARDING_ROLES = ['modder', 'horizon', 'releases', 'translator'];
 
 // Kira's own messages, in the order setup posts them: { key (state.messages), channel (LAYOUT key), payload, pin }.
 // The forum guides ("How to post here") are threads, listed by forumGuides().

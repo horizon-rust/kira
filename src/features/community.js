@@ -33,7 +33,7 @@ export const commands = [
 
 const linksEmbed = () => new EmbedBuilder().setColor(COLOR).setTitle('🌅 Horizon').setDescription([
   `🌐 Website: ${LINKS.horizonSite}`, `🧭 The hub (roadmap, kanban, journal, how to help): ${LINKS.hub}`, `⬇️ Launcher: ${LINKS.horizonLauncher}`, `💻 Code: ${LINKS.horizon}`,
-  `🐛 Issues: ${LINKS.horizonIssues}`, `🔀 Pull requests: ${LINKS.horizonPulls}`,
+  `🐛 Issues: ${LINKS.horizonIssues}`, `🔀 Pull requests: ${LINKS.horizonPulls}`, `🌐 Translations (Crowdin): ${LINKS.crowdin}`,
   state.invite ? `💬 This server: https://discord.gg/${state.invite}` : null,
 ].filter(Boolean).join('\n'));
 

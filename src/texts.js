@@ -43,27 +43,27 @@ export const faqMessages = (state) => [[FAQ, '❓ FAQ'], [FAQ_MORE, '❓ More qu
   embeds: [new EmbedBuilder().setColor(COLOR).setTitle(title).setDescription(linkify(list.map(([q, a]) => `**${q}**\n${a}`).join('\n\n'), state))],
 }));
 
-// 🎬 Videos has no button since 2026-11-22 (the role and old buttons still work: features/community.js onButton).
-const ROWS = [['horizon', 'releases', 'modder']];
-
-// The "pick your roles" message in #start-here: one toggle button per self role.
+// The "pick your roles" message in #start-here: one toggle button per self role, five buttons per row.
 export function rolesMessage(state = { channels: {} }) {
-  const spec = (key) => ROLES.find((r) => r.key === key);
+  const selfRoles = ROLES.filter((r) => r.self);
+  const rows = [];
+  for (let i = 0; i < selfRoles.length; i += 5) {
+    rows.push(new ActionRowBuilder().addComponents(selfRoles.slice(i, i + 5).map((r) => {
+      const [emoji, ...rest] = r.name.split(' ');
+      return new ButtonBuilder().setCustomId(`role:${r.key}`).setStyle(ButtonStyle.Secondary).setEmoji(emoji).setLabel(r.label ?? rest.join(' '));
+    })));
+  }
   return {
     embeds: [new EmbedBuilder().setColor(COLOR).setTitle('🎭 Pick your roles').setDescription(linkify([
       'Click a button to add the role, click it again to remove it. Only you see the answer.',
       '',
-      '**Pings**: 📣 big Horizon news · 📦 every new version',
+      '**Pings**: 📣 big Horizon news · 📦 every new version · 🌐 new strings on Crowdin (#translations, at most weekly)',
       '**What you do**: 🧩 you make or use Horizon mods',
       '**🛠️ Contributor** is not a button: it comes by itself with a merged pull request in Horizon. `/link-github`, then `/verify-github`; it opens #contributors.',
       '',
       'Level roles (lvl 5, 10, 20, 30, 50) come by themselves: talk, and hang out in voice. `/rank` shows yours.',
     ].join('\n'), state))],
-    components: ROWS.map((row) => new ActionRowBuilder().addComponents(row.map((key) => {
-      const r = spec(key);
-      const [emoji, ...rest] = r.name.split(' ');
-      return new ButtonBuilder().setCustomId(`role:${key}`).setStyle(ButtonStyle.Secondary).setEmoji(emoji).setLabel(r.label ?? rest.join(' '));
-    }))),
+    components: rows,
   };
 }
 

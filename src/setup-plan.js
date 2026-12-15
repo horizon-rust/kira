@@ -14,7 +14,7 @@ import { overwrites as permissionOverwrites } from './permissions.js';
 import { findChannel, findCategory, syncedKeepChild, layoutOps, rolesOps, restOverwrites, trustedChannels } from './layout-diff.js';
 import { checkedEntries } from './decisions-kit.js';
 import * as modTiers from './mod-tiers-kit.js';
-import { channelData, hasOnboarding, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, textPosts, forumGuides, TYPES } from './setup-steps.js';
+import { channelData, hasOnboarding, onboardingBody, ONBOARDING_CHANNELS, ONBOARDING_ROLES, TRANSLATOR_ONBOARDING, textPosts, forumGuides, TYPES } from './setup-steps.js';
 import { channelTopic, howToPost } from './texts.js';
 
 export const STEPS = ['texts', 'onboarding', 'layout', 'seats', 'role-definitions', 'migration'];
@@ -323,6 +323,8 @@ async function planOnboarding(ctx) {
     const noRole = ONBOARDING_ROLES.filter((k) => !ctx.state.roles?.[k]);
     if (noRole.length) throw new Refused(`the Onboarding names roles Kira has no id for: ${noRole.join(', ')}`);
     checkRoleIds(ctx, ONBOARDING_ROLES, 'the Onboarding');
+  } else if (ctx.state.roles?.translator) {
+    checkRoleIds(ctx, ['translator'], 'the Onboarding');
   }
   let n = 0;
   const want = onboardingBody({ channels: resolved, roles: ctx.state.roles }, () => String(1n << 40n | BigInt(n++)), current, ctx.guildId);
@@ -333,10 +335,15 @@ async function planOnboarding(ctx) {
     ...[...have].filter((id) => !wanted.has(id)).map((id) => `default channel − ${name(id)}`),
   ];
   if (hasOnboarding(current)) {
+    const translatorRole = ctx.state.roles?.translator;
+    const hasTranslator = !!translatorRole && current.prompts.some((p) => p.options.some((o) => o.role_ids?.includes(translatorRole)));
     for (const prompt of current.prompts) {
       for (const option of prompt.options) {
         if (ctx.guildId === HORIZON_GUILD_ID && prompt.title === 'Want to be pinged?' && option.title === 'New videos') lines.push('remove "New videos" from "Want to be pinged?"');
         else if (option.channel_ids.includes(FORMER_HORIZON_CHAT_ID)) lines.push(`"${prompt.title}" → "${option.title}": redirect horizon-chat to general-chat`);
+      }
+      if (translatorRole && !hasTranslator && prompt.title === 'Want to be pinged?') {
+        lines.push(`add "${TRANSLATOR_ONBOARDING.title}" to "Want to be pinged?"`);
       }
     }
   } else {
