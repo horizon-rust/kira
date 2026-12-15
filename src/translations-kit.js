@@ -14,6 +14,7 @@ export const TRANSLATOR_COLOR = 0x2ecc71;
 export const SETTLE_MS = 15 * 60_000;
 export const COOLDOWN_MS = 7 * 24 * 3600_000;
 export const MANUAL_COOLDOWN_MS = 24 * 3600_000;
+export const ANNOUNCE_PING_COOLDOWN_MS = 6 * 3600_000;
 export const BATCH_THRESHOLD = 20;
 export const LONG_TAIL_THRESHOLD = 5;
 export const LONG_TAIL_MS = 14 * 24 * 3600_000;

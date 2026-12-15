@@ -54,8 +54,9 @@ export function overwrites(ids, spec, staffCategory, { existing, mods } = {}) {
     if (existing) return [...posting, ...restOverwrites(existing).filter((o) => o.type === OverwriteType.Member)];
     ow.push(...posting);
     if (owner && !spec.staffPost) ow.push({ id: owner, type: OverwriteType.Member, allow: [P.SendMessages] });
-  } else if (spec.key === 'translations' && lead) {
-    ow.splice(0, 1, role(lead, { allow: leadPermissions }));
+  } else if (spec.key === 'translations') {
+    ow[0] = { ...ow[0], allow: [...ow[0].allow, P.MentionEveryone] };
+    if (lead) ow.push(role(lead, { allow: leadPermissions }));
   } else if (Object.hasOwn(LANGUAGE_ROLES, spec.key)) {
     const language = (horizon ? LANGUAGE_ROLES : roles)[spec.key];
     // Until a copy binds a local language role, retain its current access. New channels use ordinary public access.

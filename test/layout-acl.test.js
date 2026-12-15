@@ -24,6 +24,7 @@ const LANGUAGE = {
 const role = (id, allow, deny = '0') => ({ id, type: 0, allow, deny });
 const member = (id, allow, deny = '0') => ({ id, type: 1, allow, deny });
 const bot = member(KIRA, '17197722704');
+const botMention = member(KIRA, String(17197722704n | 131072n));
 const quarantine = role(QUARANTINE, '0', '3072');
 const lead = role(LEAD, '2251816993762304');
 const byId = (list) => [...list].sort((a, b) => a.id.localeCompare(b.id));
@@ -59,7 +60,7 @@ test('both layout planners preserve the recovered language and posting ACLs and 
   const exact = {
     general: [bot, role(everyone, '0', '16384'), quarantine],
     contributors: [bot, role(everyone, '0', '377957124096'), ...[SMOD, CHIEF, TEAM, CONTRIBUTOR].map((id) => role(id, '309237647360')), quarantine],
-    translations: [lead, quarantine],
+    translations: [botMention, lead, quarantine],
   };
   for (const [key, language] of Object.entries(LANGUAGE)) {
     exact[key] = [bot, role(everyone, '0', '1024'), ...[JMOD, SMOD, TEAM, CHIEF, language].map((id) => role(id, '1024')), lead, quarantine];
@@ -109,7 +110,7 @@ test('test copies use their own language bindings and keep existing local access
   const staff = [juniormod, seniormod, team, chiefmod].map((id) => role(id, '1024'));
   assert.deepEqual(byId(acl('dutch')), byId([bot, gate, ...staff, role(dutch, '1024'), copyLead]));
   assert.ok(!aclPatches(ops).some((o) => o.id === state.channels.french), 'retain the existing public view grant');
-  assert.deepEqual(acl('translations'), [copyLead]);
+  assert.deepEqual(byId(acl('translations')), byId([botMention, copyLead]));
   const italian = ops.find((o) => o.do === 'createChannel' && o.spec === 'italian');
   assert.deepEqual(byId(italian.body.permission_overwrites), byId([bot]));
 });
@@ -221,4 +222,19 @@ test('creating a missing category moves an existing eligible child into the crea
   const out = await apply({ ...p, ops: teamOps }, ctx);
   assert.equal(out.failed, null);
   assert.deepEqual(patches, [{ route: Routes.channel(childId), body: { parent_id: newCatId } }]);
+});
+
+test('#translations overwrites keep Kira with MentionEveryone alongside lead-translations and channel mods', () => {
+  const spec = LAYOUT.flatMap((g) => g.channels).find((s) => s.key === 'translations');
+  const ow = overwrites({ everyone: HORIZON_GUILD_ID, kira: KIRA, owner: OWNER, roles: {} }, spec, false);
+  const kiraOw = ow.find((o) => o.id === KIRA);
+  assert.ok(kiraOw, 'Kira overwrite is preserved on #translations');
+  assert.ok(kiraOw.allow.includes(PermissionsBitField.Flags.MentionEveryone), 'Kira has MentionEveryone in #translations');
+  assert.ok(ow.some((o) => o.id === LEAD), 'lead-translations overwrite is included');
+  assert.ok(ow.some((o) => o.id === CHANNEL_MODS.translations[0]), 'CHANNEL_MODS.translations overwrite is included');
+
+  // Even on a test copy without a lead-translations binding, Kira still gets MentionEveryone in #translations.
+  const copyOw = overwrites({ everyone: id(99), kira: KIRA, owner: OWNER, roles: {} }, spec, false);
+  const copyKira = copyOw.find((o) => o.id === KIRA);
+  assert.ok(copyKira?.allow.includes(PermissionsBitField.Flags.MentionEveryone));
 });
