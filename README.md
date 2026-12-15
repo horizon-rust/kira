@@ -104,6 +104,10 @@ The default is no ping. Horizon Team and Council may choose Big News for #announ
 access and the role again on confirmation and allows only the selected role mention. The command posts
 in the server and returns a link. Discord's separate Publish action controls distribution to following servers.
 
+### Translations
+
+`/translations status` shows pending English strings since the last Crowdin digest (ephemeral, available to everyone). Senior staff, the Translations lead (`lead-translations`), and `#translations` channel moderators (`CHANNEL_MODS.translations`) can also run `/translations ping [note]` (24h cooldown) and `/translations announce [ping:Nobody|Translator]` (preview-and-confirm modal posted to `#translations`, 6h cooldown when pinging 🌐 Translator).
+
 ### From Discord: /kira-setup
 
 Staff run setup's steps from Discord, one step per call: `/kira-setup step:<texts|onboarding|layout|seats|role-definitions|migration>`.

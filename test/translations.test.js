@@ -428,12 +428,12 @@ test('feature: first run initializes compact baseline silently, then auto-pings 
 });
 
 test('/translations status and /translations ping: command schema, ephemeral status, staff gating, and 24h manual anti-spam guard', async () => {
-  // Verify slash command definition exposes status + ping (no top-level ManageMessages lock so anyone can use status).
+  // Verify slash command definition exposes status + ping + announce (no top-level ManageMessages lock so anyone can use status and channel mods can use ping/announce).
   assert.equal(commands.length, 1);
   const cmdJson = commands[0].toJSON();
   assert.equal(cmdJson.name, 'translations');
   assert.equal(cmdJson.default_member_permissions, undefined);
-  assert.deepEqual(cmdJson.options.map((o) => o.name), ['status', 'ping']);
+  assert.deepEqual(cmdJson.options.map((o) => o.name), ['status', 'ping', 'announce']);
 
   let clock = T0;
   let currentCatalogs = { game: makeCatalog(5, 'g'), launcher: makeCatalog(5, 'l') };
@@ -493,7 +493,7 @@ test('/translations status and /translations ping: command schema, ephemeral sta
   // Non-staff is refused for /translations ping.
   const denied = await invoke('ping', { isStaff: false, note: 'hi' });
   assert.equal(denied.replies[0].flags, MessageFlags.Ephemeral);
-  assert.match(denied.replies[0].content, /Only senior staff or the Horizon Team/);
+  assert.match(denied.replies[0].content, /Only senior staff, the Translations lead, or #translations moderators/);
   assert.equal(sent.length, 0);
 
   // Staff can send a manual ping with a note; baseline resets and audit is logged.
@@ -521,4 +521,272 @@ test('/translations status and /translations ping: command schema, ephemeral sta
   assert.equal(okAgain.deferred, true);
   assert.equal(sent.length, 2);
   assert.match(sent[1].embeds[0].toJSON().description, /Round 2/);
+});
+
+// ── canManageTranslations & /translations announce ───────────────────────────
+
+function makeMember({ id, roleIds = [], guildId = cfg.HORIZON_GUILD_ID, senior = false } = {}) {
+  return {
+    id,
+    user: { id },
+    guild: { id: guildId },
+    roles: { cache: new Map(roleIds.map((r) => [r, { id: r }])) },
+    _senior: senior,
+  };
+}
+
+test('canManageTranslations: allows Senior Staff, lead-translations, and CHANNEL_MODS.translations on Horizon only; refuses ordinary members', () => {
+  const cocoId = cfg.CHANNEL_MODS.translations[0];
+  const leadId = cfg.GOVERNANCE.roles['lead-translations'];
+  const seniorCheck = (m) => !!m?._senior;
+
+  // CHANNEL_MODS.translations (Coco) without Senior Staff -> allowed on Horizon, refused on another guild.
+  assert.equal(
+    featureTest.canManageTranslations(makeMember({ id: cocoId }), { guildId: cfg.HORIZON_GUILD_ID, roles: {}, seniorStaff: seniorCheck }),
+    true,
+  );
+  assert.equal(
+    featureTest.canManageTranslations(makeMember({ id: cocoId, guildId: '999999999999999999' }), { guildId: '999999999999999999', roles: {}, seniorStaff: seniorCheck }),
+    false,
+  );
+
+  // lead-translations role without Senior Staff -> allowed on Horizon; on another guild, only via its own state.roles binding.
+  assert.equal(
+    featureTest.canManageTranslations(makeMember({ id: '2001', roleIds: [leadId] }), { guildId: cfg.HORIZON_GUILD_ID, roles: {}, seniorStaff: seniorCheck }),
+    true,
+  );
+  assert.equal(
+    featureTest.canManageTranslations(makeMember({ id: '2001', roleIds: [leadId], guildId: '999999999999999999' }), { guildId: '999999999999999999', roles: {}, seniorStaff: seniorCheck }),
+    false,
+  );
+  assert.equal(
+    featureTest.canManageTranslations(makeMember({ id: '2001', roleIds: ['local-lead'], guildId: '999999999999999999' }), { guildId: '999999999999999999', roles: { 'lead-translations': 'local-lead' }, seniorStaff: seniorCheck }),
+    true,
+  );
+
+  // Senior staff -> allowed anywhere.
+  assert.equal(
+    featureTest.canManageTranslations(makeMember({ id: '3001', senior: true, guildId: '999999999999999999' }), { guildId: '999999999999999999', roles: {}, seniorStaff: seniorCheck }),
+    true,
+  );
+
+  // Ordinary member -> refused.
+  assert.equal(
+    featureTest.canManageTranslations(makeMember({ id: '4001' }), { guildId: cfg.HORIZON_GUILD_ID, roles: {}, seniorStaff: seniorCheck }),
+    false,
+  );
+  assert.equal(featureTest.canManageTranslations(null, { seniorStaff: seniorCheck }), false);
+});
+
+test('/translations ping: CHANNEL_MODS.translations and lead-translations can ping; missing guild role does not emit broken mention', async () => {
+  let clock = T0;
+  const cocoId = cfg.CHANNEL_MODS.translations[0];
+  const leadId = cfg.GOVERNANCE.roles['lead-translations'];
+  const ROLE_ID = '555000111222333444';
+  const store = { roles: { translator: ROLE_ID }, channels: { translations: '1569353842317856778' } };
+  const guildRoles = new Map([[ROLE_ID, { id: ROLE_ID, name: '🌐 Translator', managed: false }]]);
+  const sent = [];
+  const audits = [];
+
+  const feat = featureTest.createTranslationsFeature({
+    guildId: cfg.HORIZON_GUILD_ID,
+    store,
+    persist: () => {},
+    getChannel: () => ({
+      guild: { id: cfg.HORIZON_GUILD_ID, roles: { cache: guildRoles, fetch: async (id) => guildRoles.get(id) ?? null } },
+      send: async (p) => { sent.push(p); return { id: 'm10', url: 'https://discord.com/channels/1/2/m10' }; },
+    }),
+    getRoleId: () => store.roles.translator,
+    canPing: (member) => featureTest.canManageTranslations(member, { guildId: cfg.HORIZON_GUILD_ID, roles: store.roles, seniorStaff: () => false }),
+    fetchCatalogs: async () => ({ game: makeCatalog(3, 'g'), launcher: makeCatalog(2, 'l') }),
+    audit: async (title, desc) => { audits.push({ title, desc }); },
+    now: () => clock,
+    log: () => {},
+  });
+
+  const runPing = async (member, note = null) => {
+    const out = { replies: [], edits: [], deferred: false };
+    await feat.handlers.translations({
+      guildId: cfg.HORIZON_GUILD_ID,
+      user: { id: member.id },
+      member,
+      options: { getSubcommand: () => 'ping', getString: (k) => (k === 'note' ? note : null) },
+      reply: async (r) => out.replies.push(r),
+      deferReply: async (r) => { out.deferred = true; out.deferOpts = r; },
+      editReply: async (r) => out.edits.push(r),
+    });
+    return out;
+  };
+
+  // Ordinary member is refused.
+  const denied = await runPing(makeMember({ id: '9001' }));
+  assert.equal(denied.replies[0].flags, MessageFlags.Ephemeral);
+  assert.equal(sent.length, 0);
+
+  // Coco (CHANNEL_MODS.translations, no Senior Staff) can ping.
+  const cocoRes = await runPing(makeMember({ id: cocoId }), 'New batch!');
+  assert.equal(cocoRes.deferred, true);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].allowedMentions, { parse: [], roles: [ROLE_ID] });
+  assert.equal(audits.length, 1);
+
+  // After 24h, lead-translations can ping; if role is missing from guild, mention is safely omitted.
+  clock += 24 * HOUR;
+  guildRoles.clear();
+  const leadRes = await runPing(makeMember({ id: '9002', roleIds: [leadId] }), 'Round 2');
+  assert.equal(leadRes.deferred, true);
+  assert.equal(sent.length, 2);
+  assert.doesNotMatch(sent[1].content, /<@&/);
+  assert.deepEqual(sent[1].allowedMentions, { parse: [], roles: [] });
+});
+
+test('/translations announce: modal -> preview -> confirm flow for CHANNEL_MODS.translations & lead-translations, ping cooldown, cancel, and re-check', async () => {
+  let clock = T0;
+  const cocoId = cfg.CHANNEL_MODS.translations[0];
+  const leadId = cfg.GOVERNANCE.roles['lead-translations'];
+  const ROLE_ID = '555000111222333444';
+  const store = { roles: { translator: ROLE_ID }, channels: { translations: '1569353842317856778' } };
+  const guildRoles = new Map([[ROLE_ID, { id: ROLE_ID, name: '🌐 Translator', managed: false }]]);
+  const liveMembers = new Map([
+    [cocoId, makeMember({ id: cocoId })],
+    ['lead-user', makeMember({ id: 'lead-user', roleIds: [leadId] })],
+    ['plain-user', makeMember({ id: 'plain-user' })],
+  ]);
+  const sent = [];
+  const audits = [];
+  let saved = 0;
+
+  const guild = {
+    id: cfg.HORIZON_GUILD_ID,
+    roles: { cache: guildRoles, fetch: async (id) => guildRoles.get(id) ?? null },
+    members: { fetch: async ({ user, force }) => { assert.equal(force, true); return liveMembers.get(user) ?? null; } },
+  };
+
+  const feat = featureTest.createTranslationsFeature({
+    guildId: cfg.HORIZON_GUILD_ID,
+    store,
+    persist: () => { saved++; },
+    getChannel: () => ({
+      guild,
+      send: async (p) => { sent.push(p); return { id: `m${sent.length}`, url: `https://discord.com/channels/1/2/m${sent.length}` }; },
+    }),
+    getRoleId: () => store.roles.translator,
+    canPing: (member) => featureTest.canManageTranslations(member, { guildId: cfg.HORIZON_GUILD_ID, roles: store.roles, seniorStaff: () => false }),
+    audit: async (title, desc) => { audits.push({ title, desc }); },
+    now: () => clock,
+    log: () => {},
+  });
+
+  const makeInteraction = ({ userId, ping = null, customId, title, body, id = 'evt-1' } = {}) => {
+    const member = liveMembers.get(userId);
+    const out = { replies: [], edits: [], updates: [], modals: [], deferred: false };
+    const interaction = {
+      id,
+      guildId: cfg.HORIZON_GUILD_ID,
+      guild,
+      user: { id: userId },
+      member,
+      customId,
+      options: { getSubcommand: () => 'announce', getString: (k) => (k === 'ping' ? ping : null) },
+      fields: { getTextInputValue: (k) => (k === 'title' ? (title ?? '') : body) },
+      isModalSubmit: () => body !== undefined,
+      isButton: () => body === undefined,
+      showModal: async (m) => out.modals.push(m.toJSON()),
+      reply: async (r) => out.replies.push(r),
+      deferReply: async (r) => { out.deferred = true; out.deferOpts = r; },
+      editReply: async (r) => out.edits.push(r),
+      deferUpdate: async () => { out.deferred = true; },
+      update: async (r) => out.updates.push(r),
+    };
+    return { interaction, out };
+  };
+
+  const openAndPreview = async ({ userId, ping = null, title = '', body }) => {
+    const start = makeInteraction({ userId, ping });
+    await feat.handlers.translations(start.interaction);
+    assert.equal(start.out.modals.length, 1);
+    const form = makeInteraction({ userId, customId: start.out.modals[0].custom_id, title, body });
+    await feat.interact(form.interaction);
+    assert.equal(form.out.deferOpts?.flags, MessageFlags.Ephemeral);
+    const preview = form.out.edits.at(-1);
+    const [postId, cancelId] = preview.components[0].toJSON().components.map((b) => b.custom_id);
+    return { preview, postId, cancelId };
+  };
+
+  // 1. Ordinary member is refused.
+  const denied = makeInteraction({ userId: 'plain-user', ping: 'none' });
+  await feat.handlers.translations(denied.interaction);
+  assert.equal(denied.out.replies[0].flags, MessageFlags.Ephemeral);
+  assert.equal(denied.out.modals.length, 0);
+
+  // 2. Coco (CHANNEL_MODS.translations) posts an unpinged announcement with title + body.
+  const noPing = await openAndPreview({
+    userId: cocoId,
+    ping: 'none',
+    title: 'Crowdin glossary updated',
+    body: 'Please check the updated terms! @everyone <@&12345>',
+  });
+  assert.deepEqual(noPing.preview.allowedMentions, { parse: [] }, 'preview is always silent');
+  assert.equal(sent.length, 0, 'nothing posted before confirm');
+
+  // Another user cannot click Coco's Post button.
+  const wrongUser = makeInteraction({ userId: 'lead-user', customId: noPing.postId });
+  await feat.interact(wrongUser.interaction);
+  assert.match(wrongUser.out.replies[0].content, /expired or belongs to another person/);
+
+  // Confirming posts once (even on double-click) with empty allowedMentions.roles and logs audit.
+  const confirm1 = makeInteraction({ userId: cocoId, customId: noPing.postId, id: 'btn-1' });
+  const confirm1Dup = makeInteraction({ userId: cocoId, customId: noPing.postId, id: 'btn-2' });
+  await Promise.all([feat.interact(confirm1.interaction), feat.interact(confirm1Dup.interaction)]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].content, '**Crowdin glossary updated**\n\nPlease check the updated terms! @everyone <@&12345>');
+  assert.deepEqual(sent[0].allowedMentions, { parse: [], roles: [] });
+  assert.equal(sent[0].nonce, 'btn-1');
+  assert.equal(sent[0].enforceNonce, true);
+  assert.equal(audits.length, 1);
+  assert.match(audits[0].desc, /No ping/);
+
+  // Non-ping announcements have no long cooldown: a second one posts immediately.
+  const noPing2 = await openAndPreview({ userId: cocoId, ping: null, body: 'Quick follow-up note' });
+  await feat.interact(makeInteraction({ userId: cocoId, customId: noPing2.postId, id: 'btn-3' }).interaction);
+  assert.equal(sent.length, 2);
+
+  // 3. lead-translations posts an announcement pinging 🌐 Translator.
+  const withPing = await openAndPreview({
+    userId: 'lead-user',
+    ping: 'translator',
+    title: 'v26.3 freeze',
+    body: 'Please finish reviews by Friday! @everyone',
+  });
+  assert.match(withPing.preview.content, new RegExp(`^<@&${ROLE_ID}>\\n\\n\\*\\*v26\\.3 freeze\\*\\*`));
+  await feat.interact(makeInteraction({ userId: 'lead-user', customId: withPing.postId, id: 'btn-4' }).interaction);
+  assert.equal(sent.length, 3);
+  assert.deepEqual(sent[2].allowedMentions, { parse: [], roles: [ROLE_ID] });
+  assert.equal(store.translations.lastAnnouncePingAt, clock);
+  assert.ok(saved >= 1);
+  assert.equal(audits.length, 3);
+  assert.match(audits[2].desc, /🌐 Translator ping/);
+
+  // Ping cooldown blocks another ping announcement within 6h, while non-ping is still allowed.
+  clock += 2 * HOUR;
+  const blockedPing = makeInteraction({ userId: cocoId, ping: 'translator' });
+  await feat.handlers.translations(blockedPing.interaction);
+  assert.equal(blockedPing.out.modals.length, 0);
+  assert.match(blockedPing.out.replies[0].content, /sent recently/);
+
+  // After 6h, ping announcement works again; Cancel discards without posting.
+  clock += 4 * HOUR;
+  const canceled = await openAndPreview({ userId: cocoId, ping: 'translator', body: 'Never mind' });
+  const cancelClick = makeInteraction({ userId: cocoId, customId: canceled.cancelId });
+  await feat.interact(cancelClick.interaction);
+  assert.match(cancelClick.out.updates[0].content, /cancelled/i);
+  assert.equal(sent.length, 3);
+
+  // Revoked permissions on fresh guild fetch stop confirmation.
+  const revoked = await openAndPreview({ userId: 'lead-user', ping: 'none', body: 'Testing revoke' });
+  liveMembers.set('lead-user', makeMember({ id: 'lead-user', roleIds: [] }));
+  const confirmRevoked = makeInteraction({ userId: 'lead-user', customId: revoked.postId });
+  await feat.interact(confirmRevoked.interaction);
+  assert.match(confirmRevoked.out.edits[0].content, /Only senior staff, the Translations lead, or #translations moderators/);
+  assert.equal(sent.length, 3);
 });

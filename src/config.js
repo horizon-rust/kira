@@ -425,6 +425,7 @@ export const TRANSLATIONS = {
   settleMs: 15 * 60_000,            // wait for Crowdin workflow upload after a push
   cooldownMs: 7 * 24 * 3600_000,    // hard cap: at most one automatic ping per week
   manualCooldownMs: 24 * 3600_000,  // /translations ping anti-spam guard
+  announcePingCooldownMs: 6 * 3600_000, // /translations announce ping:translator anti-spam guard
   batchThreshold: 20,               // trigger once 20+ new/updated strings accumulate
   longTailThreshold: 5,             // or 5+ strings after 14 days
   longTailMs: 14 * 24 * 3600_000,
