@@ -510,7 +510,7 @@ Pages build). Then Kira loads the pages that show the data once (`SITE.warm`) so
 **The official server's market** ([`src/features/smp.js`](src/features/smp.js), [`src/smp-kit.js`](src/smp-kit.js)):
 the SMP mod writes `world/horizon-smp/web/market.json` and `economy.json` once a minute and POSTs each one that changed
 to `POST /smp/ingest/market.json` / `economy.json` with `Authorization: Bearer $KIRA_SMP_INGEST_TOKEN` (1Password
-Agents `Kira SMP ingest token`; the same value is the SMP's `web.token`). Kira checks it (schema 1, at most 8 MB, never
+Agents `Kira SMP ingest token`; the same value is the SMP's `web.token`). Kira checks it (schema 1, at most 32 MB, never
 an older page over a newer one), keeps the last copy of each in memory and in its data folder (`smp-market.json`), and
 serves it as `GET /smp/market.json` and `GET /smp/economy.json`: public, read-only, `X-Kira-Received`. When a page
 brings a new daily summary (`daily_summary`: biggest movers and news) it is posted once in #server-chat. Kira holds no
