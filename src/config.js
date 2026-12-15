@@ -27,6 +27,7 @@ export const LINKS = {
   horizonLauncher: 'https://github.com/horizon-rust/horizon/releases?q=launcher&expanded=true',
   horizonIssues: 'https://github.com/horizon-rust/horizon/issues',
   horizonPulls: 'https://github.com/horizon-rust/horizon/pulls',
+  crowdin: 'https://crowdin.com/project/horizon-client',
 };
 
 export const COLOR = 0xf2a33a; // sunrise orange, for Horizon
@@ -62,6 +63,7 @@ export const ROLES = [
   { key: 'quarantined', name: '🔒 Quarantined', color: 0x4f545c, about: 'given by the mods instead of a ban: only #appeal is visible until the appeal is decided.' },
   { key: 'releases', name: '📦 Releases', color: 0x5aa9ff, self: true, label: 'Every release', about: 'pinged for every new Horizon version in #releases. A button in #start-here.' },
   { key: 'horizon', name: '📣 Big news', color: COLOR, self: true, label: 'Big news', about: 'pinged for big Horizon news in #announcements. A button in #start-here.' },
+  { key: 'translator', name: '🌐 Translator', color: 0x2ecc71, self: true, label: 'Translations', about: 'pinged in #translations when a batch of new strings lands on Crowdin (at most once a week). Pick it in Channels & Roles or #start-here.' },
   // Not a role to pick: a merged PR in Horizon, verified with /verify-github (src/features/contributors.js). It opens #contributors.
   { key: 'contributor', was: 'ai', name: '🛠️ Contributor', color: 0x9b7bff, self: false, label: 'Contributor', about: 'for a merged pull request in Horizon, not a button: `/link-github`, then `/verify-github`. It lets you write in #contributors.' },
   { key: 'modder', name: '🧩 Modder', color: 0x4cc38a, self: true, label: 'Modder', about: 'you make or use Horizon mods. A button in #start-here.' },
@@ -405,6 +407,29 @@ export const PINS = {
 export const RELEASE_REPOS = ['horizon'];
 export const RELEASE_EVERY_MS = 3 * 60 * 1000; // one GitHub API request each time
 export const RELEASE_SLOW_MS = 30 * 60 * 1000; // while GitHub's webhook delivers (src/webhook.js): its release events say it at once
+
+// Crowdin new-strings digest in #translations (src/translations-kit.js, src/features/translations.js).
+// Watches the English source catalogs on horizon-rust/horizon main and pings 🌐 Translator at most once a week.
+export const TRANSLATIONS = {
+  on: !['0', 'off', 'false', 'no'].includes((process.env.KIRA_TRANSLATIONS ?? '').trim().toLowerCase()),
+  repo: 'horizon',
+  branch: 'main',
+  channel: 'translations',
+  channelId: '1569353842317856778',
+  role: 'translator',
+  crowdinUrl: LINKS.crowdin,
+  files: {
+    game: 'crates/horizon-client/assets/horizon/lang/en_us.json',
+    launcher: 'launcher/lang/en.json',
+  },
+  settleMs: 15 * 60_000,            // wait for Crowdin workflow upload after a push
+  cooldownMs: 7 * 24 * 3600_000,    // hard cap: at most one automatic ping per week
+  manualCooldownMs: 24 * 3600_000,  // /translations ping anti-spam guard
+  batchThreshold: 20,               // trigger once 20+ new/updated strings accumulate
+  longTailThreshold: 5,             // or 5+ strings after 14 days
+  longTailMs: 14 * 24 * 3600_000,
+  pollEveryMs: 6 * 3600_000,        // fallback periodic check
+};
 
 // Staff-written announcements. The command only targets these existing Horizon channels.
 export const ANNOUNCE = {

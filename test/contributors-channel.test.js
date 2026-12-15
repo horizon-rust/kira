@@ -70,7 +70,7 @@ test('🛠️ Contributor is not a self role any more: no button, no Onboarding 
   assert.equal(role.self, false);
   assert.equal(role.name, '🛠️ Contributor');
   const ids = rolesMessage().components.flatMap((row) => row.components.map((b) => b.data.custom_id));
-  assert.deepEqual(ids, ['role:horizon', 'role:releases', 'role:modder']);
+  assert.deepEqual(ids, ['role:releases', 'role:horizon', 'role:translator', 'role:modder']);
   assert.match(rolesMessage().embeds[0].data.description, /not a button.*merged pull request.*\/verify-github/s);
 });
 

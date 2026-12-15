@@ -264,6 +264,14 @@ test('existing Onboarding keeps member choices, role grants and defaults through
   const expected = structuredClone(livePrompts);
   expected[0].options[0].channel_ids = [general];
   expected[1].options.pop();
+  expected[1].options.push({
+    id: String(1n << 40n),
+    title: 'New strings to translate',
+    description: 'Pinged in #translations when new strings land on Crowdin (at most weekly)',
+    role_ids: [roleId('translator')],
+    channel_ids: [BOUND.translations],
+    emoji: { id: undefined, name: '🌐', animated: undefined },
+  });
   // Normalize PUT's emoji fields to the representation returned by GET.
   const prompts = body.prompts.map((p) => ({ ...p, options: p.options.map(({ emoji_id, emoji_name, emoji_animated, ...o }) => ({
     ...o, emoji: { id: emoji_id, name: emoji_name, animated: emoji_animated },
