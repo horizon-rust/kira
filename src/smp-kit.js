@@ -63,13 +63,13 @@ export function makeStore({ path = null, now = () => Date.now() } = {}) {
 }
 
 // The market's daily summary to post, once: its lines when its day is newer than the last one posted and recent
-// (a summary older than `maxAgeMs`, after a restart of Kira, is only marked as seen). A day that hasn't begun yet is
-// neither posted nor believed as the last one.
+// (a summary older than `maxAgeMs`, after a restart of Kira, is only marked as seen). A day waits until it
+// has begun, and a last day from the future, recorded by mistake, counts as everything up to now.
 export function summaryToPost(doc, lastDay, nowMs, maxAgeMs = 6 * 3_600_000) {
   const s = doc?.daily_summary;
   const day = Number(s?.day);
-  const last = (lastDay ?? 0) > nowMs + MAX_AHEAD_MS ? 0 : lastDay ?? 0;
-  if (!Number.isFinite(day) || day <= last || day > nowMs + MAX_AHEAD_MS) return { day: last, lines: [] };
+  const last = Math.min(lastDay ?? 0, nowMs);
+  if (!Number.isFinite(day) || day <= last || day > nowMs) return { day: last, lines: [] };
   const lines = Array.isArray(s.lines) ? s.lines.filter((l) => typeof l === 'string' && l.trim()).slice(0, 20) : [];
   if (nowMs - day > maxAgeMs) return { day, lines: [] };
   return { day, lines };

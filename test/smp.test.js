@@ -110,7 +110,15 @@ test('smp: the day\'s summary is posted once, never an old one after a restart, 
   assert.deepEqual(summaryToPost(doc, 0, day + 7 * 3_600_000), { day, lines: [] }, 'too old: only marked as seen');
   assert.deepEqual(summaryToPost(JSON.parse(page()), 5, day), { day: 5, lines: [] }, 'no summary yet');
   assert.deepEqual(summaryToPost(doc, 0, day - 3_600_000), { day: 0, lines: [] }, 'a day that has not begun');
-  assert.deepEqual(summaryToPost(doc, day + 86_400_000, day + 60_000), first, 'a future day kept by mistake blocks nothing');
+  // A future day recorded by mistake: today's may be out already, so it isn't posted again; tomorrow's still is, even
+  // when the real page returns just before midnight.
+  for (const now of [day + 60_000, day + 86_400_000 - 60_000]) {
+    const seen = summaryToPost(doc, day + 86_400_000, now);
+    assert.deepEqual(seen.lines, []);
+    const next = { daily_summary: { day: day + 86_400_000, lines: ['Market today: up Bone ▲ 2.0%'] } };
+    assert.deepEqual(summaryToPost(next, seen.day, day + 86_400_000 - 1).lines, [], 'not begun');
+    assert.deepEqual(summaryToPost(next, seen.day, day + 86_400_000 + 1), { day: day + 86_400_000, lines: ['Market today: up Bone ▲ 2.0%'] });
+  }
   const text = summaryText(first.lines);
   assert.ok(!text.includes('@everyone') && text.includes('@‍everyone'), text);
   assert.ok(summaryText(Array(100).fill('x'.repeat(100))).length <= 1900);
