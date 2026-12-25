@@ -57,7 +57,7 @@ export function rolesMessage(state = { channels: {} }) {
     embeds: [new EmbedBuilder().setColor(COLOR).setTitle('🎭 Pick your roles').setDescription(linkify([
       'Click a button to add the role, click it again to remove it. Only you see the answer.',
       '',
-      '**Pings**: 📣 big Horizon news · 📦 every new version · 🌐 new strings on Crowdin (#translations, at most weekly)',
+      '**Pings**: 📣 big Horizon news · 🌐 new strings on Crowdin (#translations, at most weekly)',
       '**What you do**: 🧩 you make or use Horizon mods',
       '**🛠️ Contributor** is not a button: it comes by itself with a merged pull request in Horizon. `/link-github`, then `/verify-github`; it opens #contributors.',
       '',

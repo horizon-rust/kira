@@ -10,7 +10,6 @@ import { makeGitHub } from '../src/github.js';
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url)));
 const horizon = fixture('horizon-releases');
 const byTag = (tag) => structuredClone(horizon.find((r) => r.tag_name === tag));
-const ROLE = '1559242159775940619';
 const SINCE = '2026-10-13T00:00:00Z';
 
 test('drafts and releases from before the switch are never announced; pre-releases only for the game', () => {
@@ -70,7 +69,7 @@ test('tag routing: game, launcher, everything else', () => {
 });
 
 test('a game release: its title, New and Fixed in short, the launcher line and the three links', () => {
-  const m = rel.releaseMessage('horizon', byTag('v2026.10.13.1'), ROLE);
+  const m = rel.releaseMessage('horizon', byTag('v2026.10.13.1'));
   const [e] = m.embeds;
   assert.equal(e.title, 'Horizon 2026.10.13.1: own menus, graphics settings, faster, many fixes');
   assert.equal(e.url, 'https://github.com/horizon-rust/horizon/releases/tag/v2026.10.13.1');
@@ -86,7 +85,7 @@ test('a game release: its title, New and Fixed in short, the launcher line and t
   assert.match(field('Links'), /\(https:\/\/github\.com\/horizon-rust\/horizon\/releases\/tag\/v2026\.10\.13\.1\)/);
   assert.match(field('Links'), /\(https:\/\/playhorizon\.dev\)/);
   assert.match(field('Links'), /\(https:\/\/github\.com\/horizon-rust\/horizon\/releases\?q=launcher&expanded=true\)/);
-  assert.match(m.content, new RegExp(`^<@&${ROLE}> \\*\\*Horizon 2026\\.10\\.13\\.1`));
+  assert.match(m.content, /^\*\*Horizon 2026\.10\.13\.1/);
 });
 
 test('a launcher release: plain #dev-updates format with New/Fixed sections, boilerplate stripped, and compact empty fallback', () => {
@@ -111,7 +110,7 @@ test('a launcher release: plain #dev-updates format with New/Fixed sections, boi
       '',
       'Your launcher updates itself. New here? Download it.',
     ].join('\n'),
-  }, ROLE);
+  });
   assert.equal(mixed.embeds, undefined);
   assert.equal(mixed.flags, 4096 | 4);
   assert.deepEqual(mixed.allowedMentions, { parse: [], roles: [] });
@@ -126,7 +125,7 @@ test('a launcher release: plain #dev-updates format with New/Fixed sections, boi
     ...byTag('launcher-v0.1.1'),
     tag_name: 'launcher@0.2.109',
     body: '### Fixed\n' + Array.from({ length: 8 }, (_, i) => `- Fix ${i + 1}`).join('\n'),
-  }, ROLE);
+  });
   assert.match(fixedOnly.content, /• Fix 6\n• …and 2 more/);
 
   // Free-form body strips Contributors (only until the next heading) & boilerplate before applying line/char limits
@@ -134,7 +133,7 @@ test('a launcher release: plain #dev-updates format with New/Fixed sections, boi
     ...byTag('launcher-v0.1.1'),
     tag_name: 'launcher@0.2.110',
     body: '### Contributors\nThanks to @bob.\n\nYour launcher updates itself.\n---\nNot an official Minecraft product.',
-  }, ROLE);
+  });
   assert.equal(boilerplateOnly.content, '**Launcher [0.2.110](<https://github.com/horizon-rust/horizon/releases/tag/launcher-v0.1.1>)** shipped\n-# Auto-updates in place · [Release notes](<https://github.com/horizon-rust/horizon/releases/tag/launcher-v0.1.1>)');
 
   const afterContributorsAndBoilerplate = rel.releaseMessage('horizon', {
@@ -147,12 +146,12 @@ test('a launcher release: plain #dev-updates format with New/Fixed sections, boi
       '### Compatibility',
       'Windows on ARM builds are now signed.',
     ].join('\n'),
-  }, ROLE);
+  });
   assert.match(afterContributorsAndBoilerplate.content, /Windows on ARM builds are now signed\./);
   assert.doesNotMatch(afterContributorsAndBoilerplate.content, /Thanks to @bob|Your launcher updates itself/);
 
   // Empty notes: compact 2-line post
-  const empty = rel.releaseMessage('horizon', byTag('launcher-v0.1.1'), ROLE);
+  const empty = rel.releaseMessage('horizon', byTag('launcher-v0.1.1'));
   assert.equal(empty.embeds, undefined);
   assert.match(empty.content, /^\*\*Launcher \[0\.1\.1\]\(<https:\/\/github\.com\/horizon-rust\/horizon\/releases\/tag\/launcher-v0\.1\.1>\)\*\* shipped\n-# Auto-updates in place/);
 });
@@ -162,18 +161,17 @@ test('launcher versions go to #dev-updates, silent and never pinging; the game s
   assert.equal(rel.releaseChannel('horizon', launcher), 'updates');
   assert.equal(rel.releaseChannel('horizon', byTag('v2026.10.13.1')), 'releases');
   assert.equal(rel.releaseChannel('horizon', { tag_name: 'nightly' }), 'releases');
-  const m = rel.releaseMessage('horizon', launcher, ROLE); // even if a role were passed
+  const m = rel.releaseMessage('horizon', launcher);
   assert.equal(m.flags, 4096 | 4, '#dev-updates posts are silent and suppress link-preview embeds');
   assert.equal(m.embeds, undefined);
   assert.deepEqual(m.allowedMentions, { parse: [], roles: [] });
   assert.doesNotMatch(m.content, /<@&/);
-  assert.equal(rel.pingDecision('horizon', launcher, {}).ping, false);
 });
 
 test('a launcher post that fails stays pending; the game release after it still goes out', async () => {
   const launcher = { ...byTag('launcher-v0.1.1'), id: 501, tag_name: 'launcher@0.2.9', published_at: '2026-11-22T10:00:00Z' };
   const nightly = { ...byTag('v2026.10.13.1'), id: 502, tag_name: 'nightly', prerelease: true, published_at: '2026-11-22T11:00:00Z' };
-  const state = { releases: {}, releasePings: {} };
+  const state = { releases: {} };
   const sent = [], errors = [];
   const send = async (key, m) => { if (key === 'updates') throw new Error('no #updates'); sent.push([key, m.content]); return { id: 'm1' }; };
   await rel.deliver('horizon', [launcher, nightly], { state, send, save: () => {}, log: { log: () => {}, error: (...a) => errors.push(a.join(' ')) } });
@@ -203,7 +201,7 @@ test('the launcher route: state first, else the pinned #dev-updates, only in Kir
 
 test('a launcher post that keeps failing is given up after 5 tries, with one warning', async () => {
   const launcher = { ...byTag('launcher-v0.1.1'), id: 601, tag_name: 'launcher@0.3.0', published_at: '2026-11-22T10:00:00Z' };
-  const state = { releases: {}, releasePings: {} };
+  const state = { releases: {} };
   const warns = [], errors = [];
   const log = { log: () => {}, error: (...a) => errors.push(a), warn: (m) => warns.push(m) };
   const send = async () => { throw new Error('Missing Access'); };
@@ -220,14 +218,14 @@ test('a launcher post that keeps failing is given up after 5 tries, with one war
   assert.match(warns[0], /given up after 5 failed posts: horizon launcher@0\.3\.0 \(601\): Missing Access/);
   assert.equal(errors.length, 4);
   // a success clears the count
-  const s2 = { releases: {}, releasePings: {}, releaseFailures: { 602: 3 } };
+  const s2 = { releases: {}, releaseFailures: { 602: 3 } };
   await rel.deliver('horizon', [{ ...launcher, id: 602 }], { state: s2, send: async () => ({ id: 'm' }), save: () => {}, log });
   assert.equal(s2.releaseFailures[602], undefined);
 });
 
 test('a game release is never given up: after 5 failed sends it is still pending, and goes out once sends work', async () => {
   const nightly = { ...byTag('v2026.10.13.1'), id: 701, tag_name: 'nightly', prerelease: true, published_at: '2026-11-22T12:00:00Z' };
-  const state = { releases: {}, releasePings: {} };
+  const state = { releases: {} };
   const warns = [];
   const log = { log: () => {}, error: () => {}, warn: (m) => warns.push(m) };
   for (let i = 1; i <= 6; i++) await rel.deliver('horizon', [nightly], { state, send: async () => { throw new Error('Missing Access'); }, save: () => {}, log });
@@ -242,7 +240,7 @@ test('a game release is never given up: after 5 failed sends it is still pending
 
 test('other repos: a simple embed driven by the API', () => {
   const [k] = fixture('kimchi-releases');
-  const m = rel.releaseMessage('kimchi', k, ROLE);
+  const m = rel.releaseMessage('kimchi', k);
   assert.equal(m.embeds[0].title, 'kimchi v0.10.0');
   assert.equal(m.embeds[0].url, k.html_url);
   assert.ok(m.embeds[0].description.length <= 700);
@@ -264,20 +262,17 @@ test('notes trimming: Discord limits, "…and N more", first lines without headi
   assert.ok(first.endsWith('…'));
   assert.deepEqual(rel.bullets('### New\n- **A:** ' + 'y'.repeat(300) + '\n### Fixed\n- b', 'New').map((b) => b.length <= 110), [true]);
   assert.deepEqual(rel.bullets('nothing here', 'New'), []);
-  const game = rel.releaseMessage('horizon', { tag_name: 'v9', name: 'v9', html_url: 'u', body: 'Just a line.' }, ROLE).embeds[0];
+  const game = rel.releaseMessage('horizon', { tag_name: 'v9', name: 'v9', html_url: 'u', body: 'Just a line.' }).embeds[0];
   assert.match(game.description, /^Just a line\.\n\nUpdate from the Horizon launcher/);
   assert.ok(game.description.length <= 4096 && game.title.length <= 256);
 });
 
-test('mentions: only the 📦 Releases role, never users or @everyone', () => {
-  for (const r of horizon) {
-    const m = rel.releaseMessage('horizon', r, ROLE);
-    assert.ok([JSON.stringify({ parse: [], roles: [ROLE] }), JSON.stringify({ parse: [], roles: [] })].includes(JSON.stringify(m.allowedMentions)));
+test('no release post mentions anyone', () => {
+  for (const [repo, r] of [...horizon.map((h) => ['horizon', h]), ['horizon', { ...horizon[0], tag_name: 'nightly' }], ['kimchi', fixture('kimchi-releases')[0]]]) {
+    const m = rel.releaseMessage(repo, r);
+    assert.deepEqual(m.allowedMentions, { parse: [], roles: [] });
+    assert.doesNotMatch(m.content, /<@/);
   }
-  assert.deepEqual(rel.releaseMessage('kimchi', fixture('kimchi-releases')[0], ROLE).allowedMentions, { parse: [], roles: [ROLE] });
-  const silent = rel.releaseMessage('kimchi', fixture('kimchi-releases')[0], undefined);
-  assert.deepEqual(silent.allowedMentions, { parse: [], roles: [] });
-  assert.doesNotMatch(silent.content, /<@&/);
 });
 
 test('one-off announcements: unique keys, within Discord limits, no ping or the Big news role only', async () => {
@@ -316,82 +311,24 @@ const NOTES = '### New\n- **Zoom:** hold C to zoom in, like OptiFine does.\n### 
 const game = (id, tag, at, extra = {}) => ({ id, tag_name: tag, name: `Horizon ${tag.slice(1)}: Zoom`, prerelease: false, draft: false,
   published_at: at, html_url: `https://github.com/horizon-rust/horizon/releases/tag/${tag}`, body: NOTES, ...extra });
 
-test('a post pings only when given the role; #releases posts are not @silent and #dev-updates launcher posts are silent', () => {
-  const pinged = rel.releaseMessage('horizon', game(1, 'v0.2.20', '2026-10-24T20:05:00Z'), ROLE);
-  assert.match(pinged.content, new RegExp(`^<@&${ROLE}> \\*\\*Horizon 0\\.2\\.20: Zoom\\*\\* is out`));
-  assert.deepEqual(pinged.allowedMentions, { parse: [], roles: [ROLE] });
-  assert.equal(pinged.flags, undefined);
-  for (const unpinged of [rel.releaseMessage('horizon', game(2, 'v0.2.21', '2026-10-24T20:10:00Z'), null),
-    rel.releaseMessage('kimchi', fixture('kimchi-releases')[0], null)]) {
-    assert.doesNotMatch(unpinged.content, /<@/);
-    assert.deepEqual(unpinged.allowedMentions, { parse: [], roles: [] });
-    assert.equal(unpinged.flags, undefined);
-  }
-  const launcher = rel.releaseMessage('horizon', { ...game(3, 'launcher@0.2.4', '2026-10-24T20:10:00Z'), body: '### New\n- A logs button.' }, null);
-  assert.doesNotMatch(launcher.content, /<@/);
-  assert.deepEqual(launcher.allowedMentions, { parse: [], roles: [] });
+test('#releases posts are not @silent; #dev-updates launcher posts are', () => {
+  assert.equal(rel.releaseMessage('horizon', game(2, 'v0.2.21', '2026-10-24T20:10:00Z')).flags, undefined);
+  const launcher = rel.releaseMessage('horizon', { ...game(3, 'launcher@0.2.4', '2026-10-24T20:10:00Z'), body: '### New\n- A logs button.' });
   assert.equal(launcher.flags, 4096 | 4);
 });
 
 test('no channel words and no dates in any post', () => {
   const at = '2026-10-24T20:05:00Z';
-  const posts = [rel.releaseMessage('horizon', game(1, 'v0.2.20', at), ROLE, ['**0.2.19** Beds']),
-    rel.releaseMessage('horizon', game(2, 'v0.2.21', at, { prerelease: true }), null),
-    rel.releaseMessage('horizon', { ...game(3, 'launcher@0.2.4', at), body: '### Fixed\n- A fix.' }, null),
-    ...horizon.map((r) => rel.releaseMessage('horizon', r, null))];
+  const posts = [rel.releaseMessage('horizon', game(1, 'v0.2.20', at)),
+    rel.releaseMessage('horizon', game(2, 'v0.2.21', at, { prerelease: true })),
+    rel.releaseMessage('horizon', { ...game(3, 'launcher@0.2.4', at), body: '### Fixed\n- A fix.' }),
+    ...horizon.map((r) => rel.releaseMessage('horizon', r))];
   for (const m of posts) {
     const text = JSON.stringify(m);
     assert.doesNotMatch(text, /\balpha\b|\bstable\b|nightly|\bbeta\b|about once a day/i, text);
     if (m.embeds?.[0]) assert.equal(m.embeds[0].timestamp, undefined);
     assert.doesNotMatch((m.content ?? '') + (m.embeds?.[0]?.description ?? ''), /2026-10-/);
   }
-});
-
-test('@Releases is pinged once a day: the first game release after 20:00 UTC, with what came out since', () => {
-  const at = (day, h, m = 0) => Date.parse(`2026-10-${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`);
-  const iso = (t) => new Date(t).toISOString();
-  assert.equal(rel.pingWindow(at(24, 20)), at(24, 20));
-  assert.equal(rel.pingWindow(at(24, 19, 59)), at(23, 20));
-  assert.equal(rel.pingWindow(at(25, 3)), at(24, 20));
-  let pings = { lastAt: at(23, 20, 30), since: [] };
-  const post = (id, tag, t, extra) => {
-    const plan = rel.pingDecision('horizon', game(id, tag, iso(t), extra), pings);
-    pings = plan.pings;
-    return plan;
-  };
-  // the day: every release is silent and joins the list
-  assert.equal(post(1, 'v0.2.20', at(24, 9)).ping, false);
-  assert.equal(post(2, 'v0.2.21', at(24, 14), { name: 'Horizon 0.2.21: Beds, mobs and 3 more fixes' }).ping, false);
-  assert.deepEqual(pings.since, ['**0.2.20** Zoom', '**0.2.21** Beds, mobs and 3 more fixes']);
-  // the first release after 20:00 UTC pings, with that list, and starts a new one
-  const evening = post(3, 'v0.2.22', at(24, 20, 7));
-  assert.equal(evening.ping, true);
-  assert.deepEqual(evening.since, ['**0.2.20** Zoom', '**0.2.21** Beds, mobs and 3 more fixes']);
-  assert.deepEqual(pings, { lastAt: at(24, 20, 7), since: [] });
-  // the rest of that window (until 20:00 UTC the next day) is silent, overnight too
-  assert.equal(post(4, 'v0.2.23', at(24, 20, 30)).ping, false);
-  assert.equal(post(5, 'v0.2.24', at(25, 19, 59)).ping, false);
-  assert.equal(post(6, 'v0.2.25', at(25, 20)).ping, true);
-  // a window with no release before 20:00: the first one in it pings, even the next morning
-  assert.equal(post(7, 'v0.2.26', at(27, 6)).ping, true);
-  assert.equal(post(8, 'v0.2.27', at(27, 7)).ping, false);
-  // pre-releases, launcher releases and other repos never ping and leave the state as it is
-  const before = pings;
-  for (const [repo, r] of [['horizon', game(9, 'v0.2.28', iso(at(27, 21)), { prerelease: true })],
-    ['horizon', game(10, 'launcher@0.2.5', iso(at(27, 21)))], ['kimchi', game(11, 'v1.0.0', iso(at(27, 21)))]]) {
-    const plan = rel.pingDecision(repo, r, pings);
-    assert.equal(plan.ping, false);
-    assert.equal(plan.pings, before);
-  }
-  // no state yet: the first game release pings; the list stays short
-  assert.equal(rel.pingDecision('horizon', game(12, 'v0.2.29', iso(at(28, 10))), {}).ping, true);
-  const many = Array.from({ length: 60 }, (_, i) => `**0.2.${i}** Something`);
-  assert.equal(rel.pingDecision('horizon', game(13, 'v0.2.99', iso(at(28, 10))), { lastAt: at(28, 9), since: many }).pings.since.length, 40);
-  // the ping's post lists them
-  const m = rel.releaseMessage('horizon', game(3, 'v0.2.22', iso(at(24, 20, 7))), ROLE, evening.since);
-  const field = m.embeds[0].fields.find((f) => f.name === 'Out since the last ping');
-  assert.equal(field.value, '• **0.2.20** Zoom\n• **0.2.21** Beds, mobs and 3 more fixes');
-  assert.equal(rel.sinceLine({ tag_name: 'v0.2.30', name: '' }), '**0.2.30**');
 });
 
 test('one post per release id, across restarts; the old Alpha posts are never posted again', () => {
@@ -406,7 +343,7 @@ test('one post per release id, across restarts; the old Alpha posts are never po
   assert.deepEqual(tags([newer, launcher, oldAlpha], posted), []);
   // an old Alpha edited into a release (same id) is not posted a second time
   assert.deepEqual(tags([{ ...oldAlpha, prerelease: false, body: '### New\n- rewritten' }, newer], posted), []);
-  // a game pre-release made after the switch (by hand) is posted once, silently (pingDecision never pings it)
+  // a game pre-release made after the switch (by hand) is posted once
   const pre = game(14, 'v0.3.0-rc.1', at('13', '00'), { prerelease: true });
   assert.deepEqual(tags([pre, newer], posted), ['v0.3.0-rc.1']);
   posted = rel.remember(posted, 14);
@@ -447,18 +384,14 @@ test('no repost cascade: a listed stable release stays announced while newer one
   }
 });
 
-test('the Nightly is the game\'s release: posted once, pinging once a day like a release', () => {
+test('the Nightly is the game\'s release: posted once, like a release', () => {
   const at = '2026-10-28T20:40:00Z';
   const nightly = { id: 900, tag_name: 'nightly', name: 'Nightly 2026-10-28 · 9b772b2', prerelease: true, draft: false,
     published_at: at, html_url: 'https://github.com/horizon-rust/horizon/releases/tag/nightly',
     body: 'Nightly 2026-10-28 · 9b772b2: main (8a2a31e).\n\n### Fixed\n- Water flows (#2)\n\n### Not merged yet (1)\n- Pistons (#3) by dev3, at abc1234, picked by kacpherek' };
   const dated = { ...nightly, id: 899, tag_name: 'nightly-2026-10-27', name: 'Nightly 2026-10-27 · 7954902' };
   assert.deepEqual(rel.fresh([nightly, dated], []).map((r) => r.tag_name), ['nightly']);
-  const decision = rel.pingDecision('horizon', nightly, { lastAt: Date.parse('2026-10-27T20:30:00Z'), since: [] });
-  assert.equal(decision.ping, true);
-  const later = rel.pingDecision('horizon', { ...nightly, published_at: '2026-10-28T22:00:00Z' }, decision.pings);
-  assert.deepEqual(later.pings.since, ['**Nightly 2026-10-28 · 9b772b2**']);
-  const m = rel.releaseMessage('horizon', nightly, ROLE);
+  const m = rel.releaseMessage('horizon', nightly);
   assert.match(m.content, /\*\*Nightly 2026-10-28 · 9b772b2\*\* is out/);
   const fields = Object.fromEntries(m.embeds[0].fields.map((f) => [f.name, f.value]));
   assert.equal(fields.Fixed, '• Water flows (#2)');

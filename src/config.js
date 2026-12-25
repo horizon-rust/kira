@@ -61,7 +61,7 @@ export const ROLES = [
   // Mods' /quarantine (2026-11-01, instead of most bans): it hides every channel but #appeal, where the member fills in
   // the appeal form. Kira adds the one deny overwrite it needs to each channel (src/features/modcases.js).
   { key: 'quarantined', name: '🔒 Quarantined', color: 0x4f545c, about: 'given by the mods instead of a ban: only #appeal is visible until the appeal is decided.' },
-  { key: 'releases', name: '📦 Releases', color: 0x5aa9ff, self: true, label: 'Every release', about: 'pinged for every new Horizon version in #releases. A button in #start-here.' },
+  { key: 'releases', name: '📦 Releases', color: 0x5aa9ff, self: true, label: 'Every release', about: 'follows new Horizon versions in #releases (no pings). A button in #start-here.' },
   { key: 'horizon', name: '📣 Big news', color: COLOR, self: true, label: 'Big news', about: 'pinged for big Horizon news in #announcements. A button in #start-here.' },
   { key: 'translator', name: '🌐 Translator', color: 0x2ecc71, self: true, label: 'Translations', about: 'pinged in #translations when a batch of new strings lands on Crowdin (at most once a week). Pick it in Channels & Roles or #start-here.' },
   // Not a role to pick: a merged PR in Horizon, verified with /verify-github (src/features/contributors.js). It opens #contributors.
@@ -217,7 +217,7 @@ export const LAYOUT = [
     key: 'start', category: 'Important', aka: ['Start here', '👋 start here', 'PLAYHORIZON.DEV', 'Horizon Info'],
     channels: [
       { key: 'announcements', name: '📢・announcements', aka: ['📢│announcements'], type: 'announcement', readonly: true, topic: 'Big Horizon news. Pick the 📣 Big news role to get pinged.' },
-      { key: 'releases', id: '1559242415188213790', name: '📦・releases', aka: ['📰│releases', '📰・releases'], type: 'text', readonly: true, topic: 'Every new Horizon version, posted by Kira. Pick the 📦 Releases role to get pinged. Launcher versions are in #dev-updates.' },
+      { key: 'releases', id: '1559242415188213790', name: '📦・releases', aka: ['📰│releases', '📰・releases'], type: 'text', readonly: true, topic: 'Every new Horizon version, posted by Kira. Launcher versions are in #dev-updates.' },
       // Kacper (kacpherek, Horizon Team) in #horizon-team, 2026-11-01: scam bots post in every channel, so one channel catches
       // them. Everyone sees it and can post in it (no flags: that is the trap). Whoever posts there is soft-banned (banned
       // with the last day of their messages deleted, then unbanned at once), src/features/moderation.js, MOD.honeypot.

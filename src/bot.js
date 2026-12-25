@@ -63,7 +63,7 @@ const handlers = Object.assign({}, ...FEATURES.map((f) => f.handlers));
 const commands = FEATURES.flatMap((f) => f.commands);
 
 // New Horizon releases → #releases (launcher versions → #dev-updates, no ping), each once by release id (state.releases). One channel since 2026-10-23: every
-// release gets one post, mentioning nobody except the day's ping (pingDecision, state.releasePings). state.nightlies holds the
+// release gets one post, mentioning nobody. state.nightlies holds the
 // ids posted as Alpha before that; it no longer grows, and those ids are never posted again.
 const releasesGh = makeGitHub({ token: githubToken() });
 const DEV_UPDATES_ID = LAYOUT.flatMap((g) => g.channels).find((c) => c.key === 'updates')?.id; // launcherChannel only
@@ -81,7 +81,7 @@ async function checkReleases() {
         if (!ch) throw new Error(`no #${key} (/kira-setup step:layout makes it)`);
         return ch.send(message);
       };
-      await deliver(repo, list, { state, send, save, role: state.roles.releases });
+      await deliver(repo, list, { state, send, save });
     } catch (e) {
       console.error('releases', repo, e.message);
     }

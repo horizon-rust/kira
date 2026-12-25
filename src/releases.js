@@ -3,9 +3,8 @@
 // Published releases are posted by release id (a draft keeps its id when it is published), each one once.
 // Horizon has one release channel since 2026-10-23 (Ludovic: no more Alpha and Stable), and since 2026-10-28 it is the
 // Nightly (Ludovic: Horizon ships only the Nightly): each Nightly, the `nightly` pre-release, is the game's release,
-// published a few times a day (its earlier builds are renamed `nightly-<date>`, keeping their id, so never reposted). One post per release; @Releases is pinged at most once a day, by the
-// first game release published after 20:00 UTC, and that post lists what came out since the last ping. The
-// others mention nobody but are normal posts, not @silent (rdbt, 2026-10-30: @silent hid them from notifications).
+// published a few times a day (its earlier builds are renamed `nightly-<date>`, keeping their id, so never reposted). One post per release, which mentions
+// nobody (no role ping since 2026-12-25) but is a normal post, not @silent (rdbt, 2026-10-30: @silent hid them from notifications).
 // This file is pure (no Discord, no network) so it can be tested; bot.js sends.
 import { COLOR, LINKS, GITHUB } from './config.js';
 
@@ -67,21 +66,19 @@ export const GIVE_UP_AFTER = 5; // failed sends of one release before it is mark
 // refusing #dev-updates never holds back the game's releases. A launcher release is marked handled after
 // GIVE_UP_AFTER failures (state.releaseFailures), with one warning, so it is not tried at every poll forever; a game
 // release is never given up: it stays pending until #releases takes it, as before.
-export async function deliver(repo, list, { state, send, save, role = null, log = console }) {
+export async function deliver(repo, list, { state, send, save, log = console }) {
   for (const release of list) {
     if (!announced(repo, release)) { // another kind of tag (a test, a tool): remembered, never posted
       state.releases[repo] = remember(state.releases[repo], release.id);
       save();
       continue;
     }
-    const plan = pingDecision(repo, release, state.releasePings);
     try {
-      const msg = await send(releaseChannel(repo, release), releaseMessage(repo, release, plan.ping ? role : null, plan.since));
-      state.releasePings = plan.pings;
+      const msg = await send(releaseChannel(repo, release), releaseMessage(repo, release));
       state.releases[repo] = remember(state.releases[repo], release.id);
       if (state.releaseFailures) delete state.releaseFailures[release.id];
       save();
-      log.log(`release posted: ${repo} ${release.tag_name} (${release.id})${plan.ping ? ' with the ping' : ''} → message ${msg?.id}`);
+      log.log(`release posted: ${repo} ${release.tag_name} (${release.id}) → message ${msg?.id}`);
     } catch (e) {
       state.releaseFailures ??= {};
       const tries = (state.releaseFailures[release.id] ?? 0) + 1;
@@ -211,45 +208,9 @@ function launcherContent(tag, release) {
   return clipTo(`${head}\n${foot}`, DISCORD_LIMIT);
 }
 
-// The daily ping. Horizon releases as often as changes land, so @Releases is pinged once per day window, which
-// starts at PING_HOUR UTC (20:00, the evening in Europe): the first Horizon game release published in a window
-// pings, with a short list of the game releases posted since the last ping. Every other post mentions nobody.
-export const PING_HOUR = 20;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_SINCE = 40;
-
-// The start of the day window holding `t` (ms): the last PING_HOUR:00 UTC at or before it.
-export function pingWindow(t) {
-  const d = new Date(t);
-  const start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), PING_HOUR);
-  return start > t ? start - DAY_MS : start;
-}
-
-// A game release in the ping's list: "**0.2.13** Beds, mobs and 3 more fixes".
-export function sinceLine(release) {
-  if (release.tag_name === NIGHTLY) return clipTo(`**${(release.name || NIGHTLY).trim()}**`, 110);
-  const version = release.tag_name.replace(/^v/, '');
-  const name = (release.name || '').trim();
-  const line = name.includes(': ') ? name.slice(name.indexOf(': ') + 2) : '';
-  return clipTo(line ? `**${version}** ${line}` : `**${version}**`, 110);
-}
-
-// Whether this post pings, the releases to list since the last ping, and the state to keep (state.releasePings:
-// { lastAt, since }). Only Horizon's game releases count; pre-releases, launcher and other releases never ping
-// and leave the state as it is. `at`: when the release was published, so a catch-up after a restart decides alike.
-export function pingDecision(repo, release, pings = {}, at = Date.parse(release.published_at) || Date.now()) {
-  const game = kind(repo, release.tag_name) === 'game' && (!release.prerelease || release.tag_name === NIGHTLY);
-  if (repo !== 'horizon' || !game) return { ping: false, since: [], pings };
-  const since = pings.since ?? [];
-  if (pings.lastAt == null || pings.lastAt < pingWindow(at)) return { ping: true, since, pings: { lastAt: at, since: [] } };
-  return { ping: false, since: [], pings: { lastAt: pings.lastAt, since: [...since, sinceLine(release)].slice(-MAX_SINCE) } };
-}
-
-// The message announcing one release: { content, embeds, allowedMentions, flags? }. `role`: the 📦 Releases role id
-// when this post pings (pingDecision), else nothing and the post mentions nobody. `since`: the ping's list.
-export function releaseMessage(repo, release, role, since = []) {
-  const ping = role ? `<@&${role}> ` : '';
-  const allowedMentions = { parse: [], roles: role ? [role] : [] };
+// The message announcing one release: { content, embeds?, allowedMentions, flags? }. It mentions nobody.
+export function releaseMessage(repo, release) {
+  const allowedMentions = { parse: [], roles: [] };
   const tag = release.tag_name;
   const name = (release.name || tag).trim();
   const footer = { text: `${GITHUB.owner}/${repo} · ${tag}` };
@@ -263,11 +224,10 @@ export function releaseMessage(repo, release, role, since = []) {
       if (fixed.length) fields.push({ name: 'Fixed', value: bulletField(fixed) });
       const picked = bullets(release.body, 'Not merged yet');
       if (picked.length) fields.push({ name: 'Picked by the Team, not merged yet', value: bulletField(picked, 700) });
-      if (since.length) fields.push({ name: 'Out since the last ping', value: bulletField(since, 700) });
       const summary = fields.length ? '' : firstLines(release.body, 1200) + '\n\n';
       fields.push({ name: 'Links', value: `[Release notes](${release.html_url}) · [playhorizon.dev](${LINKS.horizonSite}) · [Download the launcher](${LINKS.horizonLauncher})` });
       return {
-        content: `${ping}**${name}** is out`,
+        content: `**${name}** is out`,
         embeds: [{
           color: COLOR, title: clipTo(name, 256), url: release.html_url,
           description: `${summary}Update from the Horizon launcher: it installs new versions by itself.`,
@@ -279,7 +239,7 @@ export function releaseMessage(repo, release, role, since = []) {
     case 'launcher':
       return {
         content: launcherContent(tag, release),
-        allowedMentions: { parse: [], roles: [] },
+        allowedMentions,
         flags: 4096 | 4, // #dev-updates: silent, no link-preview embeds
       };
     default: {
@@ -287,7 +247,7 @@ export function releaseMessage(repo, release, role, since = []) {
       const notes = highlights.length ? bulletField(highlights, 700) : firstLines(release.body, 600);
       const title = name.toLowerCase().includes(repo.toLowerCase()) ? name : `${repo} ${name}`;
       return {
-        content: `${ping}**${title}**`,
+        content: `**${title}**`,
         embeds: [{
           color: RELEASE_BLUE, title: clipTo(title, 256), url: release.html_url,
           description: notes || undefined, footer,
