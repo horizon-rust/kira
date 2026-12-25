@@ -7,6 +7,9 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 
 export const FILES = new Set(['market.json', 'economy.json']);
 export const MAX_BYTES = 32 * 1024 * 1024;
+// How far the server's clock may be ahead. A page from later than that is refused: kept, it would shut out every real
+// page until its time came.
+export const MAX_AHEAD_MS = 10 * 60_000;
 
 // A document the mod wrote: schema 1 and a time; anything else is refused.
 export function valid(doc) {
@@ -22,7 +25,8 @@ export function tokenOk(want, header) {
 }
 
 // The last copy of each page: `put` checks and keeps it (and writes it to `path(name)` when given), `get` returns it
-// with the time it came. An older page than the one kept (by `generated`) is ignored.
+// with the time it came. An older page than the one kept (by `generated`) is ignored, unless the one kept is from the
+// future: any real page replaces that.
 export function makeStore({ path = null, now = () => Date.now() } = {}) {
   const pages = new Map(); // name → { doc, text, at }
   if (path) {
@@ -41,8 +45,10 @@ export function makeStore({ path = null, now = () => Date.now() } = {}) {
       let doc;
       try { doc = JSON.parse(text); } catch { return { status: 400, error: 'not JSON' }; }
       if (!valid(doc)) return { status: 400, error: 'not the SMP\'s page' };
+      const latest = now() + MAX_AHEAD_MS;
+      if (doc.generated > latest) return { status: 400, error: 'generated in the future' };
       const kept = pages.get(name);
-      if (kept && kept.doc.generated > doc.generated) return { status: 200, ignored: true };
+      if (kept && kept.doc.generated <= latest && kept.doc.generated > doc.generated) return { status: 200, ignored: true };
       pages.set(name, { doc, text, at: now() });
       if (path) {
         try {
@@ -57,11 +63,13 @@ export function makeStore({ path = null, now = () => Date.now() } = {}) {
 }
 
 // The market's daily summary to post, once: its lines when its day is newer than the last one posted and recent
-// (a summary older than `maxAgeMs`, after a restart of Kira, is only marked as seen).
+// (a summary older than `maxAgeMs`, after a restart of Kira, is only marked as seen). A day waits until it
+// has begun, and a last day from the future, recorded by mistake, counts as everything up to now.
 export function summaryToPost(doc, lastDay, nowMs, maxAgeMs = 6 * 3_600_000) {
   const s = doc?.daily_summary;
   const day = Number(s?.day);
-  if (!Number.isFinite(day) || day <= 0 || day <= (lastDay ?? 0)) return { day: lastDay ?? 0, lines: [] };
+  const last = Math.min(lastDay ?? 0, nowMs);
+  if (!Number.isFinite(day) || day <= last || day > nowMs) return { day: last, lines: [] };
   const lines = Array.isArray(s.lines) ? s.lines.filter((l) => typeof l === 'string' && l.trim()).slice(0, 20) : [];
   if (nowMs - day > maxAgeMs) return { day, lines: [] };
   return { day, lines };
