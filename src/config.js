@@ -1039,7 +1039,15 @@ export const OFFICIAL_SERVER = {
     '/rtp teleports to a random location up to 10,000 blocks away from (0, 0)',
     '/report <player> <reason> reports to the admins.',
   ],
-  rules: ['No cheats, exploits, xray.', 'No griefing or stealing.', 'Be respectful to everyone.'],
+  // The same text as the server's own /rules and rdbt's post in #join-server.
+  rules: [
+    'Be respectful to everyone.',
+    'No griefing or stealing in or near claimed land.',
+    'No cheats or exploits, including xray and seed maps.',
+    'No mods or macros that play for you, even if they only save one click. Rebinding keys and sorting your inventory are fine.',
+    'No duping. Only TNT dupers are allowed.',
+    'Never buy or sell coins for real money.',
+  ],
   problems: 'Try the same thing in single player first: if it happens there too, post it in #bugs; if it only happens on the server, say so in your #bugs post.',
 };
 
