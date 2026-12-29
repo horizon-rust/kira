@@ -1,18 +1,14 @@
 #!/usr/bin/env node
-// What Kira would post on X for a journal, without posting: every release, weekly summary and announced shipped item,
-// with its length (240 at most).
-//
-//   node scripts/x-preview.mjs                    the live journal (HUB_JOURNAL_URL, default playhorizon.dev)
-//   node scripts/x-preview.mjs path/to/journal.json
+// Preview GitHub releases on X without posting. Pass a saved REST releases array to work offline.
 import { readFileSync } from 'node:fs';
-import { HUB } from '../src/config.js';
-import { isJournal } from '../src/journal.js';
-import { forX, xText } from '../src/xposter.js';
+import { GITHUB, WORK } from '../src/config.js';
+import { fresh } from '../src/releases.js';
+import { releaseEntries } from '../src/dev-updates.js';
+import { xText } from '../src/xposter.js';
 
-const src = process.argv[2] ?? HUB.journalJson;
-const journal = /^https?:/.test(src) ? await (await fetch(src)).json() : JSON.parse(readFileSync(src, 'utf8'));
-if (!isJournal(journal)) throw new Error(`${src} is not a journal ({ "entries": [...] })`);
-for (const e of journal.entries.filter(forX)) {
-  const text = xText(e, HUB.url);
+const list = process.argv[2] ? JSON.parse(readFileSync(process.argv[2], 'utf8'))
+  : await (await fetch(`https://api.github.com/repos/${GITHUB.owner}/${WORK.repo}/releases`)).json();
+for (const e of releaseEntries(fresh(list))) {
+  const text = xText(e);
   console.log(`── ${e.id} (${text.length} characters)\n${text}\n`);
 }

@@ -1,7 +1,7 @@
 // The X poster (src/xposter.js, src/features/x.js): what is posted, its length, once, the token refresh, the dry run.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-// Minutes before now: entries older than 48 h are never posted (src/journal.js MAX_AGE_MS).
+// Minutes before now: entries older than 48 h are never posted (src/dev-updates.js MAX_AGE_MS).
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 import { mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,43 +14,35 @@ const xp = await import('../src/xposter.js');
 const feature = await import('../src/features/x.js');
 const core = await import('../src/core.js');
 
-const HUB = 'https://playhorizon.dev/hub';
-const long = 'Horizon now keeps steady frames at render distance 32 on most computers, because world generation no longer queues structure starts behind the render thread and the worker pool leaves one core free, as vanilla does. ' .repeat(2);
-const entries = [
-  { id: 'r1', kind: 'release', date: ago(960), tag: 'v0.2.61', plain: long, url: 'https://github.com/horizon-rust/horizon/releases/tag/v0.2.61' },
-  { id: 'w1', kind: 'weekly', date: ago(180), title: 'The week of 19 October', plain: 'Faster frames and server dialogs. Thanks @someone!' },
-  { id: 's1', kind: 'shipped', date: ago(959), item: 'smooth-frames', title: 'Steady frames', post: 'Steady frames at 32 chunks are in Horizon v0.2.61.', announce: true },
-  { id: 's2', kind: 'shipped', date: ago(958), item: 'quiet', title: 'Quiet thing', plain: 'Not for X.' },
-  { id: 'm1', kind: 'merge', date: ago(1560), title: 'A merge', url: 'https://evil.example' },
-];
+const release = (id, tag, age) => ({ id, kind: 'release', tag, date: ago(age), url: `https://github.com/horizon-rust/horizon/releases/tag/${tag}` });
 
-test('only releases, weekly summaries and announced shipped items; 240 characters at most, with the link; no mentions', () => {
-  assert.deepEqual(entries.filter(xp.forX).map((e) => e.id), ['r1', 'w1', 's1']);
-  const r = xp.xText(entries[0], HUB);
-  assert.ok(r.length <= 240, String(r.length));
-  assert.match(r, /^Horizon v0\.2\.61 is out: Horizon now keeps steady frames[^\n]*…\nhttps:\/\/github\.com\/horizon-rust\/horizon\/releases\/tag\/v0\.2\.61$/);
-  assert.doesNotMatch(r, / …/, 'cut at a word, no dangling space');
-  const w = xp.xText(entries[1], HUB);
-  assert.equal(w, 'The week of 19 October: Faster frames and server dialogs. Thanks @​someone!\nhttps://playhorizon.dev/hub');
-  assert.equal(xp.xText(entries[2], HUB), 'Steady frames at 32 chunks are in Horizon v0.2.61.\nhttps://playhorizon.dev/hub#smooth-frames');
-  assert.equal(xp.xText(entries[3], HUB), null);
-  assert.equal(xp.xText(entries[4], HUB), null);
+test('X uses a GitHub link, suppresses mentions, and stays within 240 characters', () => {
+  const first = { ...release(1, 'nightly', 0), date: '2026-12-29T02:05:12Z' };
+  const second = { ...first, id: 2, date: '2026-12-29T13:06:32Z' };
+  assert.equal(xp.xText(first), 'Horizon nightly (2026-12-29 02:05:12 UTC) is out.\nhttps://github.com/horizon-rust/horizon/releases/tag/nightly');
+  assert.notEqual(xp.xText(first), xp.xText(second));
+  const text = xp.xText({ tag: 'launcher@' + 'x'.repeat(250), url: 'https://evil.example' });
+  assert.doesNotMatch(text, /@x|evil/);
+  assert.match(text, /…\nhttps:\/\/github\.com\/horizon-rust\/horizon\/releases$/);
+  assert.ok(text.length <= 240);
 });
 
-test('the feature: first look records, then each new entry once, 3 a round; the dry run prints', async () => {
+test('X seeds independently of old state, posts each new release once, 3 a round and 10 a day', async () => {
   const printed = [];
   feature._test.setPoster(xp.makePoster({ tokens: {}, dryRun: true, log: (l) => printed.push(l) }));
-  await feature.onNewJournal({ entries: entries.slice(0, 1) });
+  core.state.x = { seeded: true, seen: ['old'] };
+  const old = release('r1', 'v0.2.61', 100);
+  await feature.onReleases([old], Date.now() - 90 * 60_000);
   assert.equal(printed.length, 0);
-  const more = [...entries, ...[1, 2, 3].map((n) => ({ id: `r${n + 1}`, kind: 'release', date: ago(60 - n * 10), tag: `v0.2.6${n + 1}`, url: 'https://github.com/horizon-rust/horizon/releases' }))];
-  await feature.onNewJournal({ entries: more });
-  assert.equal(printed.length, 3);
-  assert.match(printed[0], /^x dry-run: "Steady frames/); // oldest first
-  await feature.onNewJournal({ entries: more });
-  assert.equal(printed.length, 5, 'the two left over, then nothing twice');
-  await feature.onNewJournal({ entries: more });
-  assert.equal(printed.length, 5);
-  assert.ok(core.state.x.seen.includes('m1'));
+  const more = [old, ...Array.from({ length: 11 }, (_, i) => release(`r${i + 2}`, `v0.2.${i + 62}`, 60 - i))];
+  for (let i = 0; i < 5; i++) {
+    await feature.onReleases(more);
+    assert.equal(printed.length, Math.min(3 * (i + 1), 10));
+  }
+  assert.match(printed[0], /^x dry-run: "Horizon v0\.2\.62 is out/);
+  assert.equal(new Set(printed).size, 10);
+  await feature.onReleases(more, Date.now() + 24 * 3600_000);
+  assert.equal(printed.length, 11);
 });
 
 test('posting: a 401 refreshes once, keeps the rotated pair in a mode-600 file, and retries; errors never echo a token', async () => {

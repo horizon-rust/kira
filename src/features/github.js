@@ -50,11 +50,11 @@ async function ensureLabels(repo) {
 }
 
 // Opens the issue for a post (once: the mapping is checked first and kept in the state). Ideas no longer
-// become issues (they go to the suggestion queue, src/features/hub.js): a forum with `queue` opens none unless
+// become issues automatically: a forum with `manualOnly` opens none unless
 // a mod sends it with /issue.
 async function openIssue(thread, starter, { manual = false, target = null } = {}) {
   if (isOwnPost(thread, client.user?.id)) return null; // the forum guides are not reports
-  if (!manual && GITHUB.forums[forumKey(thread)]?.queue) return null;
+  if (!manual && GITHUB.forums[forumKey(thread)]?.manualOnly) return null;
   target ??= kit.targetFor(GITHUB.forums[forumKey(thread)], tagNames(thread));
   if (!target) return null;
   // A request for help posted as a bug: pointed to #support, not filed, unless the poster says it is a bug.

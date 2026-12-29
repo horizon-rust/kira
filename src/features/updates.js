@@ -1,110 +1,94 @@
-// #dev-updates: Horizon's one feed, generated from the hub's journal (journal.json; src/journal.js). Merged work grouped
-// by roadmap item, releases (their notes stay in #releases), shipped items and the weekly summary, each once
-// (state.updates.seen). The kanban summary at the top of the channel is the work board's (src/features/workboard.js).
-// The first look only records what is already in the journal; until setup has made #dev-updates nothing is fetched.
-import { createHash } from 'node:crypto';
-import { MessageType } from 'discord.js';
-import { HUB } from '../config.js';
+// #dev-updates reads GitHub directly. Release entries come from bot.js's existing release poll.
+import { GITHUB, GUILD_ID, LINKS, WORK } from '../config.js';
 import { client, state, save, channel } from '../core.js';
-import * as journal from '../journal.js';
-import * as hub from '../hub.js';
-import { roadmap } from './hub.js';
+import { makeGitHub } from '../github.js';
+import { githubToken } from '../github-app.js';
+import { fetchStored } from '../adopt.js';
+import { feedPosts, mergeEntries, releaseEntries, takeEntries } from '../dev-updates.js';
 import * as webhook from '../webhook.js';
 
-const U = (state.updates ??= {});
-const hooks = []; // other readers of the journal (the X poster): called with each good journal fetched
-export const onJournal = (fn) => hooks.push(fn);
+const updates = (state.updates ??= {});
+const gh = makeGitHub({ token: githubToken() });
+const path = `/repos/${GITHUB.owner}/${WORK.repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100`;
 
-let fetchJson = async (url) => {
-  const res = await fetch(url, { headers: { 'User-Agent': 'Kira (Horizon Discord bot)' }, signal: AbortSignal.timeout(15_000) });
-  return res.ok ? res.json() : null;
-};
-
-// After the site's journal was revalidated (src/features/site.js): read it again soon, not in 10 minutes.
-export const pollSoon = webhook.throttle(() => poll(), 60_000, { delayMs: 5_000 });
-
-export async function poll() {
+export async function post(source, entries, now = Date.now()) {
   const ch = channel('updates');
-  const data = await fetchJson(HUB.journalJson).catch((e) => { console.error('journal', e.message); return null; });
-  if (!journal.isJournal(data)) return;
-  for (const fn of hooks) await Promise.resolve(fn(data)).catch((e) => console.error('journal reader', e.message));
-  if (!ch) return; // no #dev-updates yet (run setup): nothing recorded, so the first look after setup seeds
-  const { entries, seen } = journal.newEntries(data, U.seen ?? []);
-  U.seen = seen; // marked before posting: a crash never posts an entry twice
-  const first = !U.seeded;
-  U.seeded = true;
+  if (!ch) return;
+  const cursor = (updates[source] ??= {});
+  const first = cursor.since == null;
+  const batch = takeEntries(cursor, entries, now);
+  if (source === 'merges') cursor.checkedAt = Math.max(now, cursor.checkedAt ?? 0);
+  else if (!first && !batch.length) return;
   save();
-  if (first || !entries.length) return;
-  const r = await roadmap();
-  const titleOf = (id) => r?.items.find((i) => i.id === id)?.title ?? null;
-  for (const post of journal.feedPosts(entries, { hubUrl: HUB.url, releases: state.channels.releases, titleOf })) {
-    await ch.send(post).catch((e) => console.error('#dev-updates', e.message));
+  for (const payload of feedPosts(batch, { releases: state.channels.releases })) {
+    await ch.send(payload).catch((e) => console.error('#dev-updates', e.message));
   }
-  console.log(`#dev-updates: ${entries.length} journal entries posted`);
 }
 
-// ── The roadmap, pinned ──────────────────────────────────────────────────────
-// Kira's own copy of the whole roadmap (what `/roadmap` shows): one or more messages pinned in #dev-updates, edited in
-// place whenever the roadmap changes (and checked at every start), never posted twice. Their ids are
-// state.roadmapPin.ids, in order, with a hash of what they show; nothing else of the state is touched.
-const P = (state.roadmapPin ??= { ids: [], hash: '' });
-let verified = false; // the pinned messages are checked once after each start, even when the roadmap is unchanged
-let syncing = false;
-const gone = (e) => e?.code === 10008; // Discord's "Unknown Message"
-const body = (p) => ({ content: p.content ?? '', embeds: p.embeds ?? [], allowedMentions: { parse: [] } });
+// A game release stays pending until #releases accepts its notes. Link them only after delivery.
+export async function postReleases(published, delivered, now = Date.now()) {
+  const announced = new Set(delivered);
+  await post('releases', releaseEntries(published.filter((r) => announced.has(r.id))), now);
+}
 
-export async function syncRoadmap() {
+// On a busy day a recent merge can be pushed off the first page by comments on older PRs.
+// Page back to the last successful read, with overlap for delayed updates and a bounded cost.
+export async function poll(github = gh, now = Date.now()) {
+  if (!channel('updates')) return;
+  const since = (updates.merges?.checkedAt ?? now) - WORK.refreshMs;
+  const pulls = [];
+  for (let page = 1; page <= 5; page++) {
+    const list = await github.get(page === 1 ? path : `${path}&page=${page}`);
+    if (!Array.isArray(list)) return;
+    pulls.push(...list);
+    if (list.length < 100 || Date.parse(list.at(-1).updated_at) < since) break;
+  }
+  await post('merges', mergeEntries(pulls), now);
+}
+
+// Retire only the recorded messages in this guild's updates channel. Later parts had no
+// message text, just embeds. Leave unknown authors and unrelated pins entirely alone.
+export async function retirePins() {
+  const ids = state.roadmapPin?.ids;
   const ch = channel('updates');
-  const r = await roadmap();
-  if (!ch || !hub.isRoadmap(r) || syncing) return;
-  const messages = hub.roadmapMessages(r, HUB.url);
-  const hash = createHash('sha256').update(JSON.stringify(messages)).digest('hex');
-  if (hash === P.hash && verified && P.ids.length === messages.length) return;
-  syncing = true;
-  try {
-    const shown = [];
-    let posted = 0;
-    for (const [k, m] of messages.entries()) {
-      const old = P.ids[k] ? await ch.messages.fetch(P.ids[k]).catch((e) => { if (!gone(e)) throw e; return null; }) : null;
-      if (old) {
-        shown.push(await old.edit(body(m)));
-      } else {
-        const sent = await ch.send({ ...body(m), flags: 4096 });
-        P.ids[k] = sent.id; // kept at once: a failure further on never posts this one again
-        save();
-        shown.push(sent);
-        posted++;
-      }
+  if (!Array.isArray(ids) || !ch || ch.guildId !== GUILD_ID || !client.user) return;
+  const retry = [];
+  for (const id of new Set(ids)) {
+    if (typeof id !== 'string' || !id) continue;
+    const msg = await fetchStored(ch, id);
+    if (msg === 'missing') continue;
+    if (msg === 'unknown') { retry.push(id); continue; }
+    if (msg.author?.id !== client.user.id || msg.webhookId) continue;
+    if (!msg.content?.startsWith("**Horizon's roadmap**") && !msg.embeds?.some((e) => e.description?.includes('playhorizon.dev/hub#'))) {
+      console.warn('Unrecognized old pin left alone in #dev-updates', id);
+      continue;
     }
-    for (const id of P.ids.splice(messages.length)) await ch.messages.fetch(id).then((x) => x.delete()).catch(() => {});
-    P.hash = hash;
-    verified = true;
-    save();
-    // Pinned last to first, so the pin list reads in the roadmap's order (the newest pin is on top).
-    const unpinned = shown.filter((x) => !x.pinned).reverse();
-    for (const x of unpinned) await x.pin().catch((e) => console.error('pin roadmap', e.message));
-    if (unpinned.length) {
-      const notices = (await ch.messages.fetch({ limit: 10 })).filter((x) => x.type === MessageType.ChannelPinnedMessage && x.author.id === client.user.id);
-      for (const x of notices.values()) await x.delete().catch(() => {});
+    try {
+      if (msg.pinned) await msg.unpin();
+      await msg.edit({ content: `Follow Horizon development on [GitHub](<${LINKS.horizonPulls}>).`, embeds: [], allowedMentions: { parse: [] } });
+    } catch (e) {
+      console.error('retiring pin', id, e.message);
+      retry.push(id);
     }
-    console.log(`#dev-updates: pinned roadmap in ${messages.length} message(s): ${posted} posted, ${unpinned.length} pinned`);
-  } finally {
-    syncing = false;
   }
+  if (retry.length) state.roadmapPin.ids = retry;
+  else delete state.roadmapPin;
+  save();
 }
 
-export const commands = []; // bot.js gathers every feature's commands and handlers
+export const commands = [];
 export const handlers = {};
-
-export const _test = { setFetch: (fn) => { fetchJson = fn; }, state: U, pin: P, forgetVerified: () => { verified = false; } };
 
 export function setup() {
   client.once('clientReady', () => {
     const run = () => poll().catch((e) => console.error('#dev-updates', e.message));
+    const cleanup = () => retirePins().catch((e) => console.error('retiring pins', e.message));
+    const soon = webhook.throttle(run, WORK.webhookGapMs, { delayMs: 5_000 });
+    webhook.on((name, p) => {
+      if (name === 'pull_request' && webhook.repoOf(p) === WORK.repo && p.action === 'closed' && p.pull_request?.merged) soon();
+    });
     setTimeout(run, 20_000).unref?.();
-    setInterval(run, HUB.journalEveryMs).unref?.();
-    const pin = () => syncRoadmap().catch((e) => console.error('pinned roadmap', e.message));
-    setTimeout(pin, 40_000).unref?.();
-    setInterval(pin, HUB.journalEveryMs).unref?.();
+    setTimeout(cleanup, 40_000).unref?.();
+    setInterval(() => { run(); if (state.roadmapPin) cleanup(); }, WORK.refreshMs).unref?.();
   });
 }

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as rel from '../src/releases.js';
-import { newReleases } from '../src/feeds.js';
+import { releaseFeed } from '../src/feeds.js';
 import { makeGitHub } from '../src/github.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url)));
@@ -40,20 +40,20 @@ test('once per release id: a draft that gets published is announced once', () =>
   assert.ok(rel.KEEP > 200);
 });
 
-test('newReleases reads the REST API, with or without a token', async () => {
+test('releaseFeed reads the REST API, with or without a token', async () => {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, auth: init.headers.Authorization });
     return new Response(JSON.stringify(horizon), { status: 200 });
   };
-  const got = await newReleases(makeGitHub({ fetchImpl }), 'horizon', []);
+  const { pending: got } = await releaseFeed(makeGitHub({ fetchImpl }), 'horizon', []);
   assert.deepEqual(got.map((r) => r.tag_name), []); // all older than SINCE
   assert.match(calls[0].url, /^https:\/\/api\.github\.com\/repos\/horizon-rust\/horizon\/releases/);
   assert.equal(calls[0].auth, undefined);
-  await newReleases(makeGitHub({ token: 't', fetchImpl }), 'horizon', []);
+  await releaseFeed(makeGitHub({ token: 't', fetchImpl }), 'horizon', []);
   assert.equal(calls[1].auth, 'Bearer t');
   const missing = makeGitHub({ fetchImpl: async () => new Response('', { status: 404 }) });
-  assert.deepEqual(await newReleases(missing, 'gone', []), []);
+  assert.equal(await releaseFeed(missing, 'gone', []), null);
 });
 
 test('tag routing: game, launcher, everything else', () => {
@@ -350,7 +350,7 @@ test('one post per release id, across restarts; the old Alpha posts are never po
   assert.deepEqual(tags([{ ...pre, prerelease: false }, newer], posted), []);
 });
 
-test('newReleases reads a second page when the first is full, and skips the old Alpha ids', async () => {
+test('releaseFeed reads a second page when the first is full, and skips the old Alpha ids', async () => {
   const mk = (n, off) => Array.from({ length: n }, (_, i) => game(1000 + off + i, `v0.2.${off + i}`, `2026-10-23T10:${String(i % 60).padStart(2, '0')}:00Z`, { prerelease: true }));
   const urls = [];
   const fetchImpl = async (url) => {
@@ -358,16 +358,18 @@ test('newReleases reads a second page when the first is full, and skips the old 
     return new Response(JSON.stringify(url.endsWith('page=2') ? [{ ...mk(1, 200)[0], prerelease: false }] : mk(100, 0)), { status: 200 });
   };
   const gh = makeGitHub({ fetchImpl });
-  const got = await newReleases(gh, 'horizon', [], []);
+  const { pending: got } = await releaseFeed(gh, 'horizon', [], []);
   assert.equal(urls.length, 2);
   assert.match(urls[0], /releases\?per_page=100$/);
   assert.match(urls[1], /releases\?per_page=100&page=2$/);
   assert.equal(got.length, 101);
   assert.equal(got.filter((r) => !r.prerelease).length, 1);
   urls.length = 0;
-  assert.equal((await newReleases(gh, 'horizon', [], [1000, 1001])).length, 99);
-  assert.equal((await newReleases(gh, 'horizon', [])).length, 101);
-  assert.equal((await newReleases(gh, 'kimchi', [], [])).filter((r) => r.prerelease).length, 0);
+  const { published, pending } = await releaseFeed(gh, 'horizon', [1002], [1000, 1001]);
+  assert.equal(published.length, 101);
+  assert.equal(pending.length, 98);
+  assert.equal((await releaseFeed(gh, 'horizon', [])).pending.length, 101);
+  assert.equal((await releaseFeed(gh, 'kimchi', [], [])).pending.filter((r) => r.prerelease).length, 0);
 });
 
 test('no repost cascade: a listed stable release stays announced while newer ones are posted', () => {
@@ -396,4 +398,14 @@ test('the Nightly is the game\'s release: posted once, like a release', () => {
   const fields = Object.fromEntries(m.embeds[0].fields.map((f) => [f.name, f.value]));
   assert.equal(fields.Fixed, '• Water flows (#2)');
   assert.match(fields['Picked by the Team, not merged yet'], /Pistons \(#3\)/);
+});
+
+test('release history starts quietly and a release on two pages is announced only once', async () => {
+  const page = Array.from({ length: 100 }, (_, id) => game(id, 'nightly', '2026-12-01T10:00:00Z'));
+  const github = { get: async (path) => path.endsWith('page=2') ? [page.at(-1)] : page };
+  const first = await releaseFeed(github, 'horizon');
+  assert.equal(first.published.length, 100);
+  assert.deepEqual(first.pending, []);
+  const next = await releaseFeed(github, 'horizon', first.published.slice(0, -1).map((r) => r.id));
+  assert.deepEqual(next.pending.map((r) => r.id), [99]);
 });

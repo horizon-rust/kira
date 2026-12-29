@@ -49,7 +49,6 @@ const people = {
 };
 const dashboards = (uid) => (uid === OWNER_ID ? ['team', 'mod'] : [['team', 'role-team'], ['mod', 'role-mod']].filter(([, r]) => people[uid]?.roles.includes(r)).map(([d]) => d));
 const holders = (key) => new Set(Object.keys(people).filter((uid) => people[uid].roles.includes(state.roles[key])));
-const fakeRoadmap = await fetch('https://playhorizon.dev/data/roadmap.json').then((r) => r.json()).catch(() => ({ areas: [{ id: 'performance', name: 'Performance' }], items: [{ id: 'smooth-frames', title: 'Steady frames at long render distances', area: 'performance', status: 'now', links: [] }] }));
 
 // Made-up GitHub numbers for the stats: 12 weeks of pull requests by a few authors, issues, releases.
 let seed = 7;
@@ -58,7 +57,6 @@ const iso = (ms) => new Date(ms).toISOString();
 function fakeGitHub() {
   const prs = [];
   const authors = ['aurora-gh', 'basalt-gh', 'cinder-gh', 'dune-gh', 'contrib-1', 'contrib-2'];
-  const items = fakeRoadmap.items.filter((i) => i.status !== 'shipped').slice(0, 8).map((i) => `roadmap:${i.id}`);
   for (let n = 1; n <= 900; n++) {
     const created = now - 84 * DAY + (n / 900) * 84 * DAY;
     const open = created > now - 4 * DAY && rnd() < 0.5;
@@ -66,7 +64,7 @@ function fakeGitHub() {
     prs.push({
       number: n, author: authors[Math.floor(rnd() ** 1.6 * authors.length)], createdAt: iso(created), mergedAt: merged && merged < now ? iso(merged) : null,
       closedAt: null, state: open ? 'OPEN' : merged && merged < now ? 'MERGED' : 'CLOSED', draft: open && rnd() < 0.2,
-      labels: rnd() < 0.4 ? [items[Math.floor(rnd() * items.length)]] : [], firstReviewAt: rnd() < 0.4 ? iso(created + (0.2 + rnd() * 6) * H) : null,
+      firstReviewAt: rnd() < 0.4 ? iso(created + (0.2 + rnd() * 6) * H) : null,
       ci: open ? ['SUCCESS', 'SUCCESS', 'SUCCESS', 'FAILURE', 'PENDING'][Math.floor(rnd() * 5)] : 'SUCCESS',
     });
   }
@@ -106,17 +104,13 @@ for (const v of [id(3), id(4), id(5), id(6)]) votes.castBallot(store, a4, { vote
 await votes.advance(store, a4, ctx(now - 9 * DAY));
 
 const by = [id(1), id(2), id(3), OWNER_ID];
-[['Releases ship in batches of 5 merged PRs, or after 6 hours', 'The release-now label skips the wait; only Ludovic adds it.', '#2448', ''],
-  ['Performance comes first in review order', 'Perf PRs with before/after numbers get reviewed before features.', '', 'smooth-frames'],
-  ['Support answers in English in #horizon-support', 'Language channels stay for chat; support threads in English so anyone can help.', '', ''],
-  ['No Docker image for servers yet', 'Hosting stays GUI-only in the launcher for now.', 'https://github.com/horizon-rust/horizon/issues/1500', '']]
-  .forEach(([title, body, l, item], i) => team.addDecision(store, { by: by[i], title, body, link: l, item }, now - (4 - i) * 2 * DAY));
+[['Releases ship in batches of 5 merged PRs, or after 6 hours', 'The release-now label skips the wait; only Ludovic adds it.', '#2448'],
+  ['Performance comes first in review order', 'Perf PRs with before/after numbers get reviewed before features.', ''],
+  ['Support answers in English in #horizon-support', 'Language channels stay for chat; support threads in English so anyone can help.', ''],
+  ['No Docker image for servers yet', 'Hosting stays GUI-only in the launcher for now.', 'https://github.com/horizon-rust/horizon/issues/1500']]
+  .forEach(([title, body, l], i) => team.addDecision(store, { by: by[i], title, body, link: l }, now - (4 - i) * 2 * DAY));
 [['Plan the 0.3 release notes', 'doing', id(1)], ['Onboarding guide for new Team members', 'todo', id(2)], ['Review the modpack port ledger', 'todo', id(3)], ['Triage the from-discord bugs', 'doing', id(2)], ['Set up the Support role', 'done', id(3)]]
   .forEach(([title, column, owner], i) => team.saveCard(store, { by: owner, title, column, owner, note: '' }, now - i * H));
-const pub = new Set(fakeRoadmap.items.map((i) => i.id));
-team.saveItem(store, { by: id(1), title: 'Second release manager', area: 'platforms', status: 'next', owner: id(2), note: 'So releases never wait for one person.' }, { publicIds: pub }, now - 3 * DAY);
-team.saveItem(store, { by: id(3), title: 'Partner servers program', area: 'servers', status: 'later', note: 'Only once online mode is the default everywhere.', plain: 'Servers we work with get early builds.', dev: 'A channel of early builds for partner hosts.' }, { publicIds: pub }, now - 2 * DAY);
-if (fakeRoadmap.items[0]) team.saveNote(store, { id: fakeRoadmap.items[0].id, by: id(1), owner: id(3), priority: 'high', note: 'Top for 0.3.' }, { publicIds: pub }, now);
 store.update((d) => {
   for (let i = 0; i < 84; i++) {
     const day = new Date(now - i * DAY).toISOString().slice(0, 10);
@@ -138,7 +132,6 @@ const deps = {
   holders,
   people: () => Object.fromEntries(Object.entries(people).filter(([uid]) => dashboards(uid).includes('team')).map(([uid, p]) => [uid, p.name])),
   board,
-  roadmap: async () => fakeRoadmap,
   fetchAll: async () => fakeGitHub(),
 };
 const routes = staff.routes([], deps);
@@ -149,6 +142,6 @@ createServer(handler).listen(PORT, '127.0.0.1', () => {
   console.log(`staff dev API on http://127.0.0.1:${PORT} (store: ${dir})
   in horizon-site: STAFF_UPSTREAM=http://127.0.0.1:${PORT} STAFF_PROXY_KEY=${KEY} node serve.mjs
   logins: ludovic (both), aurora (team), cinder (team + mod), dune (mod); password "${PASSWORD}"
-  set a password (newcomer): ${SITE}/hub/setup#${setup.token}
+  set a password (newcomer): ${SITE}/staff/setup#${setup.token}
   apply (glacier, Mod): ${apply.url}`);
 });

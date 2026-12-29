@@ -1,4 +1,4 @@
-// GET /staff.json: the hub's org chart (src/org-chart.js).
+// GET /staff.json: the public staff listing (src/org-chart.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { orgChart, route, TTL_MS, TIERS, GOVERNED_TIERS } from '../src/org-chart.js';

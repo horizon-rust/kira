@@ -78,6 +78,6 @@ export function summaryToPost(doc, lastDay, nowMs, maxAgeMs = 6 * 3_600_000) {
 // The summary as one Discord message: no mention can ping (every `@` defused), at most 1,900 characters.
 export function summaryText(lines) {
   const body = lines.map((l) => `• ${l.replaceAll('@', '@‍')}`).join('\n');
-  const text = `📈 **Market today** on the official server\n${body}\nPrices and charts: /market in game, playhorizon.dev/hub/market`;
+  const text = `📈 **Market today** on the official server\n${body}\nPrices and charts: /market in game, playhorizon.dev/market`;
   return text.length > 1900 ? `${text.slice(0, 1897)}…` : text;
 }

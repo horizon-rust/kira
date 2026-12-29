@@ -7,7 +7,7 @@
 //   whose executor is Kira, becomes one case and never two lines.
 // - Quarantine: the role hides every channel but #appeal (Kira adds one deny overwrite for it to each channel, and to
 //   each new one); a quarantine takes the member's other roles away and gives them back when it is lifted.
-// - Appeals: a form (a Discord modal with fixed questions; the website's /hub/appeal for banned users), one thread per
+// - Appeals: a form (a Discord modal with fixed questions; the website's /appeal for banned users), one thread per
 //   appeal in #mod-mail, decided with buttons by a mod who didn't act. The person hears the outcome by DM (or in
 //   #appeal, or on the website).
 // - Mod-mail statuses: 🟢 Open / 🟡 Waiting / 🔒 Closed in each thread's name.
@@ -123,7 +123,7 @@ const openRow = (n) => new ActionRowBuilder().addComponents(new ButtonBuilder().
 function banText(userId, why, n = null) {
   const { token } = kit.issueToken(mc, userId);
   save();
-  return `🔨 You were banned from **Horizon**${n ? ` (case #${n})` : ''}. Reason: ${why}\nThink it's wrong? Appeal here (a short form; the link works for 30 days, keep it to read the answer): ${SITE}/hub/appeal#${token}`;
+  return `🔨 You were banned from **Horizon**${n ? ` (case #${n})` : ''}. Reason: ${why}\nThink it's wrong? Appeal here (a short form; the link works for 30 days, keep it to read the answer): ${SITE}/appeal#${token}`;
 }
 
 // /ban: the DM goes first (afterwards Kira can't reach them), with the appeal link.
@@ -670,7 +670,7 @@ export function routes({ fetchImpl = fetch } = {}) {
       return { body: { ok: true, case: c.n } };
     } },
     { method: 'GET', path: 'appeal/login', role: 'public', raw: (ctx, req, res) => {
-      if (!OAUTH.secret()) return redirect(res, '/hub/appeal#signin-off');
+      if (!OAUTH.secret()) return redirect(res, '/appeal#signin-off');
       const st = randomBytes(24).toString('base64url');
       const q = new URLSearchParams({ client_id: APP_ID, response_type: 'code', redirect_uri: OAUTH.redirect(), scope: 'identify', state: st, prompt: 'none' });
       return redirect(res, `https://discord.com/oauth2/authorize?${q}`, `${STATE_COOKIE}=${st}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
@@ -678,20 +678,20 @@ export function routes({ fetchImpl = fetch } = {}) {
     { method: 'GET', path: 'appeal/callback', role: 'public', raw: async (ctx, req, res) => {
       const clear = `${STATE_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
       const st = stateOf(req);
-      if (!OAUTH.secret() || !ctx.query.code || !st || st !== ctx.query.state) { limits.fail('staffIp', ctx.ip); return redirect(res, '/hub/appeal#signin-failed', clear); }
+      if (!OAUTH.secret() || !ctx.query.code || !st || st !== ctx.query.state) { limits.fail('staffIp', ctx.ip); return redirect(res, '/appeal#signin-failed', clear); }
       try {
         const tok = await fetchImpl('https://discord.com/api/v10/oauth2/token', {
           method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(10_000),
           body: new URLSearchParams({ client_id: APP_ID, client_secret: OAUTH.secret(), grant_type: 'authorization_code', code: String(ctx.query.code), redirect_uri: OAUTH.redirect() }),
         }).then((r) => (r.ok ? r.json() : null));
         const me = tok?.access_token && await fetchImpl('https://discord.com/api/v10/users/@me', { headers: { Authorization: `Bearer ${tok.access_token}` }, signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null));
-        if (!me?.id) return redirect(res, '/hub/appeal#signin-failed', clear);
+        if (!me?.id) return redirect(res, '/appeal#signin-failed', clear);
         const { token } = kit.issueToken(mc, me.id, ctx.now);
         save();
-        return redirect(res, `/hub/appeal#${token}`, clear);
+        return redirect(res, `/appeal#${token}`, clear);
       } catch (e) {
         console.error('appeal sign-in', e.message);
-        return redirect(res, '/hub/appeal#signin-failed', clear);
+        return redirect(res, '/appeal#signin-failed', clear);
       }
     } },
     { method: 'GET', path: 'mod/cases', role: 'mod', handler: () => {

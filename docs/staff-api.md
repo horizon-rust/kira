@@ -1,7 +1,7 @@
 # Staff dashboards and applications: the line between the two sides
 
 Two dashboards on the website, behind passwords each person sets for themselves:
-**playhorizon.dev/hub/team** (🌌 Horizon Team) and **playhorizon.dev/hub/mod** (🛡️ Mod). The configured server owner
+**playhorizon.dev/staff/team** (🌌 Horizon Team) and **playhorizon.dev/staff/mod** (🛡️ Mod). The configured server owner
 (`OWNER_ID`) sees both dashboards. On Horizon, Council recruits directly and public applications are closed.
 The application flow below is opt-in. Set `KIRA_APPLICATIONS=on` to enable the command and routes.
 Once the website form is available, `APPLY_FORM_LIVE=1` lets Kira send one-time links for 🛡️ Mod and 🤝 Support.

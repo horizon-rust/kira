@@ -1,5 +1,5 @@
 // Contributors' AI agents, the Discord side: /agent connect (a token, shown once), /agent tokens, /agent revoke,
-// /mytasks (/status is one of the hub's verbs: src/features/hub.js); the MCP server's actions (src/mcp.js) done in the
+// /mytasks (/status lives in src/features/intake.js); the MCP server's actions (src/mcp.js) done in the
 // token owner's name; and #agent-log, where every agent call is written (staff only).
 import { SlashCommandBuilder, MessageFlags, Routes } from 'discord.js';
 import { AGENTS, GUILD_ID, OWNER_ID, agentSnippets } from '../config.js';

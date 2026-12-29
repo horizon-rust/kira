@@ -1,4 +1,4 @@
-// The official server's market and economy for the hub (playhorizon.dev/hub/market). The SMP mod POSTs its pages
+// The official server's market and economy for playhorizon.dev/market. The SMP mod POSTs its pages
 // (`POST /smp/ingest/market.json`, `/smp/ingest/economy.json`, bearer KIRA_SMP_INGEST_TOKEN, only when they changed,
 // at most once a minute); Kira keeps the last copy of each (src/smp-kit.js) and serves it at GET /smp/market.json and
 // GET /smp/economy.json, public and read-only. When the market's day ends, its summary (biggest movers and news) goes

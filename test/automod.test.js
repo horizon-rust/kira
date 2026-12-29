@@ -52,7 +52,7 @@ const TELEGRAM = [
 const NOT_TELEGRAM = [
   'tme', 'telegraph', 'the telegraph article', 'meet.me/abc', 'https://meet.me/room', 'about.me/ludovic', 'it.me/x',
   'let me/us know', 'is t.me a thing?', 'I use telegram', 'telegram is blocked here', 'what time is it', 'art.me/gallery',
-  'tg is short for telegram', 'the tgx file', 'https://playhorizon.dev/hub', 'just.me/abc', 'smart.me/x',
+  'tg is short for telegram', 'the tgx file', 'https://playhorizon.dev/people', 'just.me/abc', 'smart.me/x',
 ];
 
 test('automod: the Telegram rule catches t.me, telegram.me/.dog/.org, tg:// and spaced or written-out dots', () => {

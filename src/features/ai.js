@@ -13,7 +13,7 @@ import { makePublicGitHub } from '../github.js';
 import { appToken } from '../github-app.js';
 import { dataFile } from '../store.js';
 import { rateLimiter, clientIp, untrusted } from '../agents.js';
-import { parseVerb } from '../hub.js';
+import { parseVerb } from '../intake.js';
 import * as ai from '../ai.js';
 import * as kit from '../ai-kit.js';
 import * as game from '../game-kit.js';
@@ -244,9 +244,9 @@ export async function onMessage(msg) {
   const me = client.user?.id;
   if (!trigger(msg, me)) return false;
   const verb = parseVerb(msg.content, me);
-  if (verb && verb.verb !== 'help') return false; // "@Kira roadmap" and the other verbs stay the hub's
+  if (verb && verb.verb !== 'help') return false; // let the command handler answer
   const text = question(msg.content, me);
-  if (!text) return false; // a bare mention: the hub's help
+  if (!text) return false; // a bare mention: command help
   if (seen.has(msg.id)) return true;
   seen.add(msg.id);
   if (seen.size > 1000) seen.delete(seen.values().next().value);
