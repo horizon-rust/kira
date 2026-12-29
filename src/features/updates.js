@@ -4,7 +4,7 @@ import { client, state, save, channel } from '../core.js';
 import { makeGitHub } from '../github.js';
 import { githubToken } from '../github-app.js';
 import { fetchStored } from '../adopt.js';
-import { feedPosts, mergeEntries, takeEntries } from '../dev-updates.js';
+import { feedPosts, mergeEntries, releaseEntries, takeEntries } from '../dev-updates.js';
 import * as webhook from '../webhook.js';
 
 const updates = (state.updates ??= {});
@@ -23,6 +23,12 @@ export async function post(source, entries, now = Date.now()) {
   for (const payload of feedPosts(batch, { releases: state.channels.releases })) {
     await ch.send(payload).catch((e) => console.error('#dev-updates', e.message));
   }
+}
+
+// A game release stays pending until #releases accepts its notes. Link them only after delivery.
+export async function postReleases(published, delivered, now = Date.now()) {
+  const announced = new Set(delivered);
+  await post('releases', releaseEntries(published.filter((r) => announced.has(r.id))), now);
 }
 
 // On a busy day a recent merge can be pushed off the first page by comments on older PRs.

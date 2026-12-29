@@ -96,9 +96,8 @@ async function pollReleases() {
       };
       await deliver(repo, pending, { state, send, save });
       if (repo === WORK.repo) {
-        const entries = releaseEntries(published);
-        await updates.post('releases', entries);
-        if (x.enabled) await x.onReleases(entries);
+        await updates.postReleases(published, state.releases[repo]);
+        if (x.enabled) await x.onReleases(releaseEntries(published));
       }
     } catch (e) {
       console.error('releases', repo, e.message);

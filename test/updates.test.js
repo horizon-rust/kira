@@ -55,10 +55,12 @@ test('release history seeds separately, each new nightly id links to the notes o
   core.save({ setup: true });
   core.client.channels.cache.set('900', { send: async (m) => { sent.push(m); } });
   const release = (id, tag_name, age) => ({ id, tag_name, published_at: iso(age), html_url: `https://github.com/horizon-rust/horizon/releases/tag/${tag_name}` });
-  await updates.post('releases', dev.releaseEntries([release(11, 'nightly', -5)]), NOW);
-  const items = dev.releaseEntries([release(11, 'nightly-2026', -5), release(12, 'nightly', 1), release(13, 'launcher@1', 1), release(14, 'unrelated', 2)]);
-  await updates.post('releases', items, NOW + 180_000);
-  await updates.post('releases', items, NOW + 180_000);
+  await updates.postReleases([release(11, 'nightly', -5)], [11], NOW);
+  const published = [release(11, 'nightly-2026', -5), release(12, 'nightly', 1), release(13, 'launcher@1', 1), release(14, 'unrelated', 2)];
+  await updates.postReleases(published, [11, 13, 14], NOW + 180_000);
+  assert.equal(sent.length, 0, 'no link to release notes while the game announcement is pending');
+  await updates.postReleases(published, [11, 12, 13, 14], NOW + 240_000);
+  await updates.postReleases(published, [11, 12, 13, 14], NOW + 300_000);
   assert.equal(sent.length, 1);
   assert.match(sent[0].content, /nightly\]\(<https:\/\/github\.com\/horizon-rust\/horizon\/releases\/tag\/nightly>\).*notes in <#42>/);
   assert.deepEqual(sent[0].allowedMentions, { parse: [] });

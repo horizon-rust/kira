@@ -17,7 +17,10 @@ const core = await import('../src/core.js');
 const release = (id, tag, age) => ({ id, kind: 'release', tag, date: ago(age), url: `https://github.com/horizon-rust/horizon/releases/tag/${tag}` });
 
 test('X uses a GitHub link, suppresses mentions, and stays within 240 characters', () => {
-  assert.equal(xp.xText(release(1, 'nightly', 0)), 'Horizon nightly is out.\nhttps://github.com/horizon-rust/horizon/releases/tag/nightly');
+  const first = { ...release(1, 'nightly', 0), date: '2026-12-29T02:05:12Z' };
+  const second = { ...first, id: 2, date: '2026-12-29T13:06:32Z' };
+  assert.equal(xp.xText(first), 'Horizon nightly (2026-12-29 02:05:12 UTC) is out.\nhttps://github.com/horizon-rust/horizon/releases/tag/nightly');
+  assert.notEqual(xp.xText(first), xp.xText(second));
   const text = xp.xText({ tag: 'launcher@' + 'x'.repeat(250), url: 'https://evil.example' });
   assert.doesNotMatch(text, /@x|evil/);
   assert.match(text, /…\nhttps:\/\/github\.com\/horizon-rust\/horizon\/releases$/);

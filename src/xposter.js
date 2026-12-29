@@ -7,6 +7,7 @@
 // to the state, which wins over the variables from then on.
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { LINKS } from './config.js';
+import { NIGHTLY } from './releases.js';
 
 export const MAX = 240;
 const API = 'https://api.x.com/2';
@@ -26,7 +27,10 @@ function fit(text, link) {
 
 export function xText(e) {
   const link = /^https:\/\/github\.com\/[^\s<>]+$/.test(e.url) && e.url.length <= 180 ? e.url : `${LINKS.horizon}/releases`;
-  return fit(`Horizon ${flat(e.tag)} is out.`, link);
+  // The nightly URL and tag are reused, even when several builds ship on the same day.
+  const build = e.tag === NIGHTLY && Number.isFinite(Date.parse(e.date))
+    ? ` (${new Date(e.date).toISOString().slice(0, 19).replace('T', ' ')} UTC)` : '';
+  return fit(`Horizon ${flat(e.tag)}${build} is out.`, link);
 }
 
 // The credentials: the file (refreshed ones) over the variables.
