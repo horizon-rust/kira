@@ -139,7 +139,7 @@ function staffMembers() {
   const out = [];
   for (const m of guild.members.cache.values()) {
     if (m.user.bot) continue;
-    const roles = Object.keys(ids).filter((key) => m.roles.cache.has(ids[key]) || (!GOVERNANCE.on && key === 'owner' && m.id === OWNER_ID));
+    const roles = Object.keys(ids).filter((key) => m.roles.cache.has(ids[key]) || (key === 'owner' && m.id === OWNER_ID));
     if (roles.length) out.push({ id: m.id, username: m.user.username, name: m.user.globalName || m.user.username, avatar: m.user.displayAvatarURL({ extension: 'png', size: 128, forceStatic: true }), roles });
   }
   return out;
