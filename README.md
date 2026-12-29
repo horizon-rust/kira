@@ -178,7 +178,7 @@ switches (`KIRA_GOVERNANCE`, `KIRA_AGE_DECLARATION`) and secrets are the host's 
 | `#dev-updates` | One feed generated from the hub's journal: merged work grouped by roadmap item, releases (pointing to `#releases`), shipped items, the weekly summary; the board's summary on top: see below |
 | Work board | The board behind the hub's kanban, `/claim`, `/unclaim`, `/working`, `/board`, `/move`, `/link-github`, `/mytasks`, `/goodfirst`, `/notify`: see below |
 | Sponsors | 💚 Sponsor for anyone who supports Horizon on its [Open Collective](https://opencollective.com/horizonrust). The mods give it by hand after checking the page: `/sponsor-grant user: [profile:] [remove:]` (Senior Mods, the Chief of Mods, the Team); each grant and removal is logged in #mod-log, and Kira never takes it back by itself. Until 2026-11-23 `/sponsor` checked GitHub Sponsors; Open Collective is now the only funding channel. `SPONSORS` in `config.js`; [`src/features/sponsors.js`](src/features/sponsors.js) |
-| Team roles | A team's leader gives and takes back their team's role, and only it, with `/team add member:<user>`, `/team remove member:<user>` and `/team list` (Ludovic, 2026-11-03: Discord's Manage Roles would also let them edit every channel's overwrites). Refused: bots, 🔒 Quarantined members, a role Kira can't manage, a role that carries a moderation permission (`DANGEROUS` in the kit); 30 changes an hour per member. Senior Mods, the Chief of Mods, the configured server owner and (under governance) council members may run it on any team (`team:`). Ephemeral replies, one line in #mod-log per change. Teams: `TEAMS` in `config.js` (none today: hexforge-horizons was deleted; with an empty list `/team` is not registered); [`src/features/teamroles.js`](src/features/teamroles.js), rules in [`src/team-roles-kit.js`](src/team-roles-kit.js) |
+| Team roles | A team's leader gives and takes back their team's role, and only it, with `/team add member:<user>`, `/team remove member:<user>` and `/team list`. Refused: bots, 🔒 Quarantined members, a role Kira can't manage, a role that carries a moderation permission (`DANGEROUS` in the kit); 30 changes an hour per member. Senior Mods, the Chief of Mods and the council may run it on any team (`team:`). In legacy mode the server owner takes the council’s place. Ephemeral replies, one line in #mod-log per change. Teams: `TEAMS` in `config.js` (none today: hexforge-horizons was deleted; with an empty list `/team` is not registered); [`src/features/teamroles.js`](src/features/teamroles.js), rules in [`src/team-roles-kit.js`](src/team-roles-kit.js) |
 | Team votes | `/team-vote propose\|remove member:` (legacy mode, Horizon Team and the configured owner in #horizon-team): a 48-hour poll decides who joins or leaves the Team; Kira posts the result and never changes the role: see [Horizon Team by vote](#horizon-team-by-vote) |
 | Applications | Council recruits Support members and moderators directly. Public applications are closed by default. For servers that enable applications, see the [staff API](docs/staff-api.md). |
 | Notifications | `/notify dm:on`: DMs about your own pull requests and issues (reviews, comments, merged/closed/reopened, a failing required check, merge conflicts, labels like needs-proof), batched: see [Notifications](#notifications-notify) |
@@ -620,7 +620,7 @@ scope changes.
 ## Horizon Team by vote
 
 With governance enabled, use the [governance rules](#governance-on-since-2026-11-09).
-The following describes the legacy command when governance is disabled. [`src/features/teamvote.js`](src/features/teamvote.js) does
+The legacy command, proposed by dezer-x in #horizon-team on 2026-11-09, applies when governance is disabled. [`src/features/teamvote.js`](src/features/teamvote.js) does
 the talking, the rules are in [`src/team-vote-kit.js`](src/team-vote-kit.js), the numbers in `TEAM_VOTE` (`config.js`).
 
 - **Starting one**: `/team-vote propose member:` or `/team-vote remove member:`, only by a Horizon Team role holder or
@@ -637,7 +637,7 @@ the talking, the rules are in [`src/team-vote-kit.js`](src/team-vote-kit.js), th
 
 ## Governance (on since 2026-11-09)
 
-Horizon is run by a council of equals ([GOVERNANCE.md](https://github.com/horizon-rust/horizon/blob/main/GOVERNANCE.md)).
+Horizon is governed by the council ([GOVERNANCE.md](https://github.com/horizon-rust/horizon/blob/main/GOVERNANCE.md)).
 Everything Kira does for it sits behind **`KIRA_GOVERNANCE=on`**, off by default: while it is off, Kira behaves exactly
 as before. [`src/governance-kit.js`](src/governance-kit.js) holds the rules, `GOVERNANCE` in `config.js` the data.
 

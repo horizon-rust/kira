@@ -7,8 +7,8 @@
 
 // The owner-only powers, sorted (GOVERNANCE.md sections 3, 10 and 11):
 // - council: a project decision. With the flag on, the council holds it (by poll, or any one member where the
-//   document says one member may act); the owner keeps it only as one of the council.
-// - account: the account holder's own things (his spending, his accounts, his machines). Stays his.
+//   document says one member may act).
+// - account: spending, accounts and machines managed by their account holders.
 // - unchanged: operational rules.
 export const POWERS = {
   'team-vote': { kind: 'council', where: 'features/teamvote.js', note: 'Team membership: a 2/3 council poll (/poll) replaces /team-vote' },

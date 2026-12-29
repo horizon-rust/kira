@@ -10,7 +10,7 @@ export const DANGEROUS = [
   P.MentionEveryone, P.MoveMembers, P.MuteMembers, P.DeafenMembers, P.ViewAuditLog,
 ].reduce((all, bit) => all | bit, 0n);
 
-export const isStaff = (actor, staffRoles, ownerId) => actor.id === ownerId || staffRoles.some((id) => actor.roles.includes(id));
+export const isStaff = (actor, staffRoles, ownerId) => (ownerId != null && actor.id === ownerId) || staffRoles.some((id) => actor.roles.includes(id));
 
 // The teams this member may manage: all of them for the staff, else the ones that list them as a manager.
 export function teamsFor(list, actor, staffRoles, ownerId) {

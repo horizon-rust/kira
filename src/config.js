@@ -697,7 +697,7 @@ export const TEAM_VOTE = {
 // when Kira can post there, else to #mod-log.
 export const SETUP_COMMAND = { staffLog: '1569665379112853547' };
 
-// Governance (horizon-rust/horizon GOVERNANCE.md): a council of equals decides by 24-hour polls, and Kira applies the
+// Governance (horizon-rust/horizon GOVERNANCE.md): the council decides by poll, and Kira applies the
 // role outcomes of passed polls. Everything that depends on it is off until the launch: KIRA_GOVERNANCE=on turns it
 // on (src/governance-kit.js). The founding council (GOVERNANCE.md 4.1), Discord id → GitHub login. Later changes come
 // from passed polls (state.council), never from editing this list.
@@ -824,8 +824,8 @@ export const SPONSORS = {
   role: 'sponsor',
 };
 
-// Team managers can give or take their own team's role. Senior Mods, the Chief of Mods, the configured
-// server owner and (under governance) council members can manage any team. Dangerous roles are refused.
+// Team managers can give or take their own team's role. Senior Mods and the Chief of Mods can manage any team,
+// as can the council under governance or the configured server owner in legacy mode. Dangerous roles are refused.
 export const TEAMS = {
   list: [
   ],

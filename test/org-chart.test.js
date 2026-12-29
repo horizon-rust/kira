@@ -61,7 +61,7 @@ test('the route keeps its answer for TTL_MS, and says 503 until Discord is ready
   assert.equal(reads, 3);
 });
 
-test('governed: the Founder on top with no other role shown, then the council of equals, then the rest', () => {
+test('governed chart lists each person once in tier order', () => {
   const members = [
     member('1', 'Ludo', ['owner', 'council', 'team']),
     member('2', 'Kacper', ['council', 'team']),

@@ -60,7 +60,7 @@ async function list(i, team) {
 export const handlers = {
   async team(i) {
     await i.deferReply({ flags: MessageFlags.Ephemeral });
-    const picked = kit.pickTeam(TEAMS.list, actorOf(i), i.options.getString('team'), staffRoles(), OWNER_ID);
+    const picked = kit.pickTeam(TEAMS.list, actorOf(i), i.options.getString('team'), staffRoles(), GOVERNANCE.on ? null : OWNER_ID);
     if (!picked.team) return i.editReply(ephemeral(picked.why));
     const sub = i.options.getSubcommand();
     return sub === 'list' ? list(i, picked.team) : change(i, sub, picked.team);
