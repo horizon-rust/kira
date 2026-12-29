@@ -1,7 +1,7 @@
 // Applications' routes and the staff side of the contract (docs/staff-api.md): the form's link and submission
 // (public: the link is the proof), the dashboards' lists, the vote and the owner's actions (src/application-votes.js),
 // and the minute tick that closes votes and veto windows. Loaded by src/features/staff.js.
-// With KIRA_GOVERNANCE on, Ludovic has no veto: a passed Mod vote opens the council's 24-hour objection window in
+// With KIRA_GOVERNANCE on, a passed Mod vote opens the council's 24-hour objection window in
 // #council (an "Object" button; two objections → a council poll), and the stalled ones go to a council poll too
 // (src/application-votes.js has the rules). The dashboards' owner route then refuses.
 import { Routes, MessageFlags } from 'discord.js';
@@ -149,7 +149,7 @@ export function applicationRoutes({ store, site, log, deps = {} }) {
     } },
     { method: 'POST', path: `${dashboard}/applications/owner`, role: dashboard, handler: async (ctx) => {
       if (gov) return { status: 403, body: { error: 'The council decides applications now (GOVERNANCE.md): no veto or owner decision.' } };
-      if (ctx.user !== OWNER_ID) return { status: 403, body: { error: 'Only Ludovic can do this.' } };
+      if (ctx.user !== OWNER_ID) return { status: 403, body: { error: 'Only the server owner can do this.' } };
       const a = find(dashboard, ctx.body.id);
       await votes.ownerAct(store, a, String(ctx.body.action ?? ''), ctxAt(ctx.now), { note: ctx.body.note });
       log(`📝 ${apps.ROLE_NAMES[a.role]} application of <@${a.user}>: ${ctx.body.action} by the owner.`);

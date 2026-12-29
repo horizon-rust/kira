@@ -10,7 +10,7 @@ import { honeypot } from '../src/features/moderation.js';
 
 const exempt = (o = {}) => honeypotExempt({ isBot: false, isStaff: false, userId: 'u1', ownerId: OWNER_ID, roleIds: [], exemptRoleIds: ['mod', 'team'], ...o });
 
-test('honeypot: bots, staff, mods, the Horizon Team and Ludovic are exempt; everyone else is not', () => {
+test('honeypot: bots, staff, mods, the Horizon Team and the server owner are exempt; everyone else is not', () => {
   assert.equal(exempt(), false);
   assert.equal(exempt({ isBot: true }), true);
   assert.equal(exempt({ isStaff: true }), true);
@@ -141,6 +141,16 @@ test('honeypot handler: a burst of messages from one user is one soft-ban', asyn
     assert.equal(calls.unban.length, 1);
     assert.equal(sent.length, 1);
     assert.deepEqual(calls.deleted.sort(), ['b2', 'b3', 'b4']); // the rest of the burst is removed with it
+  });
+});
+
+test('honeypot handler: a display role alone gets the ordinary member action', async () => {
+  await withFake({}, async ({ calls, msg }) => {
+    const message = msg('display', 'member');
+    message.member.roles.cache.set(state.roles.owner, {});
+    assert.equal(await honeypot(message), true);
+    assert.equal(calls.ban[0][0], 'member');
+    assert.equal(calls.unban[0][0], 'member');
   });
 });
 

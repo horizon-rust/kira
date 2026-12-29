@@ -1,4 +1,4 @@
-// The vote on applications and Ludovic's veto window (src/application-votes.js).
+// The vote on applications and the server owner's veto window (src/application-votes.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -159,7 +159,7 @@ test('blind until you vote: your ballot opens the others\' and the running tally
   assert.deepEqual(v.voteView(s.app, OWNER, s.ctx(T0 + H)).ballots.map((b) => b.by), ['m1', 'm2']);
 });
 
-test('a veto: declined at once, the note only Ludovic sees, and the applicant\'s DM carries no votes', async () => {
+test('a veto: declined at once, the note only the server owner sees, and the applicant\'s DM carries no votes', async () => {
   const s = setup();
   v.castBallot(s.store, s.app, { voter: 'm1', choice: 'for' }, s.ctx(T0));
   await v.ownerAct(s.store, s.app, 'veto', s.ctx(T0 + H), { note: '  Asked to wait for the next round.  ' });

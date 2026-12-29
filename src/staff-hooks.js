@@ -41,7 +41,7 @@ export async function revokeRole(event) {
   }
 }
 
-// A DM the staff side asks Kira to send (Ludovic's veto window: DECISION_TEXTS.vetoWindow). Never throws.
+// A DM the staff side asks Kira to send (the server owner's veto window: DECISION_TEXTS.vetoWindow). Never throws.
 export async function dm({ userId, content }) {
   if (!discord?.dm) return { sent: false, error: 'discord side not loaded' };
   try {
@@ -59,13 +59,12 @@ const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 export const DECISION_TEXTS = {
   accept: (role) => [
     `Your application for ${NAMES[role]} on Horizon's Discord was accepted. Welcome! You now have the role.`,
-    role === 'team' ? 'Only the Discord role was given: access to the GitHub organisation or its teams is set up by Ludovic by hand, and he has been told.' : null,
+    role === 'team' ? 'GitHub organisation owners manage access to the organisation and its teams separately.' : null,
   ].filter(Boolean).join('\n'),
   decline: (role, cooldownUntil) => `Thank you for applying for ${NAMES[role]} on Horizon's Discord. We are not taking your application this time. You can apply again from ${day(cooldownUntil)}.`,
-  // To Ludovic (OWNER_ID), the one DM he gets about an application: the vote passed and his veto window opened. Sent by
-  // the staff side through dm(); the Discord side's decide() never DMs him (2026-10-30: no second DM).
+  // In legacy mode the staff side sends this once, when the veto window opens.
   vetoWindow: ({ userId, role, yes, no, url, until }) => [
     `🗳️ The vote passed: <@${userId}> for ${NAMES[role]} (${yes} for, ${no} against). It goes through <t:${Math.floor(until / 1000)}:R> unless you veto it on the card: ${url}`,
-    role === 'team' ? 'Once it does, GitHub organisation or team access is yours to give by hand.' : null,
+    role === 'team' ? 'GitHub organisation owners manage access separately.' : null,
   ].filter(Boolean).join('\n'),
 };

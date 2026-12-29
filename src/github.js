@@ -3,9 +3,7 @@ import { dirname } from 'node:path';
 
 // A small GitHub REST client for Kira's issues feature. Writes are only logged in dry-run mode.
 //
-// With GITHUB_TOKEN only (a fine-grained one of Ludovic's), every call Kira makes comes out of his 5000 an hour, which
-// his agents and merge scripts need too; the GitHub App (src/github-app.js) has an hour of its own. Two things keep
-// the share small:
+// Personal tokens share a rate limit with the account's other tools. The GitHub App has a separate limit.
 // - GETs are conditional (If-None-Match with the last ETag): GitHub doesn't count a 304 answer, so a board refresh
 //   that finds nothing new is almost free.
 // - Below KEEP calls left in the hour, GETs stop until the hour resets (writes still go: they are a person's
@@ -19,7 +17,7 @@ export const PUBLIC_KEEP = Number(process.env.KIRA_GITHUB_PUBLIC_KEEP ?? 100);
 const CACHE_MAX = 2000;
 
 // Shared by every client in the process that uses the same identity: they all spend the same hour. `token` is a
-// string (Ludovic's token) or a function giving the GitHub App's current installation token (src/github-app.js),
+// string (the personal token) or a function giving the GitHub App's current installation token (src/github-app.js),
 // which has an hour of its own. No token: public reads only, 60 an hour for the host's IP; they stop at 0.
 const userBudget = { remaining: Infinity, reset: 0 };
 const appBudget = { remaining: Infinity, reset: 0 };
@@ -117,7 +115,7 @@ export function makeGitHub({ token, keep: reserve = KEEP, dryRun = false, fetchI
       headers: {
         Accept: accept ?? 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'Kira (Discord bot of ludovic\'s server)',
+        'User-Agent': 'Kira (Horizon Discord bot)',
         ...(auth ? { Authorization: `Bearer ${auth}` } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(cached ? { 'If-None-Match': cached.etag } : {}),
@@ -164,7 +162,7 @@ export function makeGitHub({ token, keep: reserve = KEEP, dryRun = false, fetchI
 
 // Reads of public horizon-rust content (Kira's AI sources: docs, README, releases). Through the GitHub App when it is
 // set up (`appToken`, src/github-app.js), with the small PUBLIC_KEEP reserve; when the App isn't set up, or its GET
-// fails or is held back, the same GET goes without a token. Never Ludovic's token: other tools drain its hour.
+// fails or is held back, the same GET goes without a token. Never the personal token: other tools drain its hour.
 // Switching to tokenless reads and back is logged once each way.
 export function makePublicGitHub({ appToken, keep = PUBLIC_KEEP, fetchImpl = fetch, log = console.log } = {}) {
   const app = appToken ? makeGitHub({ token: appToken, keep, fetchImpl }) : null;

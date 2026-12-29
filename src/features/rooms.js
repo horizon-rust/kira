@@ -130,7 +130,7 @@ export function setup() {
       await createRoom(after.member).catch((e) => { console.error('room', e); modlog('Room error', String(e.message)); });
     }
     if (before.channelId && before.channelId !== after.channelId) await cleanup(before.channelId);
-    // Someone is waiting for Ludovic: tell the staff.
+    // Notify staff when someone joins the waiting room.
     if (after.channelId === state.channels.waiting && before.channelId !== after.channelId && after.member && !after.member.user.bot) {
       await modlog('⏳ Waiting room', `<@${after.member.id}> is waiting in ⏳ waiting room. \`/pull\` to bring them into your channel.`, 0x5aa9ff);
     }

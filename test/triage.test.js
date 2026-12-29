@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-triage-')), 'state.json');
 process.env.GITHUB_TOKEN = 'test-token-not-used';
-const { OWNER_ID, TRIAGE } = await import('../src/config.js');
+const { OWNER_ID, TRIAGE, GOVERNANCE } = await import('../src/config.js');
 const core = await import('../src/core.js');
 const t = await import('../src/features/triage.js');
 const kit = await import('../src/triage-kit.js');
@@ -103,20 +103,33 @@ test('close with a reason and a note; reopen; a duplicate closes as not planned 
   assert.match(await run('rdbt', 'close', { number: 404 }), /no such issue/);
 });
 
-test('never Ludovic\'s pull requests, never a merged one; his issues and others\' pull requests are fine; there is no merge', async () => {
+test('triage follows current council seats, including members added by poll', async (ctx) => {
   reset();
-  item(20, { pull_request: {}, user: { login: 'ludovic111' } });
+  const prior = GOVERNANCE.on;
+  ctx.after(() => { GOVERNANCE.on = prior; delete core.state.council; });
+  GOVERNANCE.on = true;
+  core.state.council = { first: 'ALPHA', second: 'beta', rdbt: '', nover: '' };
+  item(20, { pull_request: {}, user: { login: 'alpha' } });
   item(21, { pull_request: { merged_at: '2026-10-27T00:00:00Z' }, state: 'closed' });
   item(22, { pull_request: {}, user: { login: 'contrib' } });
-  item(23, { user: { login: 'ludovic111' } });
+  item(23, { user: { login: 'alpha' } });
+  item(24, { pull_request: {}, user: { login: 'beta' } });
+  item(25, { pull_request: {}, user: { login: 'rdbtCVS' } });
+  item(26, { pull_request: {}, user: { login: 'Online5277' } });
   for (const [sub, o] of [['close', {}], ['reopen', {}], ['duplicate', { of: 22 }], ['label', { action: 'add', label: 'bug' }]]) {
-    assert.match(await run('kac', sub, { number: 20, ...o }), /by ludovic111 are not for triage/, sub);
+    assert.match(await run('kac', sub, { number: 20, ...o }), /Council pull requests are not for triage/, sub);
   }
+  for (const number of [24, 25]) assert.match(await run('kac', 'close', { number }), /Council pull requests/);
   assert.match(await run('kac', 'reopen', { number: 21 }), /already merged/);
   assert.equal(writes.length, 0);
   assert.match(await run('kac', 'close', { number: 22 }), /closed #22/);
   assert.deepEqual(writes[0], ['PATCH', '/issues/22', { state: 'closed' }], 'a pull request has no close reason');
   assert.match(await run('kac', 'close', { number: 23 }), /closed #23/);
+  assert.match(await run('kac', 'close', { number: 26 }), /closed #26/, 'an unverified link is insufficient');
+  delete core.state.council.first;
+  assert.match(await run('kac', 'close', { number: 20 }), /closed #20/, 'a removed seat loses protection');
+  GOVERNANCE.on = false;
+  assert.match(await run('kac', 'close', { number: 24 }), /closed #24/, 'no council when governance is disabled');
   const { commands } = t;
   assert.deepEqual(commands[0].toJSON().options.map((o) => o.name), ['label', 'close', 'reopen', 'duplicate', 'pause', 'resume']);
   assert.ok(writes.every(([, path]) => !/merge/.test(path)));
@@ -139,9 +152,9 @@ test('60 actions in 24 hours per reviewer; older ones stop counting; a GitHub re
   assert.equal(kit.usedToday(t._test.triage.log, 'rdbtCVS', Date.now()), before);
 });
 
-test('/gh pause stops everyone until /gh resume; only Ludovic and mods', async () => {
+test('/gh pause stops everyone until /gh resume; only the server owner and mods', async () => {
   reset(); item(40);
-  assert.match(await run('kac', 'pause', {}), /Only Ludovic, the Senior Mods, the Chief of Mods and the Team/);
+  assert.match(await run('kac', 'pause', {}), /Only the server owner, the Senior Mods, the Chief of Mods and the Team/);
   assert.match(await run('kac', 'close', { number: 40 }), /closed #40/);
   item(41);
   assert.match(await run('mod', 'pause', { reason: 'cleaning up' }, { staff: true }), /paused for everyone/);

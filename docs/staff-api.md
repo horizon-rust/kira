@@ -1,8 +1,8 @@
 # Staff dashboards and applications: the line between the two sides
 
 Two dashboards on the website, behind passwords each person sets for themselves:
-**playhorizon.dev/hub/team** (🌌 Horizon Team) and **playhorizon.dev/hub/mod** (🛡️ Mod). Ludovic (`OWNER_ID`)
-sees both whatever his roles. On Horizon, Council recruits directly and public applications are closed.
+**playhorizon.dev/hub/team** (🌌 Horizon Team) and **playhorizon.dev/hub/mod** (🛡️ Mod). The configured server owner
+(`OWNER_ID`) sees both dashboards. On Horizon, Council recruits directly and public applications are closed.
 The application flow below is opt-in. Set `KIRA_APPLICATIONS=on` to enable the command and routes.
 Once the website form is available, `APPLY_FORM_LIVE=1` lets Kira send one-time links for 🛡️ Mod and 🤝 Support.
 New 🌌 Horizon Team applications are closed.
@@ -70,18 +70,22 @@ The staff side calls them through `staff-hooks.js`: `decide(event)`, `dm({ userI
 - **Texts** (the Discord side's; `DECISION_TEXTS` in `staff-hooks.js` is the default it may use):
   - accept: thanks, the role is given, where to start (the role's channel);
   - accept of a **Team** application: also says the Discord role is all that was granted, and that GitHub
-    organisation or team access is set up by Ludovic by hand;
+    organisation owners manage GitHub access separately;
   - decline: short and polite, no reason required, and when they may apply again (`cooldownUntil`);
-  - the owner (`OWNER_ID`) gets **one** DM per application, when the vote passes and his 12-hour veto window opens:
+  - in legacy mode the owner (`OWNER_ID`) gets **one** DM per application, when the vote passes and his 12-hour veto window opens:
     `DECISION_TEXTS.vetoWindow({ userId, role, yes, no, url, until })` (who, for which role, the vote, when it goes
-    through, the card; for the Team, that GitHub access is his to give). The staff side sends it with `dm()`;
+    through, the card; for the Team, that GitHub access is separate). The staff side sends it with `dm()`;
     `decide()` never DMs him (2026-10-30: no second DM after the window).
 - Without a registered Discord side, `decide` is not called: the decision is recorded with
   `error: 'discord side not loaded'`, shown on the card.
 
 ## The vote (the staff side's)
 
-The rules are in [`src/application-votes.js`](../src/application-votes.js): who votes (Mods on Mod and Support, the
+With governance enabled, a successful Mod vote opens a 24-hour council objection window. Two objections
+trigger a council poll. Successful Team votes and votes without enough voters or ballots also go to the
+council. A successful Support vote is final.
+
+The legacy rules with governance disabled are in [`src/application-votes.js`](../src/application-votes.js): who votes (Mods on Mod and Support, the
 Team on Team and Support; never the applicant or the owner), ballots blind until you vote (For, Against with a comment,
 Abstain; the others' ballots and comments show once you cast yours or the vote closes; the owner sees only the counts and the Against comments, without names, until it closes; changeable while open; recusal), quorum max(2, ceil(40% of the voters active in the last 30 days)), 2/3 of For and
 Against to pass, 72 hours from the first ballot or once every active voter voted, one 48-hour extension without

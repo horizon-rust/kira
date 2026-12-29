@@ -3,7 +3,7 @@
 // at once so a real person can rejoin). Pure decisions here, no Discord connection, so test/honeypot.test.js can run them;
 // the handler is in src/features/moderation.js.
 
-// Who is never soft-banned: bots, and the same people AutoMod exempts (mods and the Horizon Team), Ludovic, and anyone
+// Who is never soft-banned: bots, and the same people AutoMod exempts (mods and the Horizon Team), the server owner, and anyone
 // with Manage Messages (isStaff). Their messages in the channel are only deleted.
 export function honeypotExempt({ isBot, isStaff, userId, ownerId, roleIds = [], exemptRoleIds = [] }) {
   if (isBot || isStaff) return true;

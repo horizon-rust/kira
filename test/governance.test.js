@@ -46,7 +46,7 @@ test('on: council powers go to any council member; the account holder keeps his 
   assert.equal(kit.may('team-vote', OUTSIDER, ctx), false);
   assert.equal(kit.may('kira-ai', MEMBER, ctx), false, "Kira's AI budget is the account holder's");
   assert.equal(kit.may('kira-ai', OWNER_ID, ctx), true);
-  assert.equal(kit.may('org-chart-owner', MEMBER, ctx), false, 'the Founder tier stays his, with no power');
+  assert.equal(kit.may('org-chart-owner', MEMBER, ctx), false, 'council membership does not set the chart tier');
   assert.throws(() => kit.may('no-such-power', OWNER_ID, ctx), /unknown power/);
   for (const [name, p] of Object.entries(kit.POWERS)) assert.ok(['council', 'account', 'unchanged'].includes(p.kind), name);
 });

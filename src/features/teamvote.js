@@ -1,8 +1,8 @@
-// The Horizon Team by vote (dezer-x in #horizon-team, Ludovic agreed, 2026-11-09): `/team-vote propose|remove member:`,
-// for the Team and Ludovic, in #horizon-team. Kira posts a 48-hour native poll (Yes/No) with one ping of the Team
+// Legacy /team-vote (when governance is disabled): propose or remove a member
+// for the Team and the server owner, in #horizon-team. Kira posts a 48-hour native poll (Yes/No) with one ping of the Team
 // role, then the result: at least 2/3 Yes among the votes, with at least half of the Team voting. Kira never gives or
-// takes the role; the result line says who does (a Chief of Mods or Ludovic). One open vote per member; a candidate
-// for propose holds at least 🥇 Gold (Ludovic may skip that). Rules in src/team-vote-kit.js.
+// takes the role; the result line says who does (a Chief of Mods or the server owner). One open vote per member; a candidate
+// for propose holds at least 🥇 Gold (the server owner may skip that). Rules in src/team-vote-kit.js.
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { GUILD_ID, OWNER_ID, TEAM_VOTE, GOVERNANCE, ELECTIONS } from '../config.js';
 import { client, state, save, modlog } from '../core.js';
@@ -74,7 +74,7 @@ async function voters(poll, text) {
   }
 }
 
-// The Team whose votes count: the role's holders and Ludovic, without the member voted on.
+// The Team whose votes count: the role's holders and the server owner, without the member voted on.
 async function eligible(subject) {
   const g = guild();
   await g.members.fetch();

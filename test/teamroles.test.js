@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { PermissionFlagsBits as P } from 'discord.js';
 
 process.env.KIRA_STATE = join(mkdtempSync(join(tmpdir(), 'kira-teams-')), 'state.json');
-const { OWNER_ID, TEAMS, ORG } = await import('../src/config.js');
+const { OWNER_ID, TEAMS, ORG, GOVERNANCE } = await import('../src/config.js');
 // The live server has no team role now (hexforge-horizons was deleted, 2026-11-23): the feature takes its teams from
 // TEAMS.list, so the tests give it one before it loads.
 TEAMS.list.push({ key: 'hexforge', name: 'hexforge-horizons', role: '1567230973094002818', managers: ['1308764088444260455'] });
@@ -64,8 +64,8 @@ const reset = () => {
   t._test.limiter.prune(Date.now() + 10 * 3_600_000);
 };
 
-test('the config: Senior Mods, the Chief of Mods and Ludovic are the staff (not Mods of the first rank)', () => {
-  assert.deepEqual(TEAMS.staffRoles, ['1574263940219928696', '1566825954792181864', '1559251767860920370']);
+test('the config: Senior Mods, the Chief of Mods and the server owner are the staff (not Mods of the first rank)', () => {
+  assert.deepEqual(TEAMS.staffRoles, ['1574263940219928696', '1566825954792181864']);
   assert.equal(TEAMS.quarantinedRole, QUARANTINED);
   assert.equal(t.commands[0].toJSON().default_member_permissions ?? null, null, 'everyone sees /team; Kira decides who may use it');
 });
@@ -123,13 +123,26 @@ test('a manager reaches only their own team; the staff reach every team', () => 
   assert.match(pick(AZETECH, 'other').why, /isn't your team/);
   assert.match(pick(AZETECH, 'nope').why, /No such team/);
   assert.equal(pick('leader2').team.key, 'other');
-  for (const [id, r] of [['mod', [ORG.roles.seniormod]], ['chief', [ORG.roles.chiefmod]], ['lu', [ORG.roles.owner]], [OWNER_ID, []]]) {
+  for (const [id, r] of [['mod', [ORG.roles.seniormod]], ['chief', [ORG.roles.chiefmod]], [OWNER_ID, []]]) {
     assert.equal(pick(id, 'other', r).team.key, 'other', id);
     assert.equal(pick(id, 'hexforge', r).team.key, 'hexforge', id);
     assert.match(pick(id, null, r).why, /Pick the team: `hexforge`, `other`/, id);
   }
+  assert.match(pick('member', 'hexforge', [ORG.roles.owner]).why, /don't manage/);
   assert.match(pick('stranger', 'hexforge', [ORG.roles.support]).why, /don't manage/);
   assert.match(pick('junior', 'hexforge', [ORG.roles.juniormod]).why, /don't manage/, 'a Mod gives no team role');
+});
+
+test('governed team management follows the council role across a seat change', async (ctx) => {
+  reset();
+  const prior = GOVERNANCE.on;
+  ctx.after(() => { GOVERNANCE.on = prior; });
+  GOVERNANCE.on = true;
+  const council = [GOVERNANCE.roles.council];
+  assert.match(await run(OWNER_ID, 'add', { member: 'friend' }, council), /Gave/);
+  assert.match(await run(OWNER_ID, 'remove', { member: 'friend' }, [ORG.roles.owner]), /don't manage/);
+  assert.match(await run('new-seat', 'remove', { member: 'friend' }, council), /Took/);
+  assert.equal(changes.length, 2);
 });
 
 test('mods run it on any team role through the command', async () => {

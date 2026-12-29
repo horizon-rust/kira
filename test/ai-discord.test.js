@@ -148,14 +148,14 @@ test('no sources yet: no model call, passed to the team', async () => {
   f._test.set({ sources: { refresh: async () => true, ready: () => true } });
 });
 
-test('/kira-ai: Ludovic and the mods only; off stops every answer at once, on brings them back', async () => {
+test('/kira-ai: server owner and senior staff only; off stops every answer at once, on brings them back', async () => {
   const replies = [];
   const interaction = (user, staff, action) => ({
     user: { id: user }, member: { permissions: { has: () => staff }, guild: { id: '1559227979002028052' }, roles: { cache: new Map(staff ? [['1574263940219928696', {}]] : []) } },
     options: { getString: () => action }, reply: async (p) => { replies.push(p); return p; },
   });
   await f.handlers['kira-ai'](interaction('random', false, 'off'));
-  assert.match(replies.at(-1).content, /Only Ludovic, the Senior Mods, the Chief of Mods and the Team/);
+  assert.match(replies.at(-1).content, /Only the server owner, the Senior Mods, the Chief of Mods and the Team/);
   assert.equal(f._test.store.on, true);
 
   await f.handlers['kira-ai'](interaction('mod', true, 'off'));
@@ -275,7 +275,7 @@ test('sources not ready on the first try: one forced retry, then the question is
   f._test.set({ sources: { refresh: async () => true, ready: () => true } });
 });
 
-test('a Team member asking for an action is told it went to Ludovic\'s agent, not "passed to the team"', async () => {
+test('a Team member asking for an action is told it went to a maintainer\'s agent, not "passed to the team"', async () => {
   core.state.roles.team = 'teamrole';
   next = { status: 'pass', reply: kit.PASSED, reason: 'asks for an action', models: ['claude-haiku-5-5'], cost: 0.001 };
   const member = { displayName: 'levzzz', roles: { cache: new Map([['teamrole', {}]]) } };

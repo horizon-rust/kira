@@ -142,9 +142,9 @@ export function mentionPayload(userId, text) {
     : { content: text.slice(0, 2000), allowedMentions: { parse: [], users: [], repliedUser: false } };
 }
 
-// Who may answer on Discord's behalf: Ludovic and the repo's collaborators.
-export const isMaintainer = (c, owner = 'ludovic111') =>
-  c.user?.login === owner || ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(c.author_association);
+// Relay replies from repository collaborators and organisation members.
+export const isMaintainer = (c) =>
+  !!c.user?.login && ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(c.author_association);
 
 // GitHub markdown made readable in Discord (comments relayed to the thread).
 export function forDiscord(md, max = 1500) {

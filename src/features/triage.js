@@ -1,10 +1,9 @@
-// /gh: triage of Horizon's issues and pull requests by Ludovic's trusted reviewers, through Kira's GitHub token
-// (GitHub has no Triage role on a personal account, and write access would run branch workflows with the repo's
-// secrets). Label, close, reopen, mark a duplicate; never merge, never a release label, never Ludovic's own pull
-// requests. Every action is a comment "🤖 Kira, on behalf of @login: …" on GitHub and a line in #mod-log; 60 a day
+// /gh: verified reviewers triage through Kira. Release labels and council pull requests are excluded.
+// Every action gets a GitHub comment and a line in #mod-log. The limit is 60 actions a day
 // per reviewer. A reviewer is on TRIAGE.reviewers (config.js) and has a verified link to that login.
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
-import { TRIAGE, GITHUB, WORK, OWNER_ID } from '../config.js';
+import { registry } from '../governance-kit.js';
+import { TRIAGE, GITHUB, WORK, OWNER_ID, GOVERNANCE } from '../config.js';
 import { state, save, isStaff, isSeniorStaff, modlog } from '../core.js';
 import { makeGitHub } from '../github.js';
 import * as webhook from '../webhook.js';
@@ -27,8 +26,16 @@ function reviewer(user, work = state.work ?? {}) {
   const login = contributors.loginOf(work, user.id, WORK.github);
   if (!login) return { refusal: 'Link your GitHub account first (`/link-github`), then `/verify-github`.' };
   if (!contributors.isVerified(work, user.id, WORK.github)) return { refusal: 'Verify your GitHub account first: `/verify-github`.' };
-  if (!kit.isReviewer(login, TRIAGE.reviewers)) return { refusal: 'Triage through Kira is for Ludovic\'s trusted reviewers; **' + login + '** is not on the list.' };
+  if (!kit.isReviewer(login, TRIAGE.reviewers)) return { refusal: 'Triage through Kira is for trusted reviewers; **' + login + '** is not on the list.' };
   return { login };
+}
+
+// A poll can seat a member before their GitHub login is recorded. Only use a verified link for a missing login.
+function councilLogins() {
+  if (!GOVERNANCE.on) return [];
+  const work = state.work ?? {};
+  return Object.entries(registry(state, GOVERNANCE)).map(([id, login]) =>
+    login || (contributors.isVerified(work, id, WORK.github) ? contributors.loginOf(work, id, WORK.github) : null));
 }
 
 // Runs one action on issue/PR `n`: checks, one write, the comment, the staff log. Returns the text for the reviewer.
@@ -37,7 +44,7 @@ async function act(i, action, n, { write, summary, check = () => null }) {
   const who = reviewer(i.user);
   if (who.refusal) return who.refusal;
   const issue = await gh.get(`${REPO}/issues/${n}`);
-  const refusal = kit.targetRefusal(issue, action, TRIAGE) ?? check(issue);
+  const refusal = kit.targetRefusal(issue, action, councilLogins()) ?? check(issue);
   if (refusal) return refusal;
   const now = Date.now();
   if (!kit.take(triage.log, who.login, now, TRIAGE.perDay)) return `You used your ${TRIAGE.perDay} actions of the last 24 hours. Try again later.`;
@@ -133,14 +140,14 @@ const handlers_ = {
     });
   },
   async pause(i) {
-    if (i.user.id !== OWNER_ID && !isSeniorStaff(i.member)) return 'Only Ludovic, the Senior Mods, the Chief of Mods and the Team pause triage.';
+    if (i.user.id !== OWNER_ID && !isSeniorStaff(i.member)) return 'Only the server owner, the Senior Mods, the Chief of Mods and the Team pause triage.';
     triage.paused = { by: i.user.id, at: Date.now(), reason: (i.options.getString('reason') ?? '').slice(0, 100) };
     save();
     await modlog('GitHub triage paused', `<@${i.user.id}> paused \`/gh\` for everyone.`, 0xe67e22);
     return '⏸️ Triage through Kira is paused for everyone. `/gh resume` turns it back on.';
   },
   async resume(i) {
-    if (i.user.id !== OWNER_ID && !isSeniorStaff(i.member)) return 'Only Ludovic, the Senior Mods, the Chief of Mods and the Team resume triage.';
+    if (i.user.id !== OWNER_ID && !isSeniorStaff(i.member)) return 'Only the server owner, the Senior Mods, the Chief of Mods and the Team resume triage.';
     triage.paused = null;
     save();
     await modlog('GitHub triage resumed', `<@${i.user.id}> resumed \`/gh\`.`, 0x2ecc71);
@@ -149,7 +156,7 @@ const handlers_ = {
 };
 
 export const commands = enabled ? [
-  new SlashCommandBuilder().setName('gh').setDescription("Triage Horizon's issues and pull requests (Ludovic's trusted reviewers)")
+  new SlashCommandBuilder().setName('gh').setDescription("Triage Horizon's issues and pull requests (trusted reviewers)")
     .addSubcommand((s) => s.setName('label').setDescription('Add or remove a label')
       .addIntegerOption((o) => o.setName('number').setDescription('Issue or pull request number').setRequired(true).setMinValue(1))
       .addStringOption((o) => o.setName('action').setDescription('add or remove').setRequired(true).addChoices({ name: 'add', value: 'add' }, { name: 'remove', value: 'remove' }))
@@ -163,9 +170,9 @@ export const commands = enabled ? [
     .addSubcommand((s) => s.setName('duplicate').setDescription('Close as a duplicate of another')
       .addIntegerOption((o) => o.setName('number').setDescription('The duplicate').setRequired(true).setMinValue(1))
       .addIntegerOption((o) => o.setName('of').setDescription('The original').setRequired(true).setMinValue(1)))
-    .addSubcommand((s) => s.setName('pause').setDescription('Mods: stop /gh for everyone')
+    .addSubcommand((s) => s.setName('pause').setDescription('Senior staff: stop /gh for everyone')
       .addStringOption((o) => o.setName('reason').setDescription('Shown to reviewers').setMaxLength(100)))
-    .addSubcommand((s) => s.setName('resume').setDescription('Mods: turn /gh back on')),
+    .addSubcommand((s) => s.setName('resume').setDescription('Senior staff: turn /gh back on')),
 ] : [];
 
 export const handlers = {

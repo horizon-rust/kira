@@ -1,13 +1,13 @@
 // The Horizon Team vote with no Discord (src/features/teamvote.js does the talking): who may start one, on whom, and
 // the result. `/team-vote propose|remove member:` starts a 48-hour poll in #horizon-team; it passes with at least 2/3
 // Yes among the votes cast, when at least half of the Team voted. Only the Team's votes count: the role holders and
-// Ludovic, without the member voted on. Kira never changes the role: the result says who applies it.
+// the server owner, without the member voted on. Kira never changes the role: the result says who applies it.
 
 // Whether `actor` ({ id, isOwner, isTeam }) may start a vote of `kind` on `target`
 // ({ id, bot, isTeam, rankOk }) in the channel `channelId` (`teamChannel`: #horizon-team), with `open` the votes
 // running (subject id → vote). { ok: true } or { ok: false, why }.
 export function check({ kind, actor, target, channelId, teamChannel, open = {} }) {
-  if (!actor.isOwner && !actor.isTeam) return { ok: false, why: 'Only the Horizon Team and Ludovic start a Team vote.' };
+  if (!actor.isOwner && !actor.isTeam) return { ok: false, why: 'Only the Horizon Team and the server owner start a Team vote.' };
   if (channelId !== teamChannel) return { ok: false, why: 'Team votes happen in #horizon-team: run it there.' };
   if (!target) return { ok: false, why: 'That member is not in the server.' };
   if (target.bot) return { ok: false, why: 'Bots are not voted on.' };
@@ -49,7 +49,7 @@ export function resultLine({ kind, subject, result }) {
   const counts = `${result.yes} Yes, ${result.no} No; ${result.voted} of ${result.size} Team members voted, ${result.needed} needed`;
   if (result.passed) {
     const act = kind === 'propose' ? `gives <@${subject}> the 🌌 Horizon Team role` : `takes the 🌌 Horizon Team role from <@${subject}>`;
-    return `✅ **Passed**: <@${subject}> ${kind === 'propose' ? 'joins' : 'leaves'} the Horizon Team (${counts}). A 🛡️ Chief of Mods or Ludovic ${act}; Kira does not change roles.`;
+    return `✅ **Passed**: <@${subject}> ${kind === 'propose' ? 'joins' : 'leaves'} the Horizon Team (${counts}). A 🛡️ Chief of Mods or the server owner ${act}; Kira does not change roles.`;
   }
   const why = result.enough ? 'fewer than 2/3 Yes' : 'fewer than half of the Team voted';
   return `❌ **Not passed** (${why}): <@${subject}> ${kind === 'propose' ? 'does not join' : 'stays on'} the Horizon Team (${counts}).`;

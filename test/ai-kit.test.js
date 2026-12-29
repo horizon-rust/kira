@@ -2,6 +2,7 @@
 // reply passes before it is posted.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { GOVERNANCE } from '../src/config.js';
 import * as kit from '../src/ai-kit.js';
 
 test('cost: input, output, cache reads and both kinds of cache writes, at each model\'s price', () => {
@@ -54,6 +55,9 @@ test('release notes lose the banner, the disclaimer and the thanks', () => {
 });
 
 test('replies: Horizon\'s own links pass, every other link stops the reply', () => {
+  for (const login of Object.values(GOVERNANCE.founding)) {
+    assert.equal(kit.checkReply(`https://github.com/${login}/horizon`).ok, false);
+  }
   for (const ok of ['Get it at https://playhorizon.dev.', 'See playhorizon.dev/hub and <https://playhorizon.dev/docs/mods>.', 'Issues: https://github.com/horizon-rust/horizon/issues/12', 'Join https://discord.gg/playhorizon', '[the launcher](https://github.com/horizon-rust/horizon/releases?q=launcher)', 'Put it in pack.zip, then restart.', 'Enter the code at microsoft.com/link.', 'Translate at https://crowdin.com/project/horizon-client or https://crowdin.com/project/horizon-client/de.', 'Support Horizon at https://opencollective.com/horizonrust.']) {
     assert.equal(kit.checkReply(ok).ok, true, ok);
   }

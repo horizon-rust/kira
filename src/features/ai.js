@@ -28,7 +28,7 @@ store.modOn ??= true; // /kira-ai mod on|off: moderation only
 store.days ??= {}; // 'YYYY-MM-DD' → { cost_usd, answers, passed_to_team, bug_reviews, moderated, models: { model: calls } }
 store.handoffs ??= []; // [{ id, url, channel, author, question, reason, at, done }]
 
-// The sources read public content through the GitHub App (else without a token), never Ludovic's token, and keep their
+// The sources read public content through the GitHub App (else without a token), never the personal token, and keep their
 // last good copy in data/ai-sources.json (KIRA_AI_SOURCES).
 let sources = ai.makeSources({ gh: makePublicGitHub({ appToken: appToken() }), file: process.env.KIRA_AI_SOURCES || dataFile('ai-sources.json') });
 const anthropic = KEY ? new Anthropic({ maxRetries: 2, timeout: 60_000 }) : null;
@@ -316,7 +316,7 @@ const statusText = () => {
 };
 
 export const commands = [
-  new SlashCommandBuilder().setName('kira-ai').setDescription("Kira's AI answers: turn them off or on, or see today's use (Ludovic and the mods)")
+  new SlashCommandBuilder().setName('kira-ai').setDescription("Kira's AI answers: turn them off or on, or see today's use (server owner and senior staff)")
     .setDefaultMemberPermissions(P.ManageMessages)
     .addStringOption((o) => o.setName('action').setDescription('status, off or on (all of it), mod off or mod on (moderation only)').setRequired(true)
       .addChoices({ name: 'status', value: 'status' }, { name: 'off', value: 'off' }, { name: 'on', value: 'on' }, { name: 'mod off', value: 'mod-off' }, { name: 'mod on', value: 'mod-on' })),
@@ -325,7 +325,7 @@ export const commands = [
 export const handlers = {
   async 'kira-ai'(i) {
     const reply = (content) => i.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
-    if (i.user.id !== OWNER_ID && !isSeniorStaff(i.member)) return reply('Only Ludovic, the Senior Mods, the Chief of Mods and the Team can do this.');
+    if (i.user.id !== OWNER_ID && !isSeniorStaff(i.member)) return reply('Only the server owner, the Senior Mods, the Chief of Mods and the Team can do this.');
     const action = i.options.getString('action');
     if (action === 'mod-on' || action === 'mod-off') {
       store.modOn = action === 'mod-on';

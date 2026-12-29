@@ -1,5 +1,5 @@
 // Who sees and writes in each kind of channel of LAYOUT (config.js), with no Discord connection so it can be tested.
-// `ids`: { everyone, kira, owner, roles } (the IDs of @everyone, Kira, Ludovic, and state.roles by key). The moderator
+// `ids`: { everyone, kira, owner, roles } (the IDs of @everyone, Kira, the server owner, and state.roles by key). The moderator
 // tiers come from src/mod-tiers-kit.js: all three see the staff channels, #appeal and the language chats; posting where
 // members can't (read-only, writers, staff-posted forums) is the Senior Mods' and the Chief's (owner, 2026-11-23).
 // `existing`: current channel overwrites, including an empty list when the channel already exists.
@@ -90,7 +90,7 @@ export function overwrites(ids, spec, staffCategory, { existing, mods } = {}) {
   } else if (spec.posts === 'staff') {
     ow.push(role(everyone, { deny: [P.SendMessages], allow: [P.SendMessagesInThreads] }), ...[...seniors, roles.team].filter(Boolean).map((id) => role(id, { allow: [P.SendMessages] })));
   } else if (spec.locked) {
-    // Everyone sees it, nobody joins by themselves: Ludovic (and mods) move people in.
+    // Everyone sees it, nobody joins by themselves: the server owner (and mods) move people in.
     ow.push(role(everyone, { deny: [P.Connect] }), { id: owner, type: OverwriteType.Member, allow: [P.Connect, P.Speak, P.MoveMembers] });
   } else if (spec.lobby) {
     ow.push(role(everyone, { deny: [P.Speak, P.SendMessages] }));

@@ -9,13 +9,13 @@ import { roadmap } from './hub.js';
 
 const TEAM_ROLE = '1564768999655481485';
 
-// The Team's members, for owners and names: { id: username }. Ludovic is always there.
+// The Team's members, for owners and names: { id: username }. Include the server owner.
 function people() {
   const guild = client.guilds.cache.get(GUILD_ID);
   const role = guild?.roles.cache.get(state.roles.team || TEAM_ROLE);
   const out = {};
   for (const m of role?.members.values() ?? []) out[m.id] = m.user.username;
-  out[OWNER_ID] ??= client.users.cache.get(OWNER_ID)?.username ?? 'ludovic';
+  out[OWNER_ID] ??= client.users.cache.get(OWNER_ID)?.username ?? 'Server owner';
   return out;
 }
 

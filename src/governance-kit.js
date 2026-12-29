@@ -7,19 +7,19 @@
 
 // The owner-only powers, sorted (GOVERNANCE.md sections 3, 10 and 11):
 // - council: a project decision. With the flag on, the council holds it (by poll, or any one member where the
-//   document says one member may act); the owner keeps it only as one of the council.
-// - account: the account holder's own things (his spending, his accounts, his machines). Stays his.
-// - unchanged: plain operations, or a rule about Ludovic's own data (his pull requests are his agents'); no power.
+//   document says one member may act).
+// - account: spending, accounts and machines managed by their account holders.
+// - unchanged: operational rules.
 export const POWERS = {
   'team-vote': { kind: 'council', where: 'features/teamvote.js', note: 'Team membership: a 2/3 council poll (/poll) replaces /team-vote' },
   'team-roles': { kind: 'council', where: 'features/teamroles.js', note: 'any team role: the staff roles, plus 🏛️ Council' },
-  'application-owner': { kind: 'council', where: 'features/staff-apply.js, application-votes.js', note: "no veto: a passed Mod vote opens the council's 24 h objection window (2 objections → a council poll); stalled ones and Team go to a council poll" },
+  'application-owner': { kind: 'council', where: 'features/staff-apply.js, application-votes.js', note: "a passed Mod vote opens the council's 24 h objection window (2 objections → a council poll); stalled ones and Team go to a council poll" },
   'kira-ai': { kind: 'account', where: 'features/ai.js', note: "Kira's AI spending is the account holder's budget (the mods may also switch it)" },
   'agents-maintainer': { kind: 'account', where: 'features/agents.js', note: 'agent tokens run on the account holder’s services' },
-  'org-chart-owner': { kind: 'unchanged', where: 'bot.js, org-chart.js', note: 'the 👑 Founder tier: symbolic, no power (Ludovic, 2026-11-09)' },
+  'org-chart-owner': { kind: 'unchanged', where: 'bot.js, org-chart.js', note: 'display the Founder tier' },
   'staff-dashboards': { kind: 'unchanged', where: 'features/staff.js', note: 'the owner sees both dashboards; council members do through their roles' },
   'triage-pause': { kind: 'unchanged', where: 'features/triage.js', note: 'the owner and the mods: an operational stop' },
-  'contributor-self': { kind: 'unchanged', where: 'features/contributors.js', note: "Ludovic's pull requests are his agents': no rank" },
+  'contributor-self': { kind: 'unchanged', where: 'features/contributors.js', note: "the configured owner is excluded from contributor ranks" },
   'moderation-exempt': { kind: 'unchanged', where: 'features/moderation.js, batchmod.js', note: 'the owner is never auto-moderated' },
   'channel-overwrites': { kind: 'unchanged', where: 'setup.js, features/modcases.js', note: "the owner's overwrites on staff channels" },
 };

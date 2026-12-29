@@ -1,7 +1,7 @@
 // Team roles (TEAMS in config.js, rules in src/team-roles-kit.js): `/team add member:`, `/team remove member:` and
 // `/team list` let a team's managers give and take back their team's role, and only it, without Discord's Manage
-// Roles (which would also let them edit every channel's overwrites). The mods, the Chief of Mods and Ludovic may run
-// it on any team. Replies are ephemeral; each change is one line in #mod-log.
+// Roles (which would also let them edit every channel's overwrites). See staffRoles() and OWNER_ID for
+// who may manage any team. Replies are ephemeral; each change is one line in #mod-log.
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { rateLimiter } from '../agents.js';
 import { OWNER_ID, TEAMS, GOVERNANCE } from '../config.js';
@@ -60,7 +60,7 @@ async function list(i, team) {
 export const handlers = {
   async team(i) {
     await i.deferReply({ flags: MessageFlags.Ephemeral });
-    const picked = kit.pickTeam(TEAMS.list, actorOf(i), i.options.getString('team'), staffRoles(), OWNER_ID);
+    const picked = kit.pickTeam(TEAMS.list, actorOf(i), i.options.getString('team'), staffRoles(), GOVERNANCE.on ? null : OWNER_ID);
     if (!picked.team) return i.editReply(ephemeral(picked.why));
     const sub = i.options.getSubcommand();
     return sub === 'list' ? list(i, picked.team) : change(i, sub, picked.team);

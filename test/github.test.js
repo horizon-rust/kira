@@ -67,7 +67,7 @@ test('an answer from the search API does not count against the shared hour', asy
   _budget.remaining = Infinity;
 });
 
-// Kira's AI sources (src/features/ai.js): public reads through the App, else without a token, never Ludovic's token.
+// Kira's AI sources (src/features/ai.js): public reads through the App, else without a token, never the personal token.
 function headersOf(calls, left = { remaining: '4000' }) {
   return async (url, { headers }) => {
     calls.push(headers.Authorization ?? 'none');
@@ -88,7 +88,7 @@ test('public reads: through the GitHub App, with a small reserve of its own; hel
   left.remaining = String(KEEP - 500);
   await gh.get('/repos/horizon-rust/horizon/readme?ref=main');
   assert.deepEqual(calls, ['Bearer ghs_app', 'Bearer ghs_app']);
-  // Below PUBLIC_KEEP: tokenless, logged once for the streak, and Ludovic's hour is never touched.
+  // Below PUBLIC_KEEP: tokenless, logged once for the streak, and the personal token's budget is never touched.
   _appBudget.remaining = PUBLIC_KEEP - 1;
   left.remaining = '55';
   await gh.get('/repos/horizon-rust/horizon/contents/docs?ref=main');
@@ -97,7 +97,7 @@ test('public reads: through the GitHub App, with a small reserve of its own; hel
   assert.equal(logs.length, 1);
   assert.match(logs[0], /without a token until the GitHub App works again \(.*holding back/);
   assert.equal(_anonBudget.remaining, 55);
-  assert.equal(_budget.remaining, Infinity, 'tokenless answers are not Ludovic\'s hour');
+  assert.equal(_budget.remaining, Infinity, 'tokenless answers are not the personal token budget');
   // The App's hour resets: through the App again, logged once.
   _appBudget.remaining = Infinity;
   left.remaining = '4999';

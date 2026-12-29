@@ -1,7 +1,5 @@
-// /apply (Ludovic, 2026-10-30): the Discord side of the applications for 🛡️ Mod, 🤝 Support and 🌌 Horizon Team
-// (docs/staff-api.md). The form, the vote and Ludovic's veto live on the website's staff dashboards; Kira DMs the
-// member a one-time link to the form, gives the role and DMs the member once a decision is final, and sends the DMs
-// the staff side asks for (Ludovic's veto window) through dm(). The two sides meet only through src/staff-hooks.js.
+// /apply sends a one-time link to the form. After a decision the Discord side gives the role and
+// notifies the applicant. See src/staff-hooks.js and docs/staff-api.md.
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { APPLY, APPLICATIONS, GUILD_ID } from '../config.js';
 import { client, state, save, modlog } from '../core.js';
@@ -21,8 +19,7 @@ import { linkify } from '../texts.js';
 const limits = rateLimiter({ link: [APPLY.perHour, 3_600_000] });
 const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
-// What the staff side calls once a decision is final (after the vote and Ludovic's veto window): the role on accept and
-// the applicant's DM. Ludovic hears of it through the veto-window DM the staff side sends with dm(), not from here.
+// Once the decision is final, grant the role on acceptance and notify the applicant.
 // Never throws: { granted, dmSent, error }.
 export async function decide({ applicationId, userId, role, outcome, decidedBy, cooldownUntil }) {
   const out = { granted: false, dmSent: false, error: null };
@@ -49,7 +46,7 @@ export async function decide({ applicationId, userId, role, outcome, decidedBy, 
   return out;
 }
 
-// Ludovic took back, on the dashboard, the role an accepted application gave: a normal removal, logged in #mod-log,
+// In legacy mode the server owner took back, on the dashboard, the role an accepted application gave: a normal removal, logged in #mod-log,
 // no DM. Never throws: { removed, error }.
 export async function revokeRole({ applicationId, userId, role, by }) {
   try {
@@ -68,7 +65,7 @@ export async function revokeRole({ applicationId, userId, role, by }) {
   }
 }
 
-// A DM the staff side asks for (Ludovic's veto window, docs/staff-api.md): the text as given, nobody pinged, at most
+// A DM the staff side asks for (the server owner's veto window, docs/staff-api.md): the text as given, nobody pinged, at most
 // 2000 characters. Never throws: { sent, error }.
 export async function dm({ userId, content }) {
   try {
