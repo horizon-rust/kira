@@ -10,7 +10,7 @@ import {
   Client, GatewayIntentBits, ChannelType, PermissionFlagsBits as P, Routes,
   GuildVerificationLevel, GuildExplicitContentFilter, GuildDefaultMessageNotifications,
 } from 'discord.js';
-import { TEAMS, GUILD_ID, OWNER_ID, SERVER, ROLES, RETIRED_ROLES, LAYOUT, RETIRED, REPLACED, RULES, HOWTO, GENERAL_CHAT_ID, PINNED_GENERAL_CHAT_ID, UNMANAGED_CHANNEL_IDS, channelBinding } from './config.js';
+import { TEAMS, GUILD_ID, OWNER_ID, GOVERNANCE, SERVER, ROLES, RETIRED_ROLES, LAYOUT, RETIRED, REPLACED, RULES, HOWTO, GENERAL_CHAT_ID, PINNED_GENERAL_CHAT_ID, UNMANAGED_CHANNEL_IDS, channelBinding } from './config.js';
 import { screeningBody, screeningUpToDate } from './screening.js';
 import { applyAutomod } from './automod.js';
 import { overwrites as permissionOverwrites } from './permissions.js';
@@ -77,8 +77,11 @@ async function ensureRoles(guild) {
       { role: me.roles.botRole.id, position: ordered.length + 1 },
     ]);
   }
-  const owner = await guild.members.fetch(OWNER_ID);
-  if (!owner.roles.cache.has(state.roles.owner)) await owner.roles.add(state.roles.owner);
+  // The governed chart uses the actual title holders. Only the legacy chart identifies the server owner.
+  if (!GOVERNANCE.on) {
+    const owner = await guild.members.fetch(OWNER_ID);
+    if (!owner.roles.cache.has(state.roles.owner)) await owner.roles.add(state.roles.owner);
+  }
   save();
 }
 
@@ -323,7 +326,7 @@ async function posts(guild) {
 const automod = (guild) => applyAutomod(guild, { modlog: state.channels.modlog, mods: allTierIds(state.roles, guild.id), team: state.roles.team }, log, { update: APPLY });
 
 async function onboarding(guild) {
-  // An Onboarding that already has questions is Ludovic's now: replaced only with --apply-layout --yes.
+  // An Onboarding that already has questions is managed manually: replaced only with --apply-layout --yes.
   const current = await client.rest.get(Routes.guildOnboarding(guild.id));
   if (!APPLY && hasOnboarding(current)) return log('onboarding: left as it is');
   let n = 0;
@@ -362,7 +365,7 @@ async function serverGuide(guild) {
     await client.rest.put(`/guilds/${guild.id}/new-member-welcome`, { body });
     log('server guide on');
   } catch (e) {
-    log('server guide: bots cannot set it ("Bots cannot use this endpoint"): Ludovic applies state.serverGuide by hand in Server Settings → Onboarding');
+    log('server guide: bots cannot set it ("Bots cannot use this endpoint"): a server administrator applies state.serverGuide by hand in Server Settings → Onboarding');
     state.serverGuide = body; // so it can be applied another way
     save();
   }

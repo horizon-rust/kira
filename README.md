@@ -52,7 +52,7 @@ Kira live. See [CONTRIBUTING.md](CONTRIBUTING.md); security problems go to [SECU
   🛠️ Contributor (earned with a merged PR and `/verify-github`, not picked: see [Contributors](#contributors)) · 🧩 Modder · 📣 Big news · 📦 Releases.
 - **Onboarding** (2 questions when you join: what brings you to Horizon, which pings; a fresh setup includes
   #general-chat in `DEFAULT_CHANNELS` and leaves the language channels out) and the
-  **Server Guide** (Discord's newcomer home; bots get "Bots cannot use this endpoint", so Ludovic applies it
+  **Server Guide** (Discord's newcomer home; bots get "Bots cannot use this endpoint", so a server administrator applies it
   by hand in Server Settings → Onboarding: setup writes the wanted body to `state.serverGuide`), the server icon
   (`assets/horizon-icon.png`, Horizon's mark: the horizon repo's `docs/media/brand/avatar.svg` at 512 px;
   uploaded again only when it changes; the running bot applies it and Kira's own avatar `assets/kira-avatar.png`
@@ -161,13 +161,13 @@ switches (`KIRA_GOVERNANCE`, `KIRA_AGE_DECLARATION`) and secrets are the host's 
 
 | | |
 | --- | --- |
-| Moderation | Floods / copy-paste / link floods (5 messages with links in 30 s) → messages deleted, timeout of 10 min, then 1 h, then 1 day the same day. All-caps, emoji walls, more than 5 links in a message and executables removed. Accounts under 3 days can't post links. Discord AutoMod (`src/automod.js`, applied by setup): spam, slurs, mention spam, invites and scams, bad names, piracy (rule 3: TLauncher, SKlauncher, cracked Minecraft, offline mode + bypass, warez… `MOD.piracy` in `config.js`), and Telegram links (t.me, telegram.me/.dog/.org, tg://, "t . me/": blocked and a 1-hour timeout; `TELEGRAM_PATTERNS`). Every rule alerts #mod-log (the piracy alert too, since 2026-10-30: #mod-chat is for the mods talking); mods and the Horizon Team are exempt. In every language, Kira's AI reads the Translations & languages channels, #general-chat and non-English messages anywhere: clear cases removed, borderline ones flagged for a mod (see [AI answers](#ai-answers)). **Honeypot** (Kacper, 2026-11-01): `#🚫・no-text` (above the categories on the live server, in Start here in `LAYOUT`; everyone sees and can post in it, its topic and a pinned Kira message say posting there removes you instantly) catches scam bots: whoever posts there is soft-banned, i.e. banned with the last day of their messages deleted, then unbanned at once so a real person can rejoin; one soft-ban per user however many messages, a line in #mod-log (user, account age, the message, "honeypot soft-ban"; a failed ban or unban is logged too, with `/unban` for the second). Bots, mods, the Horizon Team and Ludovic are exempt (their message there is just deleted). On by default: `MOD.honeypot` in `config.js`, or `KIRA_HONEYPOT=off`; [`src/honeypot-kit.js`](src/honeypot-kit.js), handler in `src/features/moderation.js`. Raids (15 accounts younger than 7 days in 2 minutes) → raid mode for an hour: verified phone, DMs between members paused. No slowmode (Ludovic, 2026-10-28): none set (`slowmode` in `LAYOUT`) and none automatic (`MOD.autoSlowmode`); mods and the Horizon Team have Bypass slowmode for when they set one with `/slowmode`. Verification level high (10 minutes on the server before talking); @everyone can't ping everyone, open threads or use outside apps. `/warn` (3 in 30 days → 1 h timeout), `/warnings`, `/clearwarnings`, `/timeout`, `/untimeout`, `/quarantine`, `/unquarantine`, `/kick`, `/ban` (only CSAM, raids, scammers and bots: anything else is a quarantine), `/unban` (kick and ban: the Horizon Team only; mods time out and quarantine), `/case`; every action is a numbered case in #mod-actions with appeals: see [Mod cases, quarantine and appeals](#mod-cases-quarantine-and-appeals), `/purge`, `/clear-chat`, `/slowmode`, `/lock`, `/unlock`, `/raidmode` |
+| Moderation | Floods / copy-paste / link floods (5 messages with links in 30 s) → messages deleted, timeout of 10 min, then 1 h, then 1 day the same day. All-caps, emoji walls, more than 5 links in a message and executables removed. Accounts under 3 days can't post links. Discord AutoMod (`src/automod.js`, applied by setup): spam, slurs, mention spam, invites and scams, bad names, piracy (rule 3: TLauncher, SKlauncher, cracked Minecraft, offline mode + bypass, warez… `MOD.piracy` in `config.js`), and Telegram links (t.me, telegram.me/.dog/.org, tg://, "t . me/": blocked and a 1-hour timeout; `TELEGRAM_PATTERNS`). Every rule alerts #mod-log (the piracy alert too, since 2026-10-30: #mod-chat is for the mods talking); mods and the Horizon Team are exempt. In every language, Kira's AI reads the Translations & languages channels, #general-chat and non-English messages anywhere: clear cases removed, borderline ones flagged for a mod (see [AI answers](#ai-answers)). **Honeypot** (Kacper, 2026-11-01): `#🚫・no-text` (above the categories on the live server, in Start here in `LAYOUT`; everyone sees and can post in it, its topic and a pinned Kira message say posting there removes you instantly) catches scam bots: whoever posts there is soft-banned, i.e. banned with the last day of their messages deleted, then unbanned at once so a real person can rejoin; one soft-ban per user however many messages, a line in #mod-log (user, account age, the message, "honeypot soft-ban"; a failed ban or unban is logged too, with `/unban` for the second). Bots, mods, the Horizon Team and the configured server owner are exempt (their message there is just deleted). On by default: `MOD.honeypot` in `config.js`, or `KIRA_HONEYPOT=off`; [`src/honeypot-kit.js`](src/honeypot-kit.js), handler in `src/features/moderation.js`. Raids (15 accounts younger than 7 days in 2 minutes) → raid mode for an hour: verified phone, DMs between members paused. No slowmode (Ludovic, 2026-10-28): none set (`slowmode` in `LAYOUT`) and none automatic (`MOD.autoSlowmode`); mods and the Horizon Team have Bypass slowmode for when they set one with `/slowmode`. Verification level high (10 minutes on the server before talking); @everyone can't ping everyone, open threads or use outside apps. `/warn` (3 in 30 days → 1 h timeout), `/warnings`, `/clearwarnings`, `/timeout`, `/untimeout`, `/quarantine`, `/unquarantine`, `/kick`, `/ban` (only CSAM, raids, scammers and bots: anything else is a quarantine), `/unban` (kick and ban: the Horizon Team only; mods time out and quarantine), `/case`; every action is a numbered case in #mod-actions with appeals: see [Mod cases, quarantine and appeals](#mod-cases-quarantine-and-appeals), `/purge`, `/clear-chat`, `/slowmode`, `/lock`, `/unlock`, `/raidmode` |
 | Chat clears | Moderators with Manage Messages can run `/clear-chat [older_than:<hours>]` in a chat channel. The default cutoff is 24 hours. Pins and thread starters stay, and each clear is logged in `#mod-log`. [Implementation](src/features/chatclear.js) |
 | Logs | `#mod-actions`: the numbered cases (timeouts, quarantines, bans, unbans, kicks, appeals' outcomes; the one channel mods watch) and warnings. `#join-leave`: joins (id, account age, ⚠️ under 7 days, avatar, **which invite**) and leaves grouped every minute. `#kira-handoffs` (in Development, Horizon Team only since 2026-11-23): Kira's AI answers, the questions she passes to the team, their cost. `#mod-log`: deleted and edited messages, nicknames, AutoMod and the filters' removals (each with its Undo), everything else. A split-off channel not there yet: its lines go to #mod-log |
 | Reports | `/report-member` and "Report to mods" (right-click a message → Apps) → `#reports` (`/report` is the bug form: below) |
 | Mod-mail | DM kira → a thread in `#mod-mail`; mods answer in the thread (`//` for notes, `//close` or `/close`). Each thread's name starts with its status: 🟢 Open (the member wrote last), 🟡 Waiting (a mod answered), ⚪ Closed; buttons set it by hand. |
 | Levels | XP for messages (once a minute) and for voice time with others; lvl 5/10/20/30/50 roles; `/rank`, `/leaderboard`, `/givexp` |
-| Voice rooms | Join **➕ ・Create A Room** → your own channel; `/room lock / unlock / private / public / invite / kick / limit / rename / claim / transfer`; deleted when empty. **🎙️ ludovic** is locked: people wait in **⏳ waiting room** and Ludovic or a mod `/pull`s them in |
+| Voice rooms | Join **➕ ・Create A Room** → your own channel; `/room lock / unlock / private / public / invite / kick / limit / rename / claim / transfer`; deleted when empty. Staff use `/pull` to bring members from the waiting room into their channel |
 | Forums | Each new post is checked against its template; Kira lists what's missing and closes it after an hour if it's still missing. `/done` closes your post with its tag (solved, taken, found, filled, done) |
 | #support | Help, apart from the bugs (Ludovic, 2026-10-30): can't start, performance, the launcher, sign-in, multiplayer. Everyone opens posts; only the poster, 🤝 **Support** and the staff write in a post (Kira removes other replies, one short note per member every 10 minutes, logged in #mod-log); 🤝 Support has Manage Threads in this forum only (the ✅ solved tag, closing, `/done` on any post). A post that follows the template gets Kira's first answer when her AI is on (from her sources only, nothing posted when they don't settle it) and a note for 🤝 Support, pinging the role at most once every 15 minutes (the next ping names the posts that came in between). Never GitHub issues. `SUPPORT` in `config.js`; [`src/features/support.js`](src/features/support.js) |
 | Community | Role buttons, 👍/👎 on ideas, 🔥 in #showcase, ⭐ hall of fame (5 stars), `/remind` |
@@ -178,12 +178,12 @@ switches (`KIRA_GOVERNANCE`, `KIRA_AGE_DECLARATION`) and secrets are the host's 
 | `#dev-updates` | One feed generated from the hub's journal: merged work grouped by roadmap item, releases (pointing to `#releases`), shipped items, the weekly summary; the board's summary on top: see below |
 | Work board | The board behind the hub's kanban, `/claim`, `/unclaim`, `/working`, `/board`, `/move`, `/link-github`, `/mytasks`, `/goodfirst`, `/notify`: see below |
 | Sponsors | 💚 Sponsor for anyone who supports Horizon on its [Open Collective](https://opencollective.com/horizonrust). The mods give it by hand after checking the page: `/sponsor-grant user: [profile:] [remove:]` (Senior Mods, the Chief of Mods, the Team); each grant and removal is logged in #mod-log, and Kira never takes it back by itself. Until 2026-11-23 `/sponsor` checked GitHub Sponsors; Open Collective is now the only funding channel. `SPONSORS` in `config.js`; [`src/features/sponsors.js`](src/features/sponsors.js) |
-| Team roles | A team's leader gives and takes back their team's role, and only it, with `/team add member:<user>`, `/team remove member:<user>` and `/team list` (Ludovic, 2026-11-03: Discord's Manage Roles would also let them edit every channel's overwrites). Refused: bots, 🔒 Quarantined members, a role Kira can't manage, a role that carries a moderation permission (`DANGEROUS` in the kit); 30 changes an hour per member. The mods, the Chief of Mods and 👑 ludovic may run it on any team (`team:`). Ephemeral replies, one line in #mod-log per change. Teams: `TEAMS` in `config.js` (none today: hexforge-horizons was deleted; with an empty list `/team` is not registered); [`src/features/teamroles.js`](src/features/teamroles.js), rules in [`src/team-roles-kit.js`](src/team-roles-kit.js) |
-| Team votes | `/team-vote propose\|remove member:` (Horizon Team and Ludovic, in #horizon-team): a 48-hour poll decides who joins or leaves the Team; Kira posts the result and never changes the role: see [Horizon Team by vote](#horizon-team-by-vote) |
+| Team roles | A team's leader gives and takes back their team's role, and only it, with `/team add member:<user>`, `/team remove member:<user>` and `/team list` (Ludovic, 2026-11-03: Discord's Manage Roles would also let them edit every channel's overwrites). Refused: bots, 🔒 Quarantined members, a role Kira can't manage, a role that carries a moderation permission (`DANGEROUS` in the kit); 30 changes an hour per member. Senior Mods, the Chief of Mods, the configured server owner and (under governance) council members may run it on any team (`team:`). Ephemeral replies, one line in #mod-log per change. Teams: `TEAMS` in `config.js` (none today: hexforge-horizons was deleted; with an empty list `/team` is not registered); [`src/features/teamroles.js`](src/features/teamroles.js), rules in [`src/team-roles-kit.js`](src/team-roles-kit.js) |
+| Team votes | `/team-vote propose\|remove member:` (legacy mode, Horizon Team and the configured owner in #horizon-team): a 48-hour poll decides who joins or leaves the Team; Kira posts the result and never changes the role: see [Horizon Team by vote](#horizon-team-by-vote) |
 | Applications | Council recruits Support members and moderators directly. Public applications are closed by default. For servers that enable applications, see the [staff API](docs/staff-api.md). |
 | Notifications | `/notify dm:on`: DMs about your own pull requests and issues (reviews, comments, merged/closed/reopened, a failing required check, merge conflicts, labels like needs-proof), batched: see [Notifications](#notifications-notify) |
 | Contributors | `/verify-github` proves a linked GitHub account is the member's; a merged pull request in Horizon then gives 🛠️ Contributor, and ranks (⛏️ Iron, 🥇 Gold, 💎 Diamond, 🟪 Netherite) count merged pull requests above it; `/rank`, `/ranks`: see [Contributors](#contributors) |
-| Triage | `/gh` (`label`, `close`, `reopen`, `duplicate`, `pause`, `resume`) for Ludovic's trusted reviewers, through Kira's GitHub token: see [Triage through Kira](#triage-through-kira) |
+| Triage | `/gh` (`label`, `close`, `reopen`, `duplicate`, `pause`, `resume`) for trusted reviewers, through Kira's GitHub token: see [Triage through Kira](#triage-through-kira) |
 | Agents | Kira's MCP server for contributors' AI agents, `/agent connect`, `/agent tokens`, `/agent revoke`, `#agent-log`: see below |
 | AI answers | A message that mentions Kira or replies to her gets one answer from Claude, grounded in the FAQ, Horizon's docs and release notes; what she can't answer goes to the team. Off unless `KIRA_AI` is set; `/kira-ai off\|on\|status`: see [AI answers](#ai-answers) |
 | Game chat | On a Minecraft server with the [kira-pumpkin](https://github.com/horizon-rust/kira-pumpkin) plugin, a chat message starting with `kira` or `@kira` gets one answer in chat (`<Kira> …`): the same sources, budget, off switch and moderation as her Discord answers, at most 256 characters, plain text, links only to playhorizon.dev. `POST /game/ask` with the server's token: see [Game chat](#game-chat) |
@@ -347,7 +347,7 @@ review), and when.
   else never shows them (they choose by running it themselves).
 - **Org chart**: `GET /staff.json` (same host, public, CORS open, rebuilt at most every 5 minutes) is the hub's
   People tab: `{ "updated", "tiers": [{ "key", "role", "post", "people": [{ "name", "username", "avatar", "github",
-  "job" }] }] }`, top to bottom 👑 ludovic, 🌌 Horizon Team, 🛡️ Chief of Mods, 🛡️ Mod, 🤝 Support; each person once,
+  "job" }] }] }`, top to bottom 👑 Founder, 🏛️ Council, 🌌 Horizon Team, 🛡️ Chief of Mods, 🛡️ Senior Mod, 🛡️ Mod, 🤝 Support; each person once,
   in their highest tier ([src/org-chart.js](src/org-chart.js)). `github` is set only when it is confirmed: the
   member's own `credit:True` link, or `WORK.github` / `ORG.github` in config.js; `job` comes from `ORG.jobs`.
 - **CI**: a pull request's author hears about CI starting to fail on its commit through `/notify` (see
@@ -422,20 +422,20 @@ the channel `#agent-log` (archived on 2026-11-23, no longer in `LAYOUT`; Kira po
 
 ## Triage through Kira
 
-GitHub has no Triage role on a personal account's repo, and write access would let a branch push run workflows with
-the repo's secrets. So the reviewers Ludovic trusts (`TRIAGE.reviewers` in `config.js`: kacpherek, rdbtCVS,
-Online5277, the three with most merged PRs; he edits the list) triage horizon-rust/horizon **through Kira**, with Kira's token
+Reviewers listed in `TRIAGE.reviewers` in `config.js` triage horizon-rust/horizon through Kira
 ([`src/features/triage.js`](src/features/triage.js), rules in [`src/triage-kit.js`](src/triage-kit.js)):
 
 - `/gh label <#> add|remove <label>` (the label must exist), `/gh close <#> [reason] [note]`, `/gh reopen <#>`,
   `/gh duplicate <#> of <#>` (labels `duplicate`, closes as not planned), for issues and pull requests.
 - Never merge. Never a label with "release" in its name (`release-now`, `release-blocker`, `skip-release`…) nor Kira's
-  `in progress`. Never a pull request by ludovic111 (his and his agents'), never a merged one.
+  `in progress`. With governance enabled, pull requests by current council members are excluded. Kira reads
+  the council registry at each action and uses a verified link for seats without a recorded login.
+  A merged pull request cannot be closed, reopened or marked as a duplicate.
 - Each action is a GitHub comment "🤖 Kira, on behalf of @login: …" (free text goes through the same neutraliser as
   forum posts: no pings, no cross-references) and a line in `#mod-log`. 60 actions per reviewer in any 24 hours; an
   action GitHub refuses is not counted.
-- The member needs a verified link (`/verify-github`) to a listed login. Ludovic removes someone by editing the list;
-  `/gh pause` (Ludovic or a mod) stops everyone until `/gh resume`.
+- The member needs a verified link (`/verify-github`) to a listed login.
+  `/gh pause` (the configured server owner or senior staff) stops everyone until `/gh resume`.
 - Kira's token needs permission to write issues and pull requests for closing and labelling a pull request; if
   GitHub refuses, the reviewer is told nothing changed.
 
@@ -525,7 +525,7 @@ would spend them in minutes. So it reads GitHub's REST API **through Kira**: `GE
 {horizon,horizon-mods}/{issues,releases,releases/latest,contributors,commits/main}` with the same bearer secret, a few
 query keys (`state`, `sort`, `direction`, `per_page`, `page`) and `X-GitHub-Accept: full` for releases' `body_html`.
 Kira answers from its GitHub App client (`makePublicGitHub`: ETag cache, a 304 costs nothing, its own reserve, never
-Ludovic's token). Anything else is a 404; a wrong secret a 401 in the "auth" rate limit. The site's `GITHUB_PROXY_URL`
+a personal token). Anything else is a 404; a wrong secret a 401 in the "auth" rate limit. The site's `GITHUB_PROXY_URL`
 is `https://mcp.playhorizon.dev/github/proxy`; when Kira doesn't answer, the site reads GitHub directly, as before.
 
 The launcher has no token either, and players behind a shared address (school, dorm, carrier NAT) spend GitHub's 60
@@ -558,7 +558,7 @@ horizon-rust/horizon. Members don't pick it any more (no button, not an Onboardi
   `kira.txt`; `/verify-github check:True` reads the bio (`/users/<login>`) or the gist and, on a match, marks the link
   verified (`state.work.verified`). A mod can verify someone by hand with `/verify-github member:`; it is logged in
   `#mod-log`. Linking another login clears the verification (and takes the role). The logins in `WORK.github`
-  (config.js, set by Ludovic) count as verified.
+  (config.js) count as verified.
 - **Granting**: on a successful verification Kira counts the merged pull requests (`/search/issues`, its own limit of
   30 a minute, `repo:… is:pr is:merged author:<login>`) and gives the role at 1 or more, with one welcome line in
   `#contributors`. It also gives it when the board's refresh sees a verified author's pull request merged, and a
@@ -570,7 +570,7 @@ horizon-rust/horizon. Members don't pick it any more (no button, not an Onboardi
   every author of a merged pull request in Horizon (the search API, split by merge date because it shows 1000 results
   at most): the Discord **username** (display names are too loose), without spaces, dots and underscores, equal to a
   login or containing it (or the other way round) when both have at least 5 characters, with look-alike digits read as
-  letters (`Excurs1ons`). A match gets a DM and the same 7 days to `/link-github` and `/verify-github`. Ludovic's
+  letters (`Excurs1ons`). A match gets a DM and the same 7 days to `/link-github` and `/verify-github`. The
   trusted reviewers (`CONTRIBUTORS.protectedMembers`, by Discord id) always count with their login and are never removed
   automatically. Everyone else (no merged PR) loses the role **at once**, with no grace (Ludovic, 2026-10-27), and gets one DM
   saying how to get it back; Kira posts one line without a ping in `#announcements`. It runs inside Kira (it needs the state), through the admin routes: with `KIRA_ADMIN_TOKEN_SHA256`
@@ -599,7 +599,7 @@ scope changes.
 
 - **Holding**: a member holds their highest rank only, plus 🛠️ Contributor (the channels' permissions use it). Ranks
   only go up (`work.ranks` keeps the best one reached with the verified login); a rank goes only when the link or the
-  verification goes, like the base role. Ludovic is left out.
+  verification goes, like the base role. The configured server owner is excluded.
 - **When**: on the same paths as the base role: verifying, the board's refresh when a verified author's pull request
   merges, and the daily sweep (which now reads every verified holder's count). Climbing posts one line in
   #contributors, no ping. A member's first record is not announced (the backfill when ranks start; a new
@@ -619,21 +619,21 @@ scope changes.
 
 ## Horizon Team by vote
 
-Since 2026-11-09 the 🌌 Horizon Team role is decided by a vote of the Team (dezer-x proposed it in #horizon-team
-because the role was getting bloated; Ludovic agreed). [`src/features/teamvote.js`](src/features/teamvote.js) does
+With governance enabled, use the [governance rules](#governance-on-since-2026-11-09).
+The following describes the legacy command when governance is disabled. [`src/features/teamvote.js`](src/features/teamvote.js) does
 the talking, the rules are in [`src/team-vote-kit.js`](src/team-vote-kit.js), the numbers in `TEAM_VOTE` (`config.js`).
 
 - **Starting one**: `/team-vote propose member:` or `/team-vote remove member:`, only by a Horizon Team role holder or
-  Ludovic, only in #horizon-team. A candidate for propose must hold at least the 🥇 Gold contributor rank (see
-  [Ranks](#ranks)); Ludovic may skip that. Remove needs a Team member. One open vote per member at a time; bots refused.
+  the server owner, only in #horizon-team. A candidate for propose must hold at least the 🥇 Gold contributor rank (see
+  [Ranks](#ranks)); the server owner may skip that. Remove needs a Team member. One open vote per member at a time; bots refused.
 - **The poll**: a Discord native poll in #horizon-team, Yes/No, one answer each, 48 hours. Its message pings the Horizon
   Team role once (`allowedMentions: { parse: [], roles: [<team role>] }`); nothing else is ever pinged. The vote is in
   `state.teamVotes` (survives restarts) and a line goes to #mod-log.
 - **The result**: once the poll ends and Discord finalises the counts (Kira waits up to 30 minutes for that), Kira
   replies to the poll with the counts, no ping. It **passes with at least 2/3 Yes among the votes cast, when at least
-  half of the Team voted**. The Team here is every holder of the role plus Ludovic, without the member voted on; votes
+  half of the Team voted**. The Team here is every holder of the role plus the server owner, without the member voted on; votes
   from anyone else are left out. The last 50 results are kept in `state.teamVoteLog`, and each one is in #mod-log.
-- **Kira never gives or takes the role.** A passed result says that a 🛡️ Chief of Mods or Ludovic applies it.
+- **Kira never gives or takes the role.** A passed result says that a 🛡️ Chief of Mods or the server owner applies it.
 
 ## Governance (on since 2026-11-09)
 
@@ -644,8 +644,7 @@ as before. [`src/governance-kit.js`](src/governance-kit.js) holds the rules, `GO
 - **The council registry**: the founding six (`GOVERNANCE.founding`, Discord id → GitHub login), then `state.council`
   once a passed poll changes it. `isCouncil(id)` is false for everyone while the flag is off.
 - **Former owner powers**, sorted in `POWERS`: *council* (project decisions: the council holds them once the flag is
-  on), *account* (the account holder's own spending and accounts: they stay his), *unchanged* (operations, or rules
-  about his own data). With the flag on, `/team-vote` is refused (the Team is decided by a 2/3 council poll) and
+  on), *account* (the account holder's spending and accounts), *unchanged* (operations). With the flag on, `/team-vote` is refused (the Team is decided by a 2/3 council poll) and
   🏛️ Council may manage every team role.
 - **`/vote question: [type:] [two_thirds:]`** (council members): the short way to put a question to the council. Only the
   question is needed: it starts a 24-hour project-decision poll at simple majority. `type` picks another kind that changes
@@ -685,8 +684,8 @@ as before. [`src/governance-kit.js`](src/governance-kit.js) holds the rules, `GO
     or as soon as the result can't change.
   - **Result**: logged (`election` in the decisions log, ballots hidden in public), posted in the body's channel and in
     #polls-and-decisions; Kira gives or takes the Discord role, the GitHub team with **`KIRA_GITHUB_ORG_TOKEN`**
-    (members:write), and lists what she can't do (a GitHub team without a token, the server's ops list) as clicks for
-    the person named in `ELECTIONS.clicks`.
+    (members:write), and lists what she can't do (a GitHub team without a token, the server's ops list) for organisation owners
+    or server administrators to complete.
   - **Veto**: a button under a passed result for 24 hours. A council member's press opens a council poll (`veto`,
     simple majority, in #council for elections); if it passes Kira undoes the change and the person can't be proposed
     for that post for 30 days.
@@ -711,8 +710,7 @@ as before. [`src/governance-kit.js`](src/governance-kit.js) holds the rules, `GO
   [`src/features/poll.js`](src/features/poll.js): never closed, applied, reminded or logged; listed in
   `state.pollsCancelled`). With the flag on, the flow below applies.
 - **Applications** ([`src/application-votes.js`](src/application-votes.js), [`src/features/staff-apply.js`](src/features/staff-apply.js)):
-  with the flag on, Ludovic has no veto and no owner decision (the dashboards' owner route answers 403). The mods' vote
-  is unchanged; then a passed **Mod** vote opens the council's **24-hour objection window**, posted in #council with an
+  with governance and applications enabled, a passed **Mod** vote opens the council's **24-hour objection window**, posted in #council with an
   "Object" button (it pings 🏛️ Council once). Two objections from council members send it to a council poll in #council
   (simple majority); otherwise it is accepted when the window ends. A passed **Support** vote is accepted at once; a
   passed **Team** vote goes to a 2/3 council poll. Votes without quorum or voters (`stalled`, `owner`) go to a council
@@ -741,13 +739,13 @@ Kira answers questions herself with the Claude API ([`src/ai.js`](src/ai.js), [`
   - the FAQ in `config.js` (both lists, `FAQ` and `FAQ_MORE`);
   - the **server guide**, built from `config.js` by `serverGuideText()` in [`src/texts.js`](src/texts.js) (no GitHub call, always there): the welcome text, every channel by category with its topic and, for forums, the how-to-post guide and template, the roles (`about` in `ROLES`), the rules, `/help` and the official server. So "how does this server work", "where do I ask for help", "how do I become a mod" are answered from the server's own texts; `#channel-name` in a reply becomes a clickable mention;
   - from horizon-rust/horizon main, the README and `docs/*.md` (refreshed daily) and the notes of the latest published releases (hourly).
-  - All of it is read through `github.js`'s `makePublicGitHub`: the GitHub App with a reserve of its own (`KIRA_GITHUB_PUBLIC_KEEP`, default 100, so the sources still load when the board has stopped for the hour at `KIRA_GITHUB_KEEP`), else without a token (60 an hour per IP); never Ludovic's token. A doc is fetched again only when its sha changes.
+  - All of it is read through `github.js`'s `makePublicGitHub`: the GitHub App with a reserve of its own (`KIRA_GITHUB_PUBLIC_KEEP`, default 100, so the sources still load when the board has stopped for the hour at `KIRA_GITHUB_KEEP`), else without a token (60 an hour per IP); never a personal token. A doc is fetched again only when its sha changes.
   - A failed refresh keeps the last good copy, saved in `/data/ai-sources.json` (`KIRA_AI_SOURCES`): a restart during a GitHub outage or a held-back hour still answers from it. "Sources not loaded" (passed to the team) only when nothing was ever loaded. A failure is logged once until that part loads again.
   - When sources disagree, the FAQ wins, then the server guide, then the release notes, known issues, the README and the docs.
 - **Models:** `claude-haiku-5-5`. `claude-sonnet-5-5` only when Haiku says it is unsure, or for a reply chain of 4 messages or more. The model's only tool is `read_doc` (read-only). Its output is JSON: answer, pass, or unsure.
 - **Safety:**
   - Member text goes in as data inside `<member_message>`/`<context>` tags, and our own tags inside it are defused.
-  - Every reply goes through `checkReply()` before it is posted. It allows links only to playhorizon.dev, github.com/{ludovic111,horizon-rust}/*, the server invite and microsoft.com/link (the FAQ's sign-in page). It blocks code blocks, commands, dates and promises, strips pings, and caps the length. A reply that fails is replaced by "passed to the team".
+  - Every reply goes through `checkReply()` before it is posted. It allows links only to playhorizon.dev, github.com/horizon-rust/*, the server invite and microsoft.com/link (the FAQ's sign-in page). It blocks code blocks, commands, dates and promises, strips pings, and caps the length. A reply that fails is replaced by "passed to the team".
   - Replies go out with `allowedMentions: { parse: [] }`.
 - **Limits:** 5 questions per member an hour, and `KIRA_AI_DAILY_USD` dollars a day (default 3, UTC days), counted from each response's `usage`. Over the budget, Kira says she has passed the question to the team.
 - **Logs:** every answer goes in `#mod-log`: the question link, the reply, the model, the tokens, the cost and the day's total. Questions passed to the team are kept in `state.kiraAi.handoffs`; the orchestrator reads them, and closes them once answered, with the MCP tool `ai_handoffs` (maintainers). When one has waited 6 hours unanswered, Kira posts one reminder in `#kira-handoffs` that pings 🌌 Horizon Team and 🤝 Support, lists the open questions (at most 10, none older than 7 days) and carries a **Mark these answered** button for the Team and the mods; at most one reminder every 12 hours (`AI.handoffRemind`; `KIRA_HANDOFF_REMINDERS=off` turns it off). Humans answer when no agent does.
@@ -758,7 +756,7 @@ Kira answers questions herself with the Claude API ([`src/ai.js`](src/ai.js), [`
   - **flag**: nothing is deleted; #mod-log gets the original, the translation and a jump link, and a mod decides. While the [batch lane](#batch-moderation) is on (`KIRA_BATCH=on`) this one-message check no longer flags (it made the false piracy flags, "send shaders pls"); it only removes its clear cases.
   - Nothing else is ever done on the model's say: no bans, no warnings, no roles. Budget spent, the API down (the check pauses 5 minutes after an error) or switched off: nothing is read and the filters still run.
   - **Cost, measured** on 50 real messages from the language channels and #off-topic, before it merged into #general (`node scripts/measure-ai-mod.mjs`, read-only): $0.00009 per message (36 calls; the ~2K-token rules block read from cache, ~140 output tokens a call). 10,000 messages a day would cost about $0.90 of the daily budget.
-- **Off switch:** `/kira-ai off` (Ludovic and the mods) stops all of it (answers, bug reports, moderation) at once, `/kira-ai mod off` only the moderation (`mod on` restarts it), `/kira-ai on` restarts it, and `/kira-ai status` shows the day's use. Removing `KIRA_AI` (or setting it to `0`) turns it off for good.
+- **Off switch:** `/kira-ai off` (server owner and senior staff) stops all of it (answers, bug reports, moderation) at once, `/kira-ai mod off` only the moderation (`mod on` restarts it), `/kira-ai on` restarts it, and `/kira-ai status` shows the day's use. Removing `KIRA_AI` (or setting it to `0`) turns it off for good.
 - **Variables:** `KIRA_AI`, `ANTHROPIC_API_KEY` (1Password `Horizon Claude API Key`, set in the host's environment from 1Password, never printed), `KIRA_AI_DAILY_USD`, `KIRA_USAGE_TOKEN`, `KIRA_AI_BUGS`, `KIRA_AI_MOD`.
 - **Cost, measured** on 38 real questions from the server's history: $0.0013 per answer with Haiku and a warm cache. The 21K-token sources block is cached for an hour as the first block of the user turn: a breakpoint on the system prompt was never read back on this account.
 
@@ -939,7 +937,7 @@ the code is [`src/features/github.js`](src/features/github.js) and [`src/issueki
 - **Answers** (polled every 5 minutes, one request per repo): the issue closed as completed ("Fixed
   in <release>" when the closing commit or merged PR is in a release, else "Fixed"; the post gets its
   done tag and is archived), closed as not planned or duplicate (with the comments that explain why),
-  or a comment from ludovic111 or a collaborator. Kira replies in the post and pings the poster alone
+  or a comment from a repository owner, organisation member or collaborator. Kira replies in the post and pings the poster alone
   (no ping if they left the server); comments within 10 minutes come as one message. Archived posts
   are unarchived to answer, then archived again. `notifyByDm: true` in the config also DMs them.
 - **`/issue`** (mods, in a forum post): sends the post by hand (`repo:` and `kind:` when the forum or
@@ -948,22 +946,16 @@ the code is [`src/features/github.js`](src/features/github.js) and [`src/issueki
   instead of doing it, and keeps nothing in the state. It also works without a token (public repos).
 - **Tests**: `npm test` (recorded GitHub answers, no network).
 
-Kira's issues and comments appear under the token owner's name (ludovic111); its own comments carry a
-hidden `<!-- kira -->` marker so they're never relayed back.
+The GitHub App posts as `kira-horizon[bot]`. With a personal token, posts appear under the token owner's
+name. Kira adds a hidden `<!-- kira -->` marker to its comments to prevent them being relayed back.
 
 ### Turning it on (or renewing the token)
 
-It's on: the token (fine-grained, the seven repos, Issues read/write and Contents read, expires
-2027-10-13) is `op://Agents/GitHub Kira issues/credential`, in `.env.op`. Without `GITHUB_TOKEN` the feature is off: Kira logs `github issues: off` and runs as before. Never
-give it the desktop's `gh` login: that token can do everything.
+Use the GitHub App when configured. For the `GITHUB_TOKEN` fallback, use a dedicated fine-grained token.
 
-1. Create a **fine-grained** token at <https://github.com/settings/personal-access-tokens/new>:
-   name `Kira issues`, resource owner `ludovic111`, an expiry you'll remember (1 year), **Only select
-   repositories**: horizon, lsuite, ryolune, kimchi, nori, folio, DISPO. Repository permissions:
-   **Issues: Read and write**, **Contents: Read-only** (for release lookup; Metadata: Read-only is
-   added by itself). Nothing else.
-   Since 2026-10-27 Horizon's repos are in the `horizon-rust` organisation: a token whose resource owner is `ludovic111`
-   can no longer reach `horizon-rust/horizon`; it needs `horizon-rust` as resource owner (and the org must allow it).
+1. Choose `horizon-rust` as the resource owner and select the Horizon repository. For the issues feature
+   grant **Issues: Read and write** and **Contents: Read-only** for release lookup. The organisation must
+   allow the token.
 2. In 1Password, vault **Agents**, a new **API Credential** item named `GitHub Kira issues` with the
    token in its `credential` field (`op://Agents/GitHub Kira issues/credential`).
 3. Only then add it to the host's environment (`GITHUB_TOKEN`, or sealed as `GITHUB_TOKEN_SEALED`, in the 1Password
@@ -986,13 +978,13 @@ the website). Moved from horizon's `docs/media/brand` on 2026-10-15.
 | `assets/discord-banner.html` | the server banner, as a page (uses the mark and fonts from a horizon checkout next to this one) | |
 | `assets/discord-banner.png` | the server banner, 960×540 (needs boost level 2) | a 960×540 Playwright screenshot of the page |
 
-Uploading (Ludovic's accounts): server icon and banner in *Server Settings › Server Profile*; Kira's avatar in
+Uploading (account administrators): server icon and banner in *Server Settings › Server Profile*; Kira's avatar in
 discord.com/developers/applications › Kira › *Bot* (the running bot also applies both icons when they change).
 
 ## Staff dashboards
 
 Two dashboards on the website, each behind a password its member sets: **playhorizon.dev/hub/team** (🌌 Horizon
-Team) and **playhorizon.dev/hub/mod** (🛡️ Mod); Ludovic sees both. Servers that enable applications can accept Mod and Support applications through the website form. Who owns what between the dashboards and the Discord side:
+Team) and **playhorizon.dev/hub/mod** (🛡️ Mod); the configured server owner sees both. Servers that enable applications can accept Mod and Support applications through the website form. Who owns what between the dashboards and the Discord side:
 [`docs/staff-api.md`](docs/staff-api.md).
 
 - **Passwords and sessions** ([`src/staff-auth.js`](src/staff-auth.js)): scrypt hashes; one-time links (30 minutes to
@@ -1019,15 +1011,13 @@ Team) and **playhorizon.dev/hub/mod** (🛡️ Mod); Ludovic sees both. Servers 
   (their linked login, whether `/verify-github` proved it, their merged pull requests in Horizon: verified
   contributors are listed first). Then a vote on the dashboards ([`src/application-votes.js`](src/application-votes.js)):
   Mods vote on Mod and Support applications (shown on /hub/mod), the Team on Team and Support ones (/hub/team);
-  For / Against (with a comment) / Abstain, blind until you vote (then the others' ballots show; Ludovic sees only the counts and the Against comments, without names, until it closes), changeable until
-  it closes, recusal; quorum max(2, ceil(40% of
-  the voters active in the last 30 days: logged in or acted)); it passes with 2/3 of For and Against; it closes 72 h
-  after the first ballot or once every active voter voted; without quorum it is extended once by 48 h, then Ludovic
-  decides. A decline goes out at once; a pass opens Ludovic's 12-hour veto window (one DM), after which the Discord side
-  grants the role and DMs (`docs/staff-api.md`). Ludovic can veto at any time before that, approve early, and take
-  the role back later. A Team accept grants only the Discord role: GitHub organisation or team access stays his, by
-  hand. With the governance on, the council's objection window and polls replace the veto and Ludovic's decisions
-  ([Governance](#governance-on-since-2026-11-09)). Every step is in the append-only audit log (`audit` in staff.json). Answers are deleted 90 days after the
+  Voters can recuse themselves or vote For, Against (with a comment) or Abstain. Ballots stay hidden until you
+  vote or the vote closes. Quorum is at least two ballots and 40% of voters active in the last 30 days.
+  Two thirds of the For and Against ballots must be For. The vote closes 72 hours after the first ballot or
+  once every active voter has voted, with one 48-hour extension for missing quorum. See [Governance](#governance-on-since-2026-11-09)
+  for council review and [the staff API](docs/staff-api.md) for the legacy owner workflow. A Team acceptance
+  grants the Discord role. GitHub organisation owners handle GitHub access separately.
+  Every step goes in the append-only audit log (`audit` in staff.json). Answers are deleted 90 days after the
   decision; a decline keeps only its member, role and date, for the 14-day cooldown.
 - **The Team dashboard's data** ([`src/team-data.js`](src/team-data.js), routes in
   [`src/features/staff-team.js`](src/features/staff-team.js)): the decisions log (who, what, when, a link, a roadmap

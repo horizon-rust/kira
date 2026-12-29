@@ -288,7 +288,7 @@ async function remove(msg, note, log, { strike = null, parentId = msg.channel?.p
 
 // ── Honeypot ────────────────────────────────────────────────────────────────
 // Whoever posts in the honeypot channel is soft-banned: banned with the last day of their messages deleted, then
-// unbanned at once so a real person can rejoin. Staff, bots and Ludovic only have their message deleted.
+// unbanned at once so a real person can rejoin. Staff, bots and the server owner only have their message deleted.
 
 const honeypotHandled = makeHandled(MOD.honeypotWindowMs);
 const BAN_HINT = 'Kira needs the Ban Members permission and a role above theirs';
@@ -323,7 +323,7 @@ async function honeypot(msg) {
   const m = msg.member;
   const exempt = honeypotExempt({
     isBot: !!msg.author?.bot, isStaff: isStaff(m), userId: msg.author?.id, ownerId: OWNER_ID,
-    roleIds: m?.roles?.cache ? [...m.roles.cache.keys()] : [], exemptRoleIds: [...modRoleIds(), state.roles?.team, state.roles?.owner],
+    roleIds: m?.roles?.cache ? [...m.roles.cache.keys()] : [], exemptRoleIds: [...modRoleIds(), state.roles?.team],
   });
   const action = honeypotAction({
     enabled: MOD.honeypot, channelId: msg.channelId, honeypotId: state.channels?.honeypot, exempt,

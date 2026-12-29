@@ -22,10 +22,10 @@ const cand = (o = {}) => ({ id: 'c', bot: false, isTeam: false, rankOk: true, ..
 
 test('who may start a vote, where, and on whom', () => {
   assert.equal(kit.check({ ...base, target: cand() }).ok, true);
-  assert.match(kit.check({ ...base, actor: { id: 'x', isOwner: false, isTeam: false }, target: cand() }).why, /Only the Horizon Team and Ludovic/);
+  assert.match(kit.check({ ...base, actor: { id: 'x', isOwner: false, isTeam: false }, target: cand() }).why, /Only the Horizon Team and the server owner/);
   assert.match(kit.check({ ...base, channelId: 'other', target: cand() }).why, /#horizon-team/);
   assert.match(kit.check({ ...base, target: cand({ rankOk: false }) }).why, /Gold/);
-  assert.equal(kit.check({ ...base, actor: { id: OWNER_ID, isOwner: true, isTeam: false }, target: cand({ rankOk: false }) }).ok, true, 'Ludovic skips the rank');
+  assert.equal(kit.check({ ...base, actor: { id: OWNER_ID, isOwner: true, isTeam: false }, target: cand({ rankOk: false }) }).ok, true, 'the server owner skips the rank');
   assert.match(kit.check({ ...base, target: cand({ isTeam: true }) }).why, /already on/);
   assert.match(kit.check({ ...base, target: cand(), open: { c: {} } }).why, /already an open vote/);
   assert.match(kit.check({ ...base, target: cand({ bot: true }) }).why, /Bots/);
@@ -41,7 +41,7 @@ test('the result: 2/3 Yes of the votes cast, at least half of the Team voting; o
   const r = kit.outcome({ yes: ['a', 'b', 'x', 'y', 'z'], no: ['c'], eligible });
   assert.deepEqual([r.yes, r.no, r.voted, r.size, r.needed], [2, 1, 3, 6, 3], 'votes from outside the Team are left out');
   assert.equal(kit.outcome({ yes: [], no: [], eligible: [] }).passed, false);
-  assert.match(kit.resultLine({ kind: 'propose', subject: 'c', result: r }), /Passed.*Chief of Mods or Ludovic gives <@c> the 🌌 Horizon Team role; Kira does not change roles/);
+  assert.match(kit.resultLine({ kind: 'propose', subject: 'c', result: r }), /Passed.*Chief of Mods or the server owner gives <@c> the 🌌 Horizon Team role; Kira does not change roles/);
   assert.match(kit.resultLine({ kind: 'remove', subject: 'c', result: kit.outcome({ yes: ['a'], no: [], eligible }) }), /Not passed\*\* \(fewer than half of the Team voted\).*stays on/);
 });
 
@@ -107,9 +107,9 @@ test('refused: a second vote on the same member, an Iron candidate, outside #hor
   assert.match((await run('t2', 'propose', 'gold')).content, /already an open vote/);
   assert.match((await run('t1', 'propose', 'iron')).content, /Gold/);
   assert.match((await run('t1', 'propose', 'dia', 'elsewhere')).content, /#horizon-team/);
-  assert.match((await run('gold', 'remove', 't2')).content, /Only the Horizon Team and Ludovic/);
+  assert.match((await run('gold', 'remove', 't2')).content, /Only the Horizon Team and the server owner/);
   assert.equal(posted.length, before, 'nothing posted');
-  assert.match((await run(OWNER_ID, 'propose', 'iron')).content, /Vote started/, 'Ludovic may skip the rank');
+  assert.match((await run(OWNER_ID, 'propose', 'iron')).content, /Vote started/, 'the server owner may skip the rank');
 });
 
 test('the result: waits for the end, then replies to the poll without a ping; Kira changes no role', async () => {
@@ -121,7 +121,7 @@ test('the result: waits for the end, then replies to the poll without a ping; Ki
   await tv.closeDue(v.endsAt + 2 * 60_000);
   const line = posted.find((m, n) => n >= before && m.content.includes('<@gold>'));
   assert.ok(line);
-  // Team: t1..t4 and Ludovic = 5, half → 3 needed; t1, t2 Yes, t3 No: 2/3 Yes → passed. gold and outsider don't count.
+  // Team: t1..t4 and the server owner = 5, half → 3 needed; t1, t2 Yes, t3 No: 2/3 Yes → passed. gold and outsider don't count.
   assert.match(line.content, /✅ \*\*Passed\*\*.*2 Yes, 1 No; 3 of 5 Team members voted, 3 needed/);
   assert.deepEqual(line.allowedMentions, { parse: [] });
   assert.equal(line.reply.messageReference, v.messageId);

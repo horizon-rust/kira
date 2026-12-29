@@ -2,7 +2,7 @@
 //
 // Sources: the FAQ and the server guide (config.js: channels, roles, rules, /help; texts.js builds it), and from horizon-rust/horizon's main branch the README and docs/*.md (refreshed daily),
 // plus the notes of the latest published releases (hourly). They are read through github.js's makePublicGitHub (the
-// GitHub App, else no token; never Ludovic's token); unchanged files cost nothing (a doc is fetched again only when its
+// GitHub App, else no token; never the personal token); unchanged files cost nothing (a doc is fetched again only when its
 // blob sha changes, and conditional GETs answered 304 aren't counted). A failed refresh keeps the last good copy, and
 // every good copy is saved to `file` (data/ai-sources.json on the volume): after a restart during a GitHub outage or a
 // held-back hour, Kira answers from it. A failure is logged once, until that part loads again.

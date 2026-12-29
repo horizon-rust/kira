@@ -1,5 +1,5 @@
 // The hub's org chart (playhorizon.dev/hub#people): who runs Horizon, as the Discord server shows it, top to bottom:
-// 👑 ludovic → 🌌 Horizon Team → 🛡️ Chief of Mods → 🛡️ Senior Mod → 🛡️ Mod → 🤝 Support. Served as GET /staff.json (src/bot.js):
+// 👑 Owner → 🌌 Horizon Team → 🛡️ Chief of Mods → 🛡️ Senior Mod → 🛡️ Mod → 🤝 Support. Served as GET /staff.json (src/bot.js):
 // public and read-only, rebuilt from Kira's member cache at most once every TTL_MS, so a role given on Discord shows on
 // the site within minutes, without a redeploy.
 // Only what any member of the server already sees: the name, the username, the avatar (Discord's CDN) and the role.
@@ -11,7 +11,7 @@ export const TTL_MS = 5 * 60_000;
 
 // Top to bottom. A person shows once, in the highest tier they hold.
 export const TIERS = [
-  { key: 'owner', role: '👑 ludovic', post: 'Owner' },
+  { key: 'owner', role: '👑 Owner', post: 'Owner' },
   { key: 'team', role: '🌌 Horizon Team', post: 'Horizon Team' },
   { key: 'chiefmod', role: '🛡️ Chief of Mods', post: 'Chief of Mods' },
   { key: 'seniormod', role: '🛡️ Senior Mod', post: 'Senior Mod' },
@@ -19,8 +19,7 @@ export const TIERS = [
   { key: 'support', role: '🤝 Support', post: 'Support' },
 ];
 
-// Under the governance (KIRA_GOVERNANCE on): the 👑 role is the Founder's, a symbolic title at the top with no power
-// (Ludovic, 2026-11-09), then the council of equals. The five other council members show as Council, not Team.
+// With governance enabled the chart includes the Founder and Council tiers.
 export const GOVERNED_TIERS = [
   { key: 'owner', role: '👑 Founder', post: 'Founder' },
   { key: 'council', role: '🏛️ Council', post: 'Council' },

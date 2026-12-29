@@ -8,7 +8,7 @@
 const envId = (name) => (/^\d{17,20}$/.test((process.env[name] ?? '').trim()) ? process.env[name].trim() : null);
 export const HORIZON_GUILD_ID = '1559227979002028052';
 export const GUILD_ID = envId('GUILD_ID') ?? HORIZON_GUILD_ID;
-export const OWNER_ID = envId('KIRA_OWNER_ID') ?? '437262688930889730'; // Kacper (kacpherek); Ludovic (622720516779802630) left the project
+export const OWNER_ID = envId('KIRA_OWNER_ID') ?? '437262688930889730';
 export const SERVER = {
   name: 'Horizon',
   description: 'Minecraft Java Edition rewritten in Rust. Bugs, ideas, releases. playhorizon.dev · Not affiliated with Mojang/Microsoft.', // 120 max
@@ -82,7 +82,7 @@ export const ROLES = [
   { key: 'netherite', name: '🟪 Netherite', color: 0x76608a, hoist: true, rank: true, about: 'the highest contributor rank: 200 merged pull requests in Horizon core repositories, summed.' },
   { key: 'booster', managed: 'premium_subscriber', name: '💎 Booster', color: 0xf47fff, hoist: true, about: 'given by Discord to members who boost the server.' },
   { key: 'tester', name: '🧪 Horizon Tester', color: 0xffd166, hoist: true, about: 'given by the staff by hand.' },
-  // Given by Ludovic by hand. 💚 Sponsor: who sponsors Horizon (Sculk Hosting's owner, 2026-10-27).
+  // Assigned manually. 💚 Sponsor: who sponsors Horizon (Sculk Hosting's owner, 2026-10-27).
   { key: 'sponsor', name: '💚 Sponsor', color: 0x2ecc40, hoist: true, about: 'for those who support Horizon on its Open Collective: DM Kira and the mods give it. Every way to support Horizon is in #sponsors.' },
   // Ludovic, 2026-10-30: members who help players in #support. No permission of its own: it answers anywhere in
   // that forum and manages its posts (the solved tag, closing) there only (`helpers` in LAYOUT). Council recruits helpers directly by default.
@@ -115,7 +115,7 @@ export const ROLES = [
     about: "Horizon's maintainers and core contributors: they review and merge, and moderate too.",
     permissions: ['KickMembers', 'BanMembers', 'ModerateMembers', 'ManageMessages', 'ManageThreads', 'ManageNicknames', 'ViewAuditLog', 'MuteMembers', 'DeafenMembers', 'MoveMembers', 'BypassSlowmode', 'MentionEveryone', 'UseEmbeddedActivities', 'UseExternalApps'],
   },
-  { key: 'owner', name: '👑 Founder', color: 0xf2a33a, hoist: true, owner: true, about: "Ludovic, who started Horizon and owns the server." },
+  { key: 'owner', name: '👑 Founder', color: 0xf2a33a, hoist: true, owner: true, about: "Started Horizon." },
 ];
 
 // Roles of the old, all-projects server. Setup deletes each one nobody holds; one a member holds stays
@@ -133,7 +133,7 @@ export const MOD_TIERS = {
 // Channel types: text, voice, forum, announcement. slowmode: seconds between two messages of a member (setup sets it).
 // readonly: everyone reads, the Horizon Team posts (staffPost: the mods too), and existing member exceptions are kept.
 // writers: everyone reads, only staff, Kira and these roles post. staff: only mods see it. posts: 'staff' → only staff open forum posts.
-// locked: a voice channel nobody joins by themselves (Ludovic or a mod moves people in). lobby: join it to get your own room.
+// locked: a voice channel nobody joins by themselves (the server owner or a mod moves people in). lobby: join it to get your own room.
 // Forums: `guide` is the post guidelines Discord shows above the forum (with the template) and the text of the
 // locked, pinned HOWTO post (one per forum that has a template);
 // `template` is what a post must look like; `check` is what Kira verifies on each new post (missing → it asks,
@@ -449,7 +449,7 @@ const AGENT_GUIDE = {
   description: [
     "Coding on Horizon with an AI agent (Claude Code, Codex, Cursor…)? Give it Kira's work board.",
     '',
-    "**What it can do:** see the board and what Ludovic is working on, claim issues and move your own cards, post progress notes on them, and ask in #general-chat.",
+    "**What it can do:** see the board and public activity, claim issues and move your own cards, post progress notes on them, and ask in #general-chat.",
     '',
     '**Start:** run `/agent connect` in any channel (scope `read`, or `write` to claim and update cards). Kira answers privately with your token and the setup for your tool:',
     '',
@@ -560,7 +560,6 @@ export const HUB = {
 // the issue is closed that way.
 export const GITHUB = {
   owner: 'horizon-rust', // the GitHub org that owns Horizon's repos (moved from ludovic111, 2026-10-27)
-  maintainer: 'ludovic111', // login whose comments on issues count as the maintainer's
   forums: {
     horizonbugs: { repo: 'horizon', kind: 'bug', fixed: 'fixed', duplicate: 'duplicate' },
     // queue: ideas go to the suggestion queue (HUB), not to GitHub; ideas sent before that keep their issue and answers.
@@ -632,7 +631,7 @@ export const APPLY = {
     support: { label: '🤝 Support', intro: 'Start in #support: you can answer in every post there, tag posts ✅ solved and close them (`/done` works on any post). Kira gives a first answer on new posts; yours is the one that counts.' },
     // An accepted Mod application gives 🛡️ Mod (owner, 2026-11-23; src/features/apply.js).
     mod: { label: '🛡️ Mod', intro: 'Start in #mod-chat: you can warn and time out members, delete messages and manage threads, and #mod-log, #reports and #mod-mail are open to you. Kicks, bans and quarantines go to a Senior Mod or the Chief of Mods.' },
-    team: { label: '🌌 Horizon Team', intro: 'Start in #horizon-team. Only the Discord role was given: access to the GitHub organisation or its teams is set up by Ludovic by hand, and he has been told.' },
+    team: { label: '🌌 Horizon Team', intro: 'Start in #horizon-team. GitHub organisation owners manage access to the organisation and its teams separately.' },
   },
 };
 
@@ -658,9 +657,9 @@ export const CONTRIBUTORS = {
   sweepEveryMs: 24 * 60 * 60_000, // the daily look for members who qualify and were missed
   verifyPerHour: 6,             // /verify-github answers per member an hour (each check reads GitHub)
   searchPaceMs: 2_200,          // between two searches (the search API allows 30 a minute)
-  // Ludovic's trusted reviewers: the clean-up never removes their role without a DM and 7 days (kacpherek, rdbtCVS, Online5277).
+  // trusted reviewers: the clean-up never removes their role without a DM and 7 days (kacpherek, rdbtCVS, Online5277).
   protectedLogins: ['kacpherek', 'rdbtCVS', 'Online5277'],
-  // Discord id → login of Ludovic's trusted reviewers (found by hand). Nothing automatic ever takes the role from
+  // Discord id → login of trusted reviewers (found by hand). Nothing automatic ever takes the role from
   // them: the clean-up gives an unlinked one the DM and 7 days, and the sweep and a changed link leave them the role.
   protectedMembers: { '437262688930889730': 'kacpherek', '777346923232886784': 'rdbtCVS', '1531466016054444261': 'Online5277' },
   // The ranks count merged pull requests in the explicit Horizon repositories below, summed. The mod registry and
@@ -682,16 +681,14 @@ export const CONTRIBUTORS = {
   rankRefreshMs: 60 * 60_000, // /rank reads GitHub again when the stored count is older than this
 };
 
-// /team-vote (src/features/teamvote.js, rules in src/team-vote-kit.js): the Horizon Team role is decided by a vote of
-// the Team (dezer-x in #horizon-team, Ludovic agreed, 2026-11-09). A 48-hour native poll in #horizon-team; it passes
-// with 2/3 Yes when at least half of the Team voted. Kira never gives or takes the role: a Chief of Mods or Ludovic does.
+// Legacy /team-vote when governance is disabled. See src/features/teamvote.js and src/team-vote-kit.js.
 export const TEAM_VOTE = {
   channel: 'horizonteam', channelId: '1564769057880940574', // the key in state.channels, and the live id as a fallback
   role: 'team', roleId: '1564768999655481485',
   hours: 48,
   pass: 2 / 3, // Yes among the votes cast
-  quorum: 1 / 2, // of the Team (its role holders and Ludovic, the member voted on left out) who must vote
-  minRank: 'gold', // a candidate for propose holds this contributor rank or a higher one (Ludovic may skip it)
+  quorum: 1 / 2, // of the Team (its role holders and the server owner, the member voted on left out) who must vote
+  minRank: 'gold', // a candidate for propose holds this contributor rank or a higher one (the server owner may skip it)
   checkEveryMs: 5 * 60_000,
 };
 
@@ -707,7 +704,7 @@ export const SETUP_COMMAND = { staffLog: '1569665379112853547' };
 export const GOVERNANCE = {
   on: ['1', 'on', 'true', 'yes'].includes((process.env.KIRA_GOVERNANCE ?? '').trim().toLowerCase()),
   founding: {
-    '622720516779802630': 'ludovic111', // Ludovic (the founder: one vote, like everyone else)
+    '622720516779802630': 'ludovic111',
     '437262688930889730': 'kacpherek',
     '821858512975953993': 'levzzz5154',
     '777346923232886784': 'rdbtCVS',
@@ -761,10 +758,8 @@ export const ELECTIONS = {
     parity: { name: 'Vanilla accuracy', role: '1569448262342283345', channel: '1569448293925392545', labels: ['parity', 'parity-regression', 'full-parity'] },
   },
   // GitHub team membership for a passed Team election: with KIRA_GITHUB_ORG_TOKEN (members:write on the org) Kira
-  // does it herself; without it she lists the click for `clicks.github`. Server ops and panel sub-users are always
-  // clicks for `clicks.server`. Discord ids of the people named (today the founder holds both accounts).
+  // applies it. Otherwise the result asks the organisation owners to do it. Server ops are always manual.
   github: { org: 'horizon-rust', team: 'horizon-team', token: (process.env.KIRA_GITHUB_ORG_TOKEN ?? '').trim() || null },
-  clicks: { github: '622720516779802630', server: '622720516779802630' },
   // Free actions: who gives which role through `/grant` (GOVERNANCE.md 2.1). by: 'mods' or 'lead-<group>'; the
   // council may give any of them too.
   grants: {
@@ -829,28 +824,23 @@ export const SPONSORS = {
   role: 'sponsor',
 };
 
-// Team roles (src/features/teamroles.js, src/team-roles-kit.js): a team's leader gives and takes back their team's
-// role with `/team add|remove member:`, and only that role. Ludovic, 2026-11-03: Discord's Manage Roles would also
-// let them edit every channel's overwrites, so it goes through Kira. `managers`: member ids. The mods, the Chief of
-// Mods and 👑 ludovic run it on any team role. A role that carries a permission (`DANGEROUS` in the kit) is refused.
+// Team managers can give or take their own team's role. Senior Mods, the Chief of Mods, the configured
+// server owner and (under governance) council members can manage any team. Dangerous roles are refused.
 export const TEAMS = {
   list: [
   ],
-  staffRoles: [MOD_TIERS.roles.seniormod, MOD_TIERS.roles.chiefmod, ORG.roles.owner], // not Mod (owner, 2026-11-23)
+  staffRoles: [MOD_TIERS.roles.seniormod, MOD_TIERS.roles.chiefmod],
   quarantinedRole: '1566489487654002763', // 🔒 Quarantined, when state.roles doesn't have it
   perHour: 30,                            // changes per member an hour
 };
 
-// Triage through Kira (src/features/triage.js): GitHub has no Triage role on a personal account's repo, and write
-// access would let a branch push run workflows with the repo's secrets. So Ludovic's trusted reviewers label, close,
-// reopen and mark duplicates in GITHUB.owner/WORK.repo with `/gh`, using Kira's token. Ludovic edits this list: a
-// reviewer needs a GitHub login here and a verified link to it (/verify-github). `/gh pause` stops everyone.
+// Triage through Kira (src/features/triage.js). Reviewers need both a listed login and a verified link.
+// /gh pause stops everyone. Council membership alone does not grant reviewer access.
 export const TRIAGE = {
-  reviewers: ['kacpherek', 'rdbtCVS', 'Online5277'], // the top three contributors by merged PRs (Ludovic, 2026-10-27)
+  reviewers: ['kacpherek', 'rdbtCVS', 'Online5277'],
   perDay: 60,                          // actions per reviewer in any 24 hours
-  noLabels: /release/i,                // release-now, release-blocker, skip-release…: only Ludovic's side touches those
+  noLabels: /release/i,                // release-now, release-blocker, skip-release… are outside /gh
   keepLabels: ['in progress'],         // Kira's own claim label (WORK.label)
-  ownPullsOf: 'ludovic111',            // pull requests by this login (Ludovic's own and his agents') are never touched
   // Who is pinged and assigned when an issue or pull request in WORK.repo gets one of these labels (one comment per item
   // and person). A ping and an assignment only: no role, no vote, no /gh rights. Off unless KIRA_LABEL_PINGS=on.
   labelOwners: {
@@ -917,7 +907,7 @@ export const MOD = {
     message: 'Piracy is not allowed here (rule 3): Horizon needs your own copy of Minecraft: Java Edition.',
   },
   // Honeypot channel (LAYOUT key `honeypot`): whoever posts in it is soft-banned (banned with `honeypotDeleteSeconds` of
-  // their messages deleted, then unbanned at once). Bots, mods, the Horizon Team and Ludovic are exempt (their messages
+  // their messages deleted, then unbanned at once). Bots, mods, the Horizon Team and the server owner are exempt (their messages
   // there are only deleted). On unless KIRA_HONEYPOT=off; one soft-ban per user per `honeypotWindowMs`, however many messages.
   honeypot: !['0', 'off', 'false', 'no'].includes((process.env.KIRA_HONEYPOT ?? '').trim().toLowerCase()),
   honeypotDeleteSeconds: 24 * 60 * 60, honeypotWindowMs: 10 * 60_000,
@@ -1063,7 +1053,7 @@ export const AGENTS = {
 
 // Kira answering on her own with the Claude API (src/ai.js, src/features/ai.js). KIRA_AI: unset or 0, off;
 // `mentions` (or 1), a message that mentions Kira or replies to her; `all`, also a question in AI.helpChannels.
-// It also needs ANTHROPIC_API_KEY. `/kira-ai off` (Ludovic and the mods) stops it without a deploy.
+// It also needs ANTHROPIC_API_KEY. `/kira-ai off` (server owner and senior staff) stops it without a deploy.
 export const AI = {
   mode: (() => {
     const v = (process.env.KIRA_AI ?? '').trim().toLowerCase();

@@ -1,7 +1,7 @@
-// Applications with the governance on (GOVERNANCE.md, section 2): no veto for Ludovic. A passed Mod vote opens the
+// Applications with the governance on (GOVERNANCE.md, section 2): a passed Mod vote opens the
 // council's 24-hour objection window in #council; two objections send it to a council poll, whose result decides it;
 // a role of trust then waits for the 18+ declaration. Against a fake Discord. The rules alone, and the switch-off flow
-// (Ludovic's veto), are in test/application-votes.test.js.
+// (the server owner's veto), are in test/application-votes.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -50,7 +50,7 @@ const add = (id, user, role = 'mod') => {
 const voteAll = async (id, now, choice = 'for') => { for (const m of MODS) await route('mod/applications/vote')({ user: m, body: { id, choice }, now }); };
 const lastPoll = () => Object.values(core.state.polls ?? {}).at(-1);
 
-test('a passed Mod vote opens the 24-hour objection window in #council, with no DM to Ludovic and no veto', async () => {
+test('a passed Mod vote opens the 24-hour objection window in #council, with no DM to the server owner and no veto', async () => {
   const a = add('a1', '300000000000000001');
   await voteAll('a1', T0);
   assert.equal(a.status, 'objection-window');
@@ -128,7 +128,7 @@ test('no objections: accepted when the window ends; a failed poll declines it', 
   assert.equal(c.decidedBy, d.id);
 });
 
-test('too few votes goes to a council poll, not to Ludovic; Support is accepted at once after its vote', async () => {
+test('too few votes trigger a council poll; Support is accepted at once after its vote', async () => {
   const e = add('e1', '300000000000000004');
   await route('mod/applications/vote')({ user: MODS[0], body: { id: 'e1', choice: 'for' }, now: T0 + 50 * H });
   await routes.tick(T0 + 50 * H + 72 * H);

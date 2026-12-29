@@ -1,30 +1,19 @@
-// The vote on an application, then Ludovic's veto window (the orchestrator's rules, 2026-10-30). No Discord, no
-// network: `ctx` brings who holds which role, who was active, and the hooks to the Discord side.
-//
-// - Voters: 🛡️ Mod holders vote on Mod and Support applications, 🌌 Horizon Team holders on Team and Support ones. The
-//   applicant never votes, and neither does the owner (he has the veto). A voter can recuse themselves.
-// - Ballot: For, Against (a comment is required) or Abstain, changeable until the vote closes. Blind until you vote:
-//   the others' ballots and comments show once you cast yours, or once the vote closes (Ludovic, who never votes,
-//   sees them all along). A recused voter stays blind.
+// Application votes. Mod holders vote on Mod and Support, Team holders on Team and Support.
+// Applicants cannot vote. A voter can recuse themselves or change their ballot until closing.
+// Ballots and comments stay hidden until the viewer votes or the vote closes. Against needs a comment.
 // - Active voters: eligible, not recused, and logged in to a dashboard or acted there in the last 30 days.
 //   Quorum: max(2, ceil(40% of the active voters)), counting every ballot cast (abstentions included).
 // - The vote closes 72 hours after the first ballot, or as soon as every active voter has voted. An application
 //   nobody votes on within 72 hours counts as a vote without quorum.
-// - At close: with quorum, it passes when at least 2/3 of the For and Against ballots are For, else it is declined (at
-//   once). Without quorum: extended once by 48 hours, then 'stalled', for the owner to decide. Fewer than 2 active
-//   voters at close: the owner decides ('owner').
-// - A pass opens a 12-hour veto window and Ludovic gets exactly one DM. Doing nothing accepts it when the window ends;
-//   he can veto (a decline, with an optional note only he sees) or approve at once. He can also veto while the vote is
-//   open, decide 'stalled' and 'owner' ones, and take the role back later. Every action goes to the append-only audit
-//   log (staff.json's `audit`), which voters and the owner see; the applicant's DM never tells the votes.
-//
-// With the governance on (horizon-rust/horizon GOVERNANCE.md, live since 2026-11-09), `ctx.gov` is set and `ctx.owner`
-// is null: Ludovic has no veto and no special view any more. Instead:
+// - With quorum, at least 2/3 of the For and Against ballots must be For. Without quorum, extend once by
+//   48 hours unless there are fewer than two active voters.
+// - In legacy mode the server owner sits out, decides stalled votes and gets a 12-hour veto window after a pass.
+//   With governance enabled, ctx.gov is set and ctx.owner is null.
 // - A passed Mod vote opens a 24-hour council objection window, announced in #council. Two council objections send it
 //   to a council poll; otherwise it is accepted when the window ends.
 // - A passed Support vote is accepted at once (Support has no council step). A passed Team vote goes to a council poll
 //   at two thirds (Team applications are closed today; this covers any still open).
-// - 'stalled' and 'owner' (too few votes or voters) go to a council poll instead of Ludovic.
+// - 'stalled' and 'owner' (too few votes or voters) go to a council poll.
 // - The council poll's result accepts or declines the application, citing the decision id (pollClosed).
 // - Accepting a role of trust waits for the applicant's 18+ declaration ('age-wait'), when that switch is on.
 // ctx.gov: { isCouncil(id), announce(app, until) → message ref, openPoll(app, reason) → { id } or null,

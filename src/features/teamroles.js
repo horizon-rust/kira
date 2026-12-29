@@ -1,7 +1,7 @@
 // Team roles (TEAMS in config.js, rules in src/team-roles-kit.js): `/team add member:`, `/team remove member:` and
 // `/team list` let a team's managers give and take back their team's role, and only it, without Discord's Manage
-// Roles (which would also let them edit every channel's overwrites). The mods, the Chief of Mods and Ludovic may run
-// it on any team. Replies are ephemeral; each change is one line in #mod-log.
+// Roles (which would also let them edit every channel's overwrites). See staffRoles() and OWNER_ID for
+// who may manage any team. Replies are ephemeral; each change is one line in #mod-log.
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { rateLimiter } from '../agents.js';
 import { OWNER_ID, TEAMS, GOVERNANCE } from '../config.js';

@@ -6,6 +6,7 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { GOVERNANCE } from '../src/config.js';
 import * as kit from '../src/issuekit.js';
 import { makeGitHub } from '../src/github.js';
 
@@ -148,10 +149,16 @@ test('fixed in: the merged PR of the timeline, then the first release containing
   assert.match(kit.answerText([{ type: 'closed', outcome: { kind: 'fixed' } }], 'r#1'), /✅ \*\*Fixed\.\*\*\n/);
 });
 
-test('maintainers: ludovic111 and collaborators only, never Kira\'s own comments', () => {
-  assert.ok(kit.isMaintainer({ user: { login: 'ludovic111' }, author_association: 'NONE' }));
-  assert.ok(kit.isMaintainer({ user: { login: 'helper' }, author_association: 'COLLABORATOR' }));
-  assert.ok(!kit.isMaintainer({ user: { login: 'random' }, author_association: 'CONTRIBUTOR' }));
+test('maintainer replies depend on GitHub association and require an author', () => {
+  for (const login of [...Object.values(GOVERNANCE.founding), 'helper']) {
+    for (const author_association of ['OWNER', 'MEMBER', 'COLLABORATOR']) {
+      assert.ok(kit.isMaintainer({ user: { login }, author_association }));
+    }
+    for (const author_association of ['NONE', 'CONTRIBUTOR', undefined]) {
+      assert.ok(!kit.isMaintainer({ user: { login }, author_association }));
+    }
+  }
+  assert.ok(!kit.isMaintainer({ user: null, author_association: 'MEMBER' }));
   assert.ok(!kit.isMaintainer(fixture('comments-duplicate')[0]));
   assert.ok(kit.isOwnComment({ body: kit.linkComment('a', 'u') }));
 });

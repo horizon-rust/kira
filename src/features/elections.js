@@ -431,7 +431,7 @@ async function startRunoff(e, r, now) {
   return null;
 }
 
-// Gives or takes the post. → result lines (what Kira did, and the clicks left for a named person).
+// Gives or takes the post. → result lines (what Kira did, and any remaining manual steps).
 async function apply(e, member, d, action, now, reversal = null) {
   const lines = [];
   // The role key the election was started for. One for the 🛡️ Mod post started before the tiers has none: it named the
@@ -465,17 +465,17 @@ async function apply(e, member, d, action, now, reversal = null) {
     else lines.push(`<@${member}> ${give ? 'already has' : 'already lacks'} ${gk_roleName(key)}. No role change needed (${d.id}).`);
   }
   if (e.post === 'team') lines.push(await githubTeam(member, give, d, !!reversal));
-  if (e.post === 'op') lines.push(`To do, <@${ELECTIONS.clicks.server}>: ${give ? 'op' : 'deop'} <@${member}> on the official server (their Minecraft name: ask in the thread), citing ${d.id}.`);
+  if (e.post === 'op') lines.push(`Server administrators: ${give ? 'op' : 'deop'} <@${member}> on the official server (their Minecraft name: ask in the thread), citing ${d.id}.`);
   return lines;
 }
 const gk_roleName = (key) => (key === 'lead-ui' ? '🧭 UI lead (legacy)' : key === 'lead-launcher' ? '🧭 Launcher lead (legacy)' : key.startsWith('lead-') ? `🧭 ${ELECTIONS.groups[key.slice(5)]?.name ?? key.slice(5)} lead` : ({ mod: '🛡️ Mod (legacy)', juniormod: '🛡️ Mod', seniormod: '🛡️ Senior Mod', chiefmod: '🛡️ Chief of Mods', team: '🌌 Horizon Team' })[key] ?? key);
 
-// GitHub team membership with KIRA_GITHUB_ORG_TOKEN; without it (or when it fails) a click for a named person.
+// GitHub team membership with KIRA_GITHUB_ORG_TOKEN; without it (or when it fails) the organisation owners handle the change.
 let orgGh = null;
 export const setOrgGitHub = (gh) => { orgGh = gh; };
 async function githubTeam(member, give, d, manual) {
   const login = ev().loginOf(member);
-  const click = `To do, <@${ELECTIONS.clicks.github}>: ${give ? 'add' : 'remove'} ${login ? `\`${login}\`` : `<@${member}> (no verified GitHub yet)`} ${give ? 'to' : 'from'} \`${ELECTIONS.github.team}\` on GitHub, citing ${d.id}.`;
+  const click = `GitHub organisation owners: ${give ? 'add' : 'remove'} ${login ? `\`${login}\`` : `<@${member}> (no verified GitHub yet)`} ${give ? 'to' : 'from'} \`${ELECTIONS.github.team}\` on GitHub, citing ${d.id}.`;
   if (manual || !login || (!ELECTIONS.github.token && !orgGh)) return click;
   orgGh ??= makeGitHub({ token: ELECTIONS.github.token });
   const path = `/orgs/${ELECTIONS.github.org}/teams/${ELECTIONS.github.team}/memberships/${login}`;

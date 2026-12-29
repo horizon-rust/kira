@@ -64,8 +64,8 @@ const reset = () => {
   t._test.limiter.prune(Date.now() + 10 * 3_600_000);
 };
 
-test('the config: Senior Mods, the Chief of Mods and Ludovic are the staff (not Mods of the first rank)', () => {
-  assert.deepEqual(TEAMS.staffRoles, ['1574263940219928696', '1566825954792181864', '1559251767860920370']);
+test('the config: Senior Mods, the Chief of Mods and the server owner are the staff (not Mods of the first rank)', () => {
+  assert.deepEqual(TEAMS.staffRoles, ['1574263940219928696', '1566825954792181864']);
   assert.equal(TEAMS.quarantinedRole, QUARANTINED);
   assert.equal(t.commands[0].toJSON().default_member_permissions ?? null, null, 'everyone sees /team; Kira decides who may use it');
 });
@@ -123,11 +123,12 @@ test('a manager reaches only their own team; the staff reach every team', () => 
   assert.match(pick(AZETECH, 'other').why, /isn't your team/);
   assert.match(pick(AZETECH, 'nope').why, /No such team/);
   assert.equal(pick('leader2').team.key, 'other');
-  for (const [id, r] of [['mod', [ORG.roles.seniormod]], ['chief', [ORG.roles.chiefmod]], ['lu', [ORG.roles.owner]], [OWNER_ID, []]]) {
+  for (const [id, r] of [['mod', [ORG.roles.seniormod]], ['chief', [ORG.roles.chiefmod]], [OWNER_ID, []]]) {
     assert.equal(pick(id, 'other', r).team.key, 'other', id);
     assert.equal(pick(id, 'hexforge', r).team.key, 'hexforge', id);
     assert.match(pick(id, null, r).why, /Pick the team: `hexforge`, `other`/, id);
   }
+  assert.match(pick('member', 'hexforge', [ORG.roles.owner]).why, /don't manage/);
   assert.match(pick('stranger', 'hexforge', [ORG.roles.support]).why, /don't manage/);
   assert.match(pick('junior', 'hexforge', [ORG.roles.juniormod]).why, /don't manage/, 'a Mod gives no team role');
 });

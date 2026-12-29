@@ -37,7 +37,7 @@ const verified = (id) => kit.isVerified(work, id, WORK.github);
 const fetchMember = (id) => guild()?.members.fetch(id).catch(() => null);
 // Staff write in #contributors anyway: the role is for everyone else.
 const isStaffMember = (m) => m.id === OWNER_ID || isStaff(m);
-// Ludovic's trusted reviewers: nothing automatic takes the role from them.
+// trusted reviewers: nothing automatic takes the role from them.
 const isTrusted = (id) => Object.hasOwn(CONTRIBUTORS.protectedMembers, id);
 
 // ── Granting ─────────────────────────────────────────────────────────────────
@@ -71,7 +71,7 @@ async function grant(id, login, count = null, total = null) {
 // hold (their highest rank only, never lower than the one reached with this login), work.ranks, and one line without
 // a ping in #contributors when they climbed (not on a first record, nor the first one under a new counting rule). Nothing until every rank role exists. Returns the rank, or null.
 async function settle(member, login, count) {
-  if (!ranksReady() || member.id === OWNER_ID) return null; // Ludovic's pull requests are his agents'
+  if (!ranksReady() || member.id === OWNER_ID) return null;
   const before = work.ranks?.[member.id];
   const reached = before && sameLogin(before.login, login) ? before : null;
   const rank = kit.targetRank(RANKS, count, login, reached);

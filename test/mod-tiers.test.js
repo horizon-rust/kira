@@ -34,7 +34,7 @@ test('the tiers are bound by their pinned ids on Horizon\'s server; setup\'s sta
   // a copy of Kira: setup's state, but the retired id is never a tier
   assert.deepEqual(kit.tierIds({ juniormod: '1', seniormod: LEGACY }, '42'), { juniormod: '1', seniormod: null, chiefmod: null });
   for (const ids of [GOVERNANCE.roles, ORG.roles]) assert.ok(!Object.values(ids).includes(LEGACY), 'no config names the retired role');
-  assert.ok(!TEAMS.staffRoles.includes(LEGACY) && !TEAMS.staffRoles.includes(JMOD), '/team: Senior Mods, the Chief and Ludovic');
+  assert.ok(!TEAMS.staffRoles.includes(LEGACY) && !TEAMS.staffRoles.includes(JMOD), '/team: Senior Mods, the Chief and the server owner');
   for (const k of ['juniormod', 'seniormod', 'chiefmod']) assert.ok(AGE.roles.includes(k), `${k} needs the 18+ declaration`);
 });
 

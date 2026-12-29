@@ -1,5 +1,5 @@
 // Kira's own GitHub identity: the GitHub App kira-horizon (app 5514019, installed on horizon-rust). Its installation
-// token has its own 5000 calls an hour, apart from Ludovic's token, whose hour every agent and merge script shares,
+// token has its own 5000 calls an hour, separate from any personal token,
 // and Kira's issues and comments show as kira-horizon[bot]. With GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY set,
 // githubToken() returns a function the GitHub client calls before each request: it mints an installation token
 // (valid an hour) and keeps it until 5 minutes before it expires. Without them it is GITHUB_TOKEN, as before.

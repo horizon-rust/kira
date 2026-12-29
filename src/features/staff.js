@@ -1,5 +1,5 @@
 // The staff dashboards' Discord side: who may open which dashboard (🌌 Horizon Team → /hub/team, 🛡️ Mod →
-// /hub/mod, Ludovic both), /staff password (a one-time link to set one's password, DMed), taking access back
+// /hub/mod, the server owner both), /staff password (a one-time link to set one's password, DMed), taking access back
 // when the role goes, and the counters behind the stats. The HTTP API is src/staff-http.js; applications are
 // src/applications.js (contract: docs/staff-api.md).
 import { SlashCommandBuilder, MessageFlags, Routes, AuditLogEvent, PermissionFlagsBits as P } from 'discord.js';

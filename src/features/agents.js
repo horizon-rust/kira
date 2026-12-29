@@ -46,7 +46,7 @@ export async function isActiveMember(userId, now = Date.now()) {
   return ok;
 }
 
-// Maintainers: Ludovic, and the staff (Manage Messages) except the junior-only moderators (src/mod-tiers-kit.js).
+// Maintainers: the server owner, and the staff (Manage Messages) except the junior-only moderators (src/mod-tiers-kit.js).
 async function isMaintainer(userId) {
   if (userId === OWNER_ID) return true;
   const m = memberOf(userId) ?? await guild()?.members.fetch(userId).catch(() => null);
@@ -166,7 +166,7 @@ export const commands = [
   new SlashCommandBuilder().setName('agent').setDescription("Connect your AI coding agent to Horizon's work board")
     .addSubcommand((s) => s.setName('connect').setDescription('Get a personal token for your agent (shown once, only to you)')
       .addStringOption((o) => o.setName('scope').setDescription('What your agent may do').addChoices(
-        { name: 'read: the board, tasks, what Ludovic works on', value: 'read' },
+        { name: 'read: the board, tasks, public activity', value: 'read' },
         { name: 'write: + claim, move and note your own cards, ask', value: 'write' },
         { name: 'maintain: + any card (maintainers only)', value: 'maintain' }))
       .addIntegerOption((o) => o.setName('days').setDescription(`How long it lasts (default ${AGENTS.defaultDays})`).setMinValue(1).setMaxValue(AGENTS.maxDays))

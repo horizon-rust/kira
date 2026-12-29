@@ -269,7 +269,7 @@ test('a Team election: 2/3; without a token, the GitHub click goes to a named pe
   assert.equal(e.threshold, 'two-thirds');
   for (const v of [T1, T2, T3]) await press(v, e.id, 'yes');
   const result = lastSent(TEAMCH).content;
-  assert.match(result, new RegExp(`To do, <@${ELECTIONS.clicks.github}>: add \`cand-gh\` to \`horizon-team\``));
+  assert.match(result, new RegExp(`GitHub organisation owners: add \`cand-gh\` to \`horizon-team\``));
   const calls = [];
   el.setOrgGitHub({ write: async (m, path) => { calls.push([m, path]); } });
   await elect(T1, { post: 'team', member: G1, action: 'add' });
@@ -285,7 +285,7 @@ test('a server operator: the Server lead votes by DM, the op itself is a click f
   const dm = dms.find(([u, c]) => u === SL && /An election you can vote in/.test(c));
   assert.ok(dm?.[2]?.length, 'the ballot comes with buttons');
   for (const v of [SL, M1, M2, M3]) await press(v, e.id, 'yes');
-  assert.match(sent.filter(([c]) => c === MODS).map(([, m]) => m.content).join('\n'), new RegExp(`To do, <@${ELECTIONS.clicks.server}>: op <@${CAND2}>`));
+  assert.match(sent.filter(([c]) => c === MODS).map(([, m]) => m.content).join('\n'), new RegExp(`Server administrators: op <@${CAND2}>`));
 });
 
 test('/vote body:mods runs a mods\' decision; private keeps the question out of the public log', async () => {
