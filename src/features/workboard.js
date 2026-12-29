@@ -1,17 +1,18 @@
 // The work board: Horizon's kanban, built from GitHub (every 10 minutes, after each command, and when a GitHub
-// link is posted). The board itself is data, in src/board.js, written to data/board.json; the kanban people see is
-// on the hub (playhorizon.dev/hub), and Discord gets its summary, one message at the top of #dev-updates edited after
+// link is posted). The board itself is data, in src/board.js, written to data/board.json,
+// and Discord gets its summary, one message at the top of #dev-updates edited after
 // each refresh. /claim marks an issue as taken (the "in progress" label and a comment on GitHub); a claim lapses
 // after 14 days without activity, with a DM a few days before. /move: maintainers place a card.
 import { SlashCommandBuilder, MessageFlags, MessageType } from 'discord.js';
-import { WORK, GITHUB, HUB } from '../config.js';
+import { WORK, GITHUB, LINKS } from '../config.js';
 import { client, state, save, channel, isSeniorStaff, modlog } from '../core.js';
+import { fetchStored } from '../adopt.js';
 import { dataFile } from '../store.js';
 import { makeGitHub } from '../github.js';
 import { githubToken } from '../github-app.js';
 import * as board from '../board.js';
 import * as wk from '../workkit.js';
-import { summaryText } from '../journal.js';
+import { summaryText } from '../dev-updates.js';
 import * as contributors from './contributors.js';
 import * as ckit from '../contributor-kit.js';
 import * as notify from './notify.js';
@@ -144,7 +145,7 @@ export async function claim(user, member, n) {
   }
   save();
   refreshSoon();
-  return `🔨 #${n} **${issue.title}** is yours: it's in **In progress** on the board (\`/board\`, and the kanban on <${HUB.url}>), with the **${WORK.label}** label and a comment on GitHub. Open your pull request with "Fixes #${n}" in its description so it shows on your card. \`/unclaim ${n}\` if you stop; it lapses after ${WORK.expireDays} days without activity.`;
+  return `🔨 #${n} **${issue.title}** is yours: it's in **In progress** on the board (\`/board\`), with the **${WORK.label}** label and a comment on GitHub. Open your pull request with "Fixes #${n}" in its description so it shows on your card. \`/unclaim ${n}\` if you stop; it lapses after ${WORK.expireDays} days without activity.`;
 }
 
 // Releases a claim (`why`: 'unclaimed', 'expired' or 'closed'). Removes the label; comments unless the issue closed.
@@ -321,9 +322,15 @@ function rebuild() {
 async function render() {
   const ch = channel('updates');
   if (!ch || !snapshot) return;
-  const payload = summaryText(snapshot, board.goodFirst(snapshot, 3), HUB.url);
-  const old = work.summary && await ch.messages.fetch(work.summary).catch(() => null);
-  if (old) return void await old.edit(payload);
+  const payload = summaryText(board.goodFirst(snapshot, 3));
+  if (work.summary) {
+    const old = await fetchStored(ch, work.summary);
+    if (old === 'unknown') return; // transient failure: don't post a second copy
+    if (old !== 'missing') {
+      if (old.author?.id === client.user.id && old.content !== payload.content) await old.edit(payload);
+      return;
+    }
+  }
   const msg = await ch.send(payload);
   work.summary = msg.id;
   save();
@@ -402,7 +409,7 @@ function workingText() {
   }
   if (!people.size) return 'Nobody is working on an issue or has a pull request open right now. Pick one on GitHub and `/claim` it.';
   const lines = [...people].map(([who, items]) => `**${who}**\n${items.map((l) => `• ${l}`).join('\n')}`);
-  return `${lines.join('\n\n')}\n\nThe kanban: <${HUB.url}>`.slice(0, 1990);
+  return `${lines.join('\n\n')}\n\nPull requests: <${LINKS.horizonPulls}>`.slice(0, 1990);
 }
 
 function boardText(column, member) {
@@ -431,7 +438,7 @@ export const commands = enabled ? [
   new SlashCommandBuilder().setName('goodfirst').setDescription('Good first tasks for newcomers: open issues nobody claimed yet'),
   new SlashCommandBuilder().setName('link-github').setDescription('Link your GitHub account, so your pull requests show your Discord name')
     .addStringOption((o) => o.setName('username').setDescription('Your GitHub username').setRequired(true).setMaxLength(39))
-    .addBooleanOption((o) => o.setName('credit').setDescription("Show your Discord name and GitHub together on the hub's contributors page (default: no)"))
+    .addBooleanOption((o) => o.setName('credit').setDescription("Make your Discord name and GitHub login public together (default: no)"))
     .addUserOption((o) => o.setName('member').setDescription('Mods: link someone else')),
   new SlashCommandBuilder().setName('link-gitlab').setDescription('Staff: link a GitLab username for native Horizon merges')
     .addUserOption((o) => o.setName('member').setDescription('Who').setRequired(true))
@@ -441,7 +448,7 @@ export const commands = enabled ? [
 export const handlers = {
   goodfirst(i) {
     const picks = snapshot ? board.goodFirst(snapshot, 10) : [];
-    if (!picks.length) return i.reply(ephemeral(`No good first tasks labelled right now. See what is being built with \`/roadmap\`, or the kanban on <${HUB.url}>, or ask in #general-chat.`));
+    if (!picks.length) return i.reply(ephemeral(`No good first tasks labelled right now. Check <${LINKS.horizonIssues}> or ask in #general-chat.`));
     return i.reply(ephemeral(`🌱 **Good first tasks** (open, nobody on them):\n${picks.map((c) => `• [#${c.number} ${c.title.replace(/[[\]]/g, '')}](<${c.url}>)`).join('\n')}\n\n\`/claim <number>\` before you start.`));
   },
   async claim(i) {
@@ -513,7 +520,7 @@ export const handlers = {
     for (const id of changed ? [target.id, ...dropped] : dropped) await contributors.relinked(id);
     if (renamed) await contributors.syncMember(target.id);
     refreshSoon();
-    const shown = work.credit[target.id] ? ` It shows on the hub's contributors page (\`/link-github ${ghUser.login} credit:False\` hides it).` : target.id === i.user.id ? ` To be credited on the hub's contributors page with both names: \`/link-github ${ghUser.login} credit:True\`.` : '';
+    const shown = work.credit[target.id] ? ` Both names are public together (\`/link-github ${ghUser.login} credit:False\` hides it).` : target.id === i.user.id ? ` To make both names public together: \`/link-github ${ghUser.login} credit:True\`.` : '';
     const more = target.id === i.user.id ? await contributors.linkNote(target.id).catch(() => '') : '';
     return i.editReply(ephemeral(`🔗 <@${target.id}> is GitHub **${ghUser.login}**: their pull requests show their Discord name on the board.${shown}${more}`));
   },
@@ -532,14 +539,14 @@ export const handlers = {
   },
 };
 
-// The Discord ↔ GitHub pairs members agreed to show (/link-github credit:True), for the hub's contributors page:
+// The Discord ↔ GitHub pairs members agreed to show (/link-github credit:True), for public credits:
 // the GitHub login and the Discord name only, members still on the server only, sorted by login.
 export function creditedPairs() {
   return Object.keys(work.credit ?? {}).filter((id) => work.links[id]).map((id) => ({ github: loginOf(id), discord: displayName(id) }))
     .filter((p) => p.discord).sort((a, b) => a.github.localeCompare(b.github));
 }
 
-// Discord id → GitHub login for the members who agreed to show both (/link-github credit:True): the hub's org chart.
+// Discord id → GitHub login for the members who agreed to show both (/link-github credit:True): the public staff listing.
 export const creditedLogins = () => Object.fromEntries(Object.keys(work.credit ?? {}).filter((id) => work.links[id]).map((id) => [id, loginOf(id)]));
 
 // For end-to-end checks (scratch scripts): the GitHub client can be swapped.

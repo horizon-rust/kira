@@ -1,4 +1,4 @@
-// One identity per contributor: /link-github, and the pairs members agreed to show on the hub's contributors page.
+// One identity per contributor: /link-github, and the pairs members agreed to show publicly.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -25,7 +25,7 @@ const link = async (userId, username, { credit = null, member = null, staff = fa
 };
 
 test('only the members who said yes, with their GitHub login and Discord name, nothing else', async () => {
-  assert.match(await link('1', 'ana-gh', { credit: true }), /shows on the hub's contributors page/);
+  assert.match(await link('1', 'ana-gh', { credit: true }), /Both names are public together/);
   assert.match(await link('2', 'bo-gh'), /credit:True/, 'linking alone shows nothing, and says how');
   await link('3', 'cy-gh', { credit: true });
   members.delete('3'); // left the server

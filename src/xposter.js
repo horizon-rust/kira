@@ -1,19 +1,15 @@
-// X (Twitter) only broadcasts: releases, the weekly summary and the roadmap items the journal flags as shipped
-// (`announce`), each once, in at most 240 characters from the entries' `post` or `plain` text and a link. Nothing is
-// read from X and nothing is answered there. Off unless X credentials are set; X_DRY_RUN=1 prints instead of posting.
-//
+// X (Twitter) broadcasts Horizon releases with a GitHub link. Nothing is read or answered there.
+// Off unless X credentials are set; X_DRY_RUN=1 prints instead of posting.
+
 // Credentials (OAuth 2.0 user context, the account's own app, scope tweet.write + offline.access):
 // X_ACCESS_TOKEN and/or X_REFRESH_TOKEN, X_CLIENT_ID, X_CLIENT_SECRET (confidential clients only). Access tokens last
 // two hours: on a 401 Kira refreshes once and keeps the new pair (X rotates the refresh token) in a mode-600 file next
 // to the state, which wins over the variables from then on.
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { newEntries } from './journal.js';
+import { LINKS } from './config.js';
 
 export const MAX = 240;
 const API = 'https://api.x.com/2';
-
-// The entries X gets: releases, weekly summaries, shipped items flagged `announce`.
-export const forX = (e) => e.kind === 'release' || e.kind === 'weekly' || (e.kind === 'shipped' && e.announce === true);
 
 const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').replace(/@(\w)/g, '@​$1').trim(); // no mentions on X
 // `text` cut at a word so that it and `link` fit in MAX characters (a link counts in full: safe whatever X shortens).
@@ -28,22 +24,9 @@ function fit(text, link) {
   return link ? `${body}\n${link}` : body;
 }
 
-const safeLink = (u) => (/^https:\/\/(github\.com|playhorizon\.dev)\/\S*$/.test(String(u ?? '')) ? u : null);
-
-// The post for one journal entry, or null if it isn't for X.
-export function xText(e, hubUrl) {
-  if (!forX(e)) return null;
-  if (e.kind === 'release') return fit(`Horizon ${flat(e.tag ?? e.title)} is out${e.plain ? `: ${e.plain}` : '.'}`, safeLink(e.url) ?? hubUrl);
-  if (e.kind === 'weekly') return fit(`${flat(e.title)}: ${e.post || e.plain || 'the week in Horizon.'}`, safeLink(e.url) ?? hubUrl);
-  return fit(e.post || `Shipped: ${flat(e.title)}. ${e.plain ?? ''}`, safeLink(e.url) ?? (e.item ? `${hubUrl}#${encodeURIComponent(e.item)}` : hubUrl));
-}
-
-// What to post from a journal: the new entries for X, oldest first, at most `max`; the rest wait for the next round.
-export function toPost(journal, seen, { max = 3 } = {}) {
-  const { entries } = newEntries(journal, seen);
-  const posts = entries.filter(forX).slice(0, max);
-  const skipped = entries.filter((e) => !forX(e)).map((e) => e.id);
-  return { posts, done: [...posts.map((e) => e.id), ...skipped] };
+export function xText(e) {
+  const link = /^https:\/\/github\.com\/[^\s<>]+$/.test(e.url) && e.url.length <= 180 ? e.url : `${LINKS.horizon}/releases`;
+  return fit(`Horizon ${flat(e.tag)} is out.`, link);
 }
 
 // The credentials: the file (refreshed ones) over the variables.

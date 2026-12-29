@@ -7,7 +7,8 @@ import { LAYOUT, GUILD_ID, RELEASE_EVERY_MS, RELEASE_SLOW_MS, RELEASE_REPOS, ONE
 import { client, state, save, channel } from './core.js';
 import { isTeamArchive } from './permissions.js';
 import { safeError } from './safe-error.js';
-import { newReleases } from './feeds.js';
+import { releaseFeed } from './feeds.js';
+import { releaseEntries } from './dev-updates.js';
 import { deliver, launcherChannel } from './releases.js';
 import { makeGitHub, persistEtags } from './github.js';
 import { githubToken } from './github-app.js';
@@ -31,7 +32,7 @@ import * as smp from './features/smp.js';
 import * as webhook from './webhook.js';
 import * as triage from './features/triage.js';
 import * as agents from './features/agents.js';
-import * as hub from './features/hub.js';
+import * as intake from './features/intake.js';
 import * as updates from './features/updates.js';
 import * as x from './features/x.js';
 import * as kiraAi from './features/ai.js';
@@ -57,7 +58,7 @@ import { dataFile, freeze } from './store.js';
 import { publicKey } from './secrets.js';
 import { applyBrand } from './brand.js';
 
-const FEATURES = [modcases, moderation, batchmod, levels, rooms, community, forums, github, workboard, contributors, notify, site, smp, triage, agents, hub, updates, x, kiraAi, chatclear, sponsors, staff, support, apply, teamroles, teamvote, poll, age, elections, perfsweep, setupcmd, announcements, translations];
+const FEATURES = [modcases, moderation, batchmod, levels, rooms, community, forums, github, workboard, contributors, notify, site, smp, triage, agents, intake, updates, x, kiraAi, chatclear, sponsors, staff, support, apply, teamroles, teamvote, poll, age, elections, perfsweep, setupcmd, announcements, translations];
 const DISCORD = process.env.KIRA_DISCORD !== 'off';
 const handlers = Object.assign({}, ...FEATURES.map((f) => f.handlers));
 const commands = FEATURES.flatMap((f) => f.commands);
@@ -67,13 +68,25 @@ const commands = FEATURES.flatMap((f) => f.commands);
 // ids posted as Alpha before that; it no longer grows, and those ids are never posted again.
 const releasesGh = makeGitHub({ token: githubToken() });
 const DEV_UPDATES_ID = LAYOUT.flatMap((g) => g.channels).find((c) => c.key === 'updates')?.id; // launcherChannel only
-async function checkReleases() {
+let checkingReleases = null;
+function checkReleases() {
+  checkingReleases ??= pollReleases().finally(() => { checkingReleases = null; });
+  return checkingReleases;
+}
+
+async function pollReleases() {
   state.releases ??= {};
   state.nightlies ??= {};
   for (const key of Object.keys(state.seen)) if (key.startsWith('gh:') || key === 'youtube') delete state.seen[key]; // the old feeds
   for (const repo of RELEASE_REPOS) {
     try {
-      const list = await newReleases(releasesGh, repo, state.releases[repo], state.nightlies[repo] ?? []);
+      const feed = await releaseFeed(releasesGh, repo, state.releases[repo], state.nightlies[repo] ?? []);
+      if (!feed) continue;
+      const { published, pending } = feed;
+      if (state.releases[repo] == null) {
+        state.releases[repo] = published.map((r) => r.id).reverse();
+        save();
+      }
       const send = (key, message) => {
         const ch = key === 'updates'
           ? launcherChannel({ fromState: channel('updates'), cache: client.channels.cache, pinnedId: DEV_UPDATES_ID, guildId: GUILD_ID })
@@ -81,7 +94,12 @@ async function checkReleases() {
         if (!ch) throw new Error(`no #${key} (/kira-setup step:layout makes it)`);
         return ch.send(message);
       };
-      await deliver(repo, list, { state, send, save });
+      await deliver(repo, pending, { state, send, save });
+      if (repo === WORK.repo) {
+        const entries = releaseEntries(published);
+        await updates.post('releases', entries);
+        if (x.enabled) await x.onReleases(entries);
+      }
     } catch (e) {
       console.error('releases', repo, e.message);
     }
@@ -122,7 +140,6 @@ async function postOneOffs() {
   }
 }
 
-site.afterRevalidate(() => updates.pollSoon());
 if (DISCORD) for (const f of FEATURES) f.setup?.();
 else { // the board alone, from GitHub
   console.log('discord: off (KIRA_DISCORD=off): board and MCP server only');
@@ -151,16 +168,16 @@ if (port) {
   const gameServers = openServers();
   const routes = {
     ...(publicKey ? { '/seal-key': (req, res) => { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(publicKey); } } : {}),
-    // The pairs members agreed to show, for the hub's contributors page (public, read-only, cached 5 minutes).
+    // The pairs members agreed to show, for public contributor credits (public, read-only, cached 5 minutes).
     '/contributors.json': (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' });
       res.end(JSON.stringify({ contributors: workboard.creditedPairs() }));
     },
-    // The hub's org chart: the staff roles' holders, names and confirmed GitHub logins only (public, read-only, 5 minutes).
+    // The /people staff listing: the staff roles' holders, names and confirmed GitHub logins only (public, read-only, 5 minutes).
     '/staff.json': orgChart.route({ read: staffMembers, github: () => ({ ...WORK.github, ...ORG.github, ...workboard.creditedLogins() }), jobs: ORG.jobs, tiers: () => (GOVERNANCE.on ? orgChart.GOVERNED_TIERS : orgChart.TIERS) }),
     ...kiraAi.usageRoutes({ limiter }),
     ...poll.routes(), // GET /decisions.json: the council's decisions log (public, read-only), only when KIRA_GOVERNANCE is on
-    ...smp.routes({ limiter }), // POST /smp/ingest/*, GET /smp/*.json: the official server's market for the hub, with KIRA_SMP_INGEST_TOKEN
+    ...smp.routes({ limiter }), // POST /smp/ingest/*, GET /smp/*.json: the official server's market for the website, with KIRA_SMP_INGEST_TOKEN
     ...launcherGithub.routes({ limiter }), // GET /github/public/…: the launcher's release reads when GitHub rate-limits it (public, read-only)
     ...site.routes({ limiter }), // GET /github/proxy/…: the website's GitHub reads, with KIRA_SITE_REVALIDATE_SECRET
     ...webhook.routes({ limiter, owner: GITHUB.owner }), // POST /github/webhook, when KIRA_GITHUB_WEBHOOK_SECRET is set (src/webhook.js)
@@ -212,7 +229,7 @@ client.on('messageCreate', async (msg) => {
     if (isRetiredChannel(msg.channel)) return;
     await levels.onMessage(msg);
     if (await kiraAi.onMessage(msg)) return; // a question to Kira (when KIRA_AI is on)
-    if (await hub.onMessage(msg)) return; // "@Kira <verb>"
+    if (await intake.onMessage(msg)) return; // "@Kira <verb>"
     await community.onMessage(msg);
     await github.onMessage(msg);
     workboard.onMessage(msg);

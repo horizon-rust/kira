@@ -1,12 +1,12 @@
 // The staff dashboards' file, /data/staff.json (KIRA_STAFF, else data/staff.json next to the state): passwords'
-// and sessions' hashes, one-time links, applications, the Team's decisions, cards and roadmap layer, counters.
+// and sessions' hashes, one-time links, applications, the Team's decisions, cards and counters.
 // Only the bot writes it. Written atomically with mode 600; a copy a day is kept in staff-backups/ (the last 7),
 // same mode. Restore: README, "Staff dashboards".
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdirSync, copyFileSync, chmodSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 export const BACKUPS_KEPT = 7;
-const EMPTY = () => ({ version: 1, accounts: {}, links: {}, sessions: {}, applications: {}, decisions: [], cards: {}, roadmap: { items: {}, notes: {} }, counters: {} });
+const EMPTY = () => ({ version: 1, accounts: {}, links: {}, sessions: {}, applications: {}, decisions: [], cards: {}, counters: {} });
 
 export function openStaffStore(file, { now = () => Date.now() } = {}) {
   let data;

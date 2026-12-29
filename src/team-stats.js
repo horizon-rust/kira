@@ -1,5 +1,5 @@
-// The dashboards' statistics, computed from public GitHub data (pull requests, issues, releases), the website's
-// roadmap and Kira's daily counters (counts only). No network here: src/features/staff-stats.js fetches.
+// The dashboards' statistics, computed from public GitHub data (pull requests, issues, releases), and
+// Kira's daily counters (counts only). No network here: src/features/staff-stats.js fetches.
 import { series } from './staff-counters.js';
 import { FINAL } from './application-votes.js';
 
@@ -8,7 +8,6 @@ const DAY = 86_400_000;
 const WEEK = 7 * DAY;
 // The area labels of horizon's issues (an issue can have several).
 export const AREAS = ['client', 'launcher', 'server', 'multiplayer', 'rendering', 'worldgen', 'chunks', 'mobs', 'blocks', 'commands', 'saves', 'audio', 'ui', 'mods', 'perf', 'parity', 'tooling', 'website'];
-const STATUS_ORDER = ['now', 'next', 'help-wanted', 'later', 'shipped'];
 
 // Monday 00:00 UTC of the week of `ms`.
 export function weekStart(ms) {
@@ -27,11 +26,11 @@ export function median(values) {
 const hours = (a, b) => Math.round(((b - a) / 3_600_000) * 10) / 10;
 const ms = (s) => (s ? Date.parse(s) : null);
 
-// prs: [{ number, author, createdAt, mergedAt, closedAt, state: 'OPEN'|'MERGED'|'CLOSED', draft, labels, firstReviewAt, ci }]
+// prs: [{ number, author, createdAt, mergedAt, closedAt, state: 'OPEN'|'MERGED'|'CLOSED', draft, firstReviewAt, ci }]
 // (firstReviewAt: the first review by someone other than the author; ci: the head commit's check state or null)
 // issues: open issues [{ number, labels }]; releases: [{ tag, publishedAt, draft, prerelease }];
-// roadmap: the website's roadmap.json; data: staff.json's data (counters).
-export function teamStats({ prs = [], issues = [], releases = [], roadmap = null, data, now = Date.now() }) {
+// data: staff.json's data (counters).
+export function teamStats({ prs = [], issues = [], releases = [], data, now = Date.now() }) {
   const first = weekStart(now) - (WEEKS - 1) * WEEK;
   const weeks = Array.from({ length: WEEKS }, (_, i) => ({ week: iso(first + i * WEEK), opened: 0, merged: 0, review: [], merge: [], reviewed: 0 }));
   const at = (t) => (t >= first ? weeks[Math.floor((t - first) / WEEK)] : null);
@@ -74,12 +73,6 @@ export function teamStats({ prs = [], issues = [], releases = [], roadmap = null
   const bySource = { discord: 0, website: 0, github: 0 };
   for (const b of bugs) bySource[b.labels.includes('from-discord') ? 'discord' : b.labels.includes('from-website') ? 'website' : 'github']++;
 
-  const items = (roadmap?.items ?? []).map((it) => {
-    const mine = prs.filter((p) => p.labels.includes(`roadmap:${it.id}`));
-    return { id: it.id, title: it.title, status: it.status, merged: mine.filter((p) => p.state === 'MERGED').length, open: mine.filter((p) => p.state === 'OPEN').length };
-  }).filter((it) => it.status !== 'shipped' || it.merged || it.open)
-    .sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || b.merged + b.open - (a.merged + a.open));
-
   const published = releases.filter((r) => !r.draft && r.publishedAt);
   const game = published.filter((r) => /^v\d/.test(r.tag)).map((r) => ms(r.publishedAt)).sort((a, b) => a - b);
   const launcher = published.filter((r) => /^launcher[@-]/.test(r.tag)).map((r) => ms(r.publishedAt)).sort((a, b) => a - b);
@@ -100,7 +93,6 @@ export function teamStats({ prs = [], issues = [], releases = [], roadmap = null
     people: [...people.values()].sort((a, b) => b.merged - a.merged || b.opened - a.opened).slice(0, 20),
     openPullRequests: { total: open.length, drafts: open.length - ready.length, ready: ready.length, ci, oldestReadyDays: ready.length ? Math.floor((now - oldest) / DAY) : null },
     bugs: { open: bugs.length, crucial: bugs.filter((b) => b.labels.includes('crucial')).length, openIssues: issues.length, byArea, noArea, bySource },
-    roadmap: items,
     releases: { gamePerWeek: perWeek(game), launcherPerWeek: perWeek(launcher), lastGame: game.length ? new Date(game.at(-1)).toISOString() : null, medianHoursBetweenGame: gaps.length ? Math.round(median(gaps) * 10) / 10 : null },
     discord,
   };

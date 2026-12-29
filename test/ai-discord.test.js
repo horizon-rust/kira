@@ -60,7 +60,7 @@ beforeEach(() => {
   f._test.limits.prune(Date.now() + 10 * 3_600_000);
 });
 
-test('who gets an answer: a mention or a reply to Kira; not bots, not other servers, not the hub\'s verbs, not a bare mention, not a // staff note', async () => {
+test('who gets an answer: a mention or a reply to Kira; not bots, not other servers, not commands, not a bare mention, not a // staff note', async () => {
   const yes = [message(`<@${ME}> is this official?`), message(`hey <@!${ME}> how do I zoom`), message('and on Linux?', { repliedTo: ME, ref: { id: 'k1', content: 'Earlier answer', author: { id: ME } } })];
   for (const m of yes) assert.equal(await f.onMessage(m), true, m.content);
   assert.equal(asked.length, 3);
@@ -69,8 +69,8 @@ test('who gets an answer: a mention or a reply to Kira; not bots, not other serv
 
   const no = [
     message('is this official?'), // nobody asked Kira
-    message(`<@${ME}> roadmap servers`), // the hub's verb
-    message(`<@${ME}>`), // bare: the hub's help
+    message(`<@${ME}> status #123`), // a command
+    message(`<@${ME}>`), // bare: command help
     message(`<@${ME}> hi`, { bot: true }),
     Object.assign(message(`<@${ME}> hi`), { guildId: 'other' }),
     message('here is my OS', { repliedTo: ME, parent: 'bugs', ref: { id: 'k2', content: 'What is missing: OS', author: { id: ME } } }), // a template notice
@@ -161,7 +161,7 @@ test('/kira-ai: server owner and senior staff only; off stops every answer at on
   await f.handlers['kira-ai'](interaction('mod', true, 'off'));
   assert.equal(f._test.store.on, false);
   assert.match(replies.at(-1).content, /AI answers: \*\*off\*\*/);
-  assert.equal(await f.onMessage(message(`<@${ME}> anyone?`)), false, 'off: the hub answers as before');
+  assert.equal(await f.onMessage(message(`<@${ME}> anyone?`)), false, 'off: the command handler answers as before');
   assert.equal(asked.length, 0);
 
   await f.handlers['kira-ai'](interaction(OWNER_ID, false, 'on'));

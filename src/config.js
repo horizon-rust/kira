@@ -13,7 +13,7 @@ export const SERVER = {
   name: 'Horizon',
   description: 'Minecraft Java Edition rewritten in Rust. Bugs, ideas, releases. playhorizon.dev · Not affiliated with Mojang/Microsoft.', // 120 max
   // Kira's About me (the application's description, 400 max).
-  about: "Kira, Horizon's front desk 🌅 /report a bug (it becomes a GitHub issue), ask /roadmap what's being built, /claim a task. I post every release and what changed in #dev-updates, and help the mods keep things friendly. /help for the rest, or DM me to reach the mods. playhorizon.dev/hub",
+  about: "Kira, Horizon's front desk 🌅 /report a bug, /goodfirst to find a task, /claim to take it. I post game releases in #releases and merged pull requests and launcher updates in #dev-updates. /help for more, or DM me to reach the mods. playhorizon.dev",
   // Horizon's mark (horizon repo, docs/media/brand/social): the server icon and Kira's own avatar, on violet so
   // Kira reads apart from the project. src/brand.js applies them when they change.
   icon: 'assets/horizon-icon.png', // Horizon's avatar.svg at 512 px (README: Discord brand assets)
@@ -23,7 +23,8 @@ export const SERVER = {
 export const LINKS = {
   horizon: 'https://github.com/horizon-rust/horizon',
   horizonSite: 'https://playhorizon.dev',
-  hub: 'https://playhorizon.dev/hub', // the roadmap, the kanban, the journal and how to help
+  people: 'https://playhorizon.dev/people',
+  report: 'https://playhorizon.dev/docs/troubleshooting#report',
   horizonLauncher: 'https://github.com/horizon-rust/horizon/releases?q=launcher&expanded=true',
   horizonIssues: 'https://github.com/horizon-rust/horizon/issues',
   horizonPulls: 'https://github.com/horizon-rust/horizon/pulls',
@@ -251,9 +252,9 @@ export const LAYOUT = [
       },
       {
         key: 'horizonideas', name: '💡・suggestions', aka: ['horizon-ideas'], type: 'forum', react: ['👍', '👎'],
-        topic: 'One idea per post, with the template. Vote with 👍 and 👎. Kira sends each idea to the suggestion queue; picked ones become roadmap items (playhorizon.dev/hub).',
+        topic: 'One idea per post, with the template. Vote with 👍 and 👎.',
         tags: [['⚡', 'performance'], ['🧩', 'modding'], ['🌐', 'multiplayer'], ['🤖', 'mcp / agents'], ['🎬', 'video studio'], ['🎮', 'gameplay'], ['🚀', 'launcher'], ['💡', 'other'], ['📌', 'planned', true], ['✅', 'done', true], ['❌', "won't do", true]],
-        guide: 'One idea per post. **Search first** and vote 👍 on the existing post rather than making a new one. Title: the idea in a few words. Horizon aims at 100% vanilla behaviour first: ideas that change gameplay come after that. Kira closes posts without the template after an hour. Each post goes to the suggestion queue the maintainers read: this forum is the only way in from Discord. The ones they pick become items on the roadmap at playhorizon.dev/hub. Ideas are not GitHub issues.',
+        guide: 'One idea per post. **Search first** and vote 👍 on the existing post rather than making a new one. Title: the idea in a few words. Horizon aims at 100% vanilla behaviour first: ideas that change gameplay come after that. Kira closes posts without the template after an hour. Discuss and vote in the post. Ideas are not GitHub issues.',
         template: '**The idea:**\n**Why:** what it makes better\n**How it could work:** (optional)',
         check: { min: 40, needs: [['The idea', /the idea|idea/i], ['Why', /why/i]] },
       },
@@ -290,7 +291,7 @@ export const LAYOUT = [
       // writers: everyone reads; only the mods and these roles write, open threads and write in them (src/permissions.js).
       { key: 'contributors', name: '🛠️・contributors', type: 'text', writers: ['contributor', 'team'], topic: "Where Horizon's contributors talk. Everyone can read. To write: have a merged PR, then `/link-github` + `/verify-github`." },
       { key: 'modding', id: '1566806648712855683', keep: true, name: '🧩・modding', aka: ['🧩│modding'], type: 'text', topic: 'Making Horizon mods: content mods (.hmod), native mods, porting Java mods, the registry. Ask for help, share work in progress, compare notes. Finished mods go in #showcase; published ones on playhorizon.dev/mods. Guides: docs/mods.md and docs/native-mods.md.' },
-      { key: 'updates', id: '1563944017610408096', name: '📰・dev-updates', aka: ['📰│updates', '📰・updates', 'updates'], type: 'text', readonly: true, topic: 'What changed in Horizon: merged work grouped by roadmap item, releases, the weekly summary, and the board at a glance. The full kanban and roadmap: playhorizon.dev/hub. Talk about it in #general-chat.' },
+      { key: 'updates', id: '1563944017610408096', name: '📰・dev-updates', aka: ['📰│updates', '📰・updates', 'updates'], type: 'text', readonly: true, topic: 'Merged pull requests and launcher updates from GitHub. See #releases for game releases. Talk about it in #general-chat.' },
     ],
   },
   {
@@ -536,34 +537,21 @@ export const ONE_OFFS = [
 ];
 
 // The official server's market and economy (src/features/smp.js): the pages the SMP mod POSTs once a minute with
-// KIRA_SMP_INGEST_TOKEN, served to the hub, and the market's day posted once.
+// KIRA_SMP_INGEST_TOKEN, served to the website, and the market's day posted once.
 export const SMP = {
   summaryChannel: 'serverchat',
-};
-
-// The hub (playhorizon.dev/hub): the one public place for the roadmap, the kanban, the journal and how to help.
-// Kira is its front desk on Discord, with the same verbs (src/hub.js, src/features/hub.js). The website publishes
-// the roadmap and the journal as JSON (the horizon repo's roadmap/README.md). Suggestions come only from #suggestions
-// posts and go to one private queue: #roadmap-suggestions, whose ID is ROADMAP_SUGGESTIONS_CHANNEL_ID (unset: off).
-export const HUB = {
-  url: process.env.HUB_URL || LINKS.hub,
-  roadmapJson: process.env.HUB_ROADMAP_URL || 'https://playhorizon.dev/data/roadmap.json',
-  journalJson: process.env.HUB_JOURNAL_URL || 'https://playhorizon.dev/data/journal.json',
-  suggestionsChannel: process.env.ROADMAP_SUGGESTIONS_CHANNEL_ID?.trim() || null,
-  cacheMs: 5 * 60_000, // the roadmap is fetched again at most every 5 minutes
-  journalEveryMs: 60 * 60_000, // hourly journal batch for #dev-updates
-  reportPerHour: 3, // bugs per member an hour (/report); the GitHub limits of GITHUB.rate apply too
 };
 
 // Forum posts → GitHub issues (src/features/github.js). Off until GITHUB_TOKEN is set (see the README).
 // Per forum: the repo and kind. `fixed` / `notPlanned` / `duplicate`: the forum tags Kira applies when
 // the issue is closed that way.
 export const GITHUB = {
+  reportPerHour: 3, // /report per member, in addition to the issue limits below
   owner: 'horizon-rust', // the GitHub org that owns Horizon's repos (moved from ludovic111, 2026-10-27)
   forums: {
     horizonbugs: { repo: 'horizon', kind: 'bug', fixed: 'fixed', duplicate: 'duplicate' },
-    // queue: ideas go to the suggestion queue (HUB), not to GitHub; ideas sent before that keep their issue and answers.
-    horizonideas: { repo: 'horizon', kind: 'idea', fixed: 'done', notPlanned: "won't do", queue: true },
+    // Suggestions stay in Discord unless a mod explicitly files one. Existing issues still sync.
+    horizonideas: { repo: 'horizon', kind: 'idea', fixed: 'done', notPlanned: "won't do", manualOnly: true },
   },
   private: [], // repos whose issues get no link in Discord (players can't open them)
   labels: { bug: 'bug', idea: 'enhancement', from: 'from-discord' },
@@ -573,8 +561,8 @@ export const GITHUB = {
   notifyByDm: false, // also DM the poster when their post gets an answer (the thread mention is the main channel)
 };
 
-// The work board (src/board.js, src/features/workboard.js): the board's summary at the top of #dev-updates (the kanban
-// itself is on the hub), /claim, /unclaim, /working, /board, /move (maintainers), /link-github.
+// The work board (src/board.js, src/features/workboard.js): the board's summary at the top of #dev-updates,
+// /claim, /unclaim, /working, /board, /move (maintainers), /link-github.
 // `github`: Discord user → GitHub login known from the start; /link-github adds and overrides.
 export const WORK = {
   repo: 'horizon',
@@ -593,7 +581,7 @@ export const WORK = {
   },
 };
 
-// The hub's org chart (src/org-chart.js, GET /staff.json). `roles`: the tiers' role ids as of 2026-11-02 (setup's ids
+// The public staff listing (src/org-chart.js, GET /staff.json). `roles`: the tiers' role ids as of 2026-11-02 (setup's ids
 // win). `github`: Discord id → GitHub login for staff whose accounts are confirmed but who haven't run `/link-github
 // credit:True` (Ludovic, 2026-11-02; levzzz5154 and pointofpressure: the same handle on both, and the same name).
 // `jobs`: a short, factual job beside the role, when there is one.
@@ -753,7 +741,7 @@ export const ELECTIONS = {
     performance: { name: 'Performance', role: '1569448254993862817', channel: '1569448278322315415', labels: ['perf'] },
     gui: { name: 'Horizon GUI', role: '1569448256658743427', channel: '1569448295514902634', labels: ['launcher', 'ui', 'accessibility'] },
     server: { name: 'Server', role: '1569448257917026466', channel: '1569448281849729246', labels: ['server', 'multiplayer'] },
-    translations: { name: 'Translations', role: '1569448259305611315', channel: '1569353842317856778', labels: ['roadmap:languages'] },
+    translations: { name: 'Translations', role: '1569448259305611315', channel: '1569353842317856778', labels: ['translations'] },
     website: { name: 'Website', role: '1569448261083861052', channel: '1569448283259281548', labels: ['website'] },
     parity: { name: 'Vanilla accuracy', role: '1569448262342283345', channel: '1569448293925392545', labels: ['parity', 'parity-regression', 'full-parity'] },
   },
@@ -810,9 +798,8 @@ export const SITE = {
   gapMs: 30_000, // at most one call every 30 s per tag
   modsDelayMs: 3 * 60_000, // horizon-mods' registry index is published by a Pages build after the push
   warm: { // what to load after a tag expires
-    'github:horizon:main': ['/', '/hub', '/docs', '/data/roadmap.json', '/data/journal.json'],
-    'github:horizon:issues': ['/hub', '/data/journal.json'],
-    'github:horizon:releases': ['/', '/releases', '/data/journal.json'],
+    'github:horizon:main': ['/', '/docs'],
+    'github:horizon:releases': ['/', '/releases'],
     'github:horizon-mods:main': ['/mods', '/mods/policy'],
   },
 };
@@ -937,10 +924,10 @@ export const WELCOME = {
     '**Where to post**',
     '• Need help? Horizon won\'t start, runs slowly, sign-in, multiplayer: a post in #support (not in the chats). Kira gives a first answer and 🤝 Support helps.',
     '• A bug you can make happen again: `/report`, or a post in #bugs (read its 📌 **How to post here** post first). It becomes a GitHub issue, and you hear back in your post.',
-    '• An idea: a post in #suggestions; it goes to the suggestion queue. What you made in Horizon: #showcase.',
+    '• An idea: a post in #suggestions with the template. What you made in Horizon: #showcase.',
     '• Chat: #general-chat for Horizon and anything else, your language in Languages. Voice: join **➕ ・Create A Room** for your own channel.',
-    '• News: #announcements · new versions: #releases · what changed: #dev-updates · the roadmap and the kanban: ' + LINKS.hub + ' (`/roadmap` here).',
-    '• Contributing: #contributors. Pick a good first task on the hub, `/claim` it before you start, and open your pull request with "Fixes #<number>". Coding with an AI agent? `/agent connect` gives it the board.',
+    '• News: #announcements · new versions: #releases · what changed: #dev-updates.',
+    '• Contributing: #contributors. Find a task with `/goodfirst`, `/claim` it before you start, and open your pull request with "Fixes #<number>". Coding with an AI agent? `/agent connect` gives it the board.',
     '• Questions: #faq, or mention Kira. A mod: DM Kira.',
     '',
     '**Support Horizon**: every way to help pay for it is in #sponsors.',
@@ -948,7 +935,7 @@ export const WELCOME = {
     'Read #rules, then pick your roles with the buttons below.',
   ].join('\n'),
   links: [
-    ['playhorizon.dev', LINKS.horizonSite], ['The hub', LINKS.hub], ['Download the launcher', LINKS.horizonLauncher], ['GitHub', LINKS.horizon],
+    ['playhorizon.dev', LINKS.horizonSite], ['Download the launcher', LINKS.horizonLauncher], ['GitHub', LINKS.horizon],
   ],
 };
 
@@ -971,10 +958,10 @@ export const FAQ = [
   ['Where do I download it?', `Get the launcher from ${LINKS.horizonSite} (or the [launcher releases](${LINKS.horizonLauncher})). It installs Horizon and keeps it up to date. You need your own copy of Minecraft: Java Edition.`],
   ['Is it official?', 'No. Horizon is an unofficial fan project, not affiliated with, endorsed by or connected to Mojang Studios or Microsoft. It contains none of their code or files.'],
   ['Where do I post…?', '• a problem (it won\'t start, it\'s slow, sign-in, multiplayer) → #support\n• a bug you can make happen again → `/report` or #bugs · an idea → #suggestions (search first)\n• a video, clip, screenshot or build made in Horizon → #showcase\n• talking about Horizon or anything else → #general-chat\n• your language → its channel in Languages\n• new versions → #releases · what changed → #dev-updates'],
-  ['What is being worked on?', `The hub, ${LINKS.hub}: what is being done now, what comes next, the kanban and the journal, in simple or technical words. \`/roadmap\` (or \`@Kira roadmap\`) sums it up here.`],
+  ['What is being worked on?', `Check \`/board\` or see [open issues](${LINKS.horizonIssues}) and [pull requests](${LINKS.horizonPulls}) on GitHub. Merged changes appear in #dev-updates.`],
   ['What happens to my bug report?', 'Kira sends it to GitHub as an issue and pings you in your post when a maintainer answers, and when it is fixed (with the release it ships in). `/status` lists your reports.'],
-  ['What happens to my idea?', 'It goes to the suggestion queue the maintainers read. Good ones become items on the roadmap; nothing is published by itself. Ideas are not GitHub issues.'],
-  ['How do I contribute?', `Pick a good first task on the hub (or \`/goodfirst\`), then \`/claim <number>\` **before you start**, so nobody does the same work twice. Open your pull request with "Fixes #<number>". \`/link-github <username>\` shows your Discord name on your pull requests (\`credit:True\` also lists you on the hub's contributors page). Done or stuck? \`/unclaim <number>\`. Claims lapse after 14 days without activity.`],
+  ['What happens to my idea?', 'People can discuss and vote on it in #suggestions. Ideas are not GitHub issues.'],
+  ['How do I contribute?', `Pick a task with \`/goodfirst\`, then \`/claim <number>\` **before you start**, so nobody does the same work twice. Open your pull request with "Fixes #<number>". \`/link-github <username>\` shows your Discord name on your pull requests (\`credit:True\` also makes the pair public). Done or stuck? \`/unclaim <number>\`. Claims lapse after 14 days without activity.`],
   ['Microsoft sign-in? CurseForge?', 'Microsoft sign-in is in the launcher: click the account button at the top right → Sign in with Microsoft, then enter the code it shows at microsoft.com/link (online-mode servers need it). You can import CurseForge modpack zips and CurseForge app instances today; direct CurseForge browsing is not available yet.'],
   ['Why was my post closed?', 'Forum posts must follow the template in the forum\'s 📌 How to post here post (pinned at the top; the post guidelines have it too). Kira tells you in your post what\'s missing. Edit your first message (⋯ → Edit) within an hour and the post stays; otherwise it\'s closed, and you can post again with the template.'],
   ['How do I get roles?', 'With the buttons in #start-here (click again to remove), or in **Channels & Roles** at the top of the channel list. Level roles come by themselves. 🛠️ **Contributor** (writes in #contributors) is for a merged PR: `/link-github`, then `/verify-github`.'],

@@ -1,4 +1,4 @@
-// The Team dashboard's data (src/team-data.js): decisions, the Team kanban, the roadmap's Team layer.
+// The Team dashboard's data (src/team-data.js): decisions, the Team kanban.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -10,7 +10,6 @@ import * as team from '../src/team-data.js';
 const T0 = Date.UTC(2026, 9, 30, 12);
 const DAY = 86_400_000;
 const fresh = () => openStaffStore(join(mkdtempSync(join(tmpdir(), 'kira-team-')), 'staff.json'));
-const PUBLIC = { areas: [{ id: 'performance', name: 'Performance' }], items: [{ id: 'smooth-frames', title: 'Steady frames', area: 'performance', status: 'now', links: ['#678'], plain: 'p', dev: 'd' }] };
 
 test('links: github.com and playhorizon.dev over https, #123, repo paths; nothing else', () => {
   assert.equal(team.link('#678'), '#678');
@@ -23,7 +22,7 @@ test('links: github.com and playhorizon.dev over https, #123, repo paths; nothin
 test('decisions: recorded with who and when; edits keep history; withdrawn stays listed', () => {
   const store = fresh();
   assert.throws(() => team.addDecision(store, { by: '1', title: '' }, T0), /required/);
-  const d = team.addDecision(store, { by: '1', title: 'Releases ship in batches of 5', body: 'or after 6 hours', link: '#2448', item: 'release-flow' }, T0);
+  const d = team.addDecision(store, { by: '1', title: 'Releases ship in batches of 5', body: 'or after 6 hours', link: '#2448' }, T0);
   team.addDecision(store, { by: '2', title: 'Later one' }, T0 + 1);
   assert.deepEqual(team.decisions(store).map((x) => x.title), ['Later one', 'Releases ship in batches of 5']);
   team.editDecision(store, { id: d.id, by: '2', title: 'Releases ship in batches of 5 PRs', body: '', link: '#2448' }, T0 + 2);
@@ -50,32 +49,23 @@ test('the Team kanban: add, move, edit, delete; Done shows 30 days', () => {
   assert.deepEqual(team.cards(store, T0), { todo: [], doing: [], done: [] });
 });
 
-test('roadmap: Team-only items, notes on public ones, publishing gives the roadmap.toml entry', () => {
-  const store = fresh();
-  const publicIds = new Set(['smooth-frames']);
-  assert.throws(() => team.saveItem(store, { by: '1', id: 'smooth-frames', title: 'x', area: 'performance', status: 'now' }, { publicIds }, T0), /taken/);
-  assert.throws(() => team.saveItem(store, { by: '1', title: 'x', area: 'performance', status: 'soon' }, { publicIds }, T0), /Status/);
-  const it = team.saveItem(store, { by: '1', title: 'Hire a second release manager', area: 'platforms', status: 'next', links: '#12 docs/release-flow.md' }, { publicIds }, T0);
-  assert.equal(it.id, 'hire-a-second-release-manager');
-  assert.equal(it.visibility, 'team');
-  assert.deepEqual(it.links, ['#12', 'docs/release-flow.md']);
-  assert.throws(() => team.publishSnippet(store, { id: it.id, by: '1' }, T0), /players' text/);
-  team.saveItem(store, { id: it.id, by: '1', title: 'A "quoted" title', area: 'platforms', status: 'next', plain: 'Players see this.', dev: 'Contributors see "this".', links: ['#12'] }, { publicIds }, T0);
-  const pub = team.publishSnippet(store, { id: it.id, by: '2' }, T0);
-  assert.equal(pub.snippet, '[[item]]\nid = "hire-a-second-release-manager"\ntitle = "A \\"quoted\\" title"\nstatus = "next"\narea = "platforms"\nplain = "Players see this."\ndev = "Contributors see \\"this\\"."\nlinks = ["#12"]');
-  assert.equal(store.data.roadmap.items[it.id].visibility, 'team');
-  assert.equal(store.data.roadmap.items[it.id].publishRequested.by, '2');
-  // notes on public items only
-  assert.throws(() => team.saveNote(store, { id: it.id, by: '1' }, { publicIds }, T0), /public item/);
-  team.saveNote(store, { id: 'smooth-frames', by: '1', owner: '622720516779802630', priority: 'high', note: 'Top for 0.3' }, { publicIds }, T0);
-  // the view: Team items apart; one the public roadmap now lists becomes public
-  let v = team.roadmapView(store, PUBLIC, T0);
-  assert.equal(v.public[0].team.priority, 'high');
-  assert.deepEqual(v.team.map((i) => i.id), [it.id]);
-  assert.ok(!JSON.stringify(v.public).includes('hire'));
-  v = team.roadmapView(store, { ...PUBLIC, items: [...PUBLIC.items, { id: it.id, title: 't', area: 'platforms', status: 'next' }] }, T0 + 1);
-  assert.equal(v.team.length, 0);
-  assert.equal(store.data.roadmap.items[it.id].visibility, 'public');
-  assert.throws(() => team.deleteItem(store, { id: it.id }), /pull request/);
-  assert.equal(team.roadmapView(store, null, T0).available, false);
+test('the private Team board and stored decisions survive retirement of the old planning tools', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kira-team-upgrade-'));
+  const file = join(dir, 'staff.json');
+  process.env.KIRA_STATE = join(dir, 'state.json');
+  const { teamRoutes } = await import('../src/features/staff-team.js');
+  const legacy = { items: { old: { note: 'staff only' } }, notes: {} };
+  const before = openStaffStore(file);
+  before.update((data) => { data.roadmap = legacy; });
+  team.addDecision(before, { by: '1', title: 'Review releases' });
+  const store = openStaffStore(file);
+  const routes = teamRoutes({ store, deps: { people: () => ({}), board: () => null } });
+  assert.equal(routes.some((r) => r.path === 'team/roadmap'), false);
+  const route = (path) => routes.find((r) => r.path === path && r.role === 'team');
+  await route('team/cards').handler({ user: '1', body: { title: 'Review' }, now: T0 });
+  const { body } = await route('team/overview').handler({ now: T0 });
+  assert.equal(body.cards.todo[0].title, 'Review');
+  assert.equal(body.decisions[0].title, 'Review releases');
+  assert.doesNotMatch(JSON.stringify(body), /staff only/);
+  assert.deepEqual(openStaffStore(file).data.roadmap, legacy);
 });

@@ -20,13 +20,13 @@ test('pull requests per week and per person, review and merge times, the CI queu
   const prs = [
     pr(1, { author: 'kacpherek', state: 'MERGED', mergedAt: iso(NOW - 38 * H), firstReviewAt: iso(NOW - 46 * H) }),
     pr(2, { author: 'kacpherek', state: 'MERGED', mergedAt: iso(NOW - 44 * H) }),
-    pr(3, { author: 'rdbt', ci: 'FAILURE', labels: ['roadmap:server-thread'] }),
-    pr(4, { author: 'rdbt', ci: 'SUCCESS', labels: ['roadmap:server-thread'] }),
+    pr(3, { author: 'rdbt', ci: 'FAILURE' }),
+    pr(4, { author: 'rdbt', ci: 'SUCCESS' }),
     pr(5, { author: 'rdbt', draft: true }),
     pr(6, { author: 'old', createdAt: iso(NOW - 200 * 24 * H), ci: 'PENDING' }),
-    pr(7, { author: 'x', state: 'MERGED', mergedAt: iso(NOW - 40 * H), labels: ['roadmap:server-thread'] }),
+    pr(7, { author: 'x', state: 'MERGED', mergedAt: iso(NOW - 40 * H) }),
   ];
-  const s = teamStats({ prs, data: { counters: {} }, roadmap: { items: [{ id: 'server-thread', title: 'Server thread', status: 'now' }, { id: 'done-thing', title: 'Done', status: 'shipped' }] }, now: NOW });
+  const s = teamStats({ prs, data: { counters: {} }, now: NOW });
   assert.equal(s.weeks.length, WEEKS);
   const w = s.weeks.at(-1);
   assert.equal(w.week, '2026-10-26');
@@ -37,7 +37,6 @@ test('pull requests per week and per person, review and merge times, the CI queu
   assert.equal(w.reviewedShare, 17);
   assert.deepEqual(s.people[0], { login: 'kacpherek', opened: 2, merged: 2 });
   assert.deepEqual(s.openPullRequests, { total: 4, drafts: 1, ready: 3, ci: { passing: 1, failing: 1, pending: 1, none: 0 }, oldestReadyDays: 200 });
-  assert.deepEqual(s.roadmap, [{ id: 'server-thread', title: 'Server thread', status: 'now', merged: 1, open: 2 }]);
 });
 
 test('bugs by area and by source; releases per week and their pace', () => {

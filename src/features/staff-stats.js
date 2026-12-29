@@ -6,7 +6,6 @@ import { GITHUB, WORK } from '../config.js';
 import { makeGitHub } from '../github.js';
 import { githubToken } from '../github-app.js';
 import { teamStats, modStats, weekStart, WEEKS } from '../team-stats.js';
-import { roadmap } from './hub.js';
 
 const gh = makeGitHub({ token: githubToken() });
 const REFRESH_MS = 3_600_000;
@@ -18,7 +17,7 @@ const QUERY = `query($q: String!, $after: String) {
     issueCount
     pageInfo { hasNextPage endCursor }
     nodes {
-      ... on PullRequest { number createdAt mergedAt closedAt state isDraft author { login } labels(first: 20) { nodes { name } }
+      ... on PullRequest { number createdAt mergedAt closedAt state isDraft author { login }
         reviews(first: 5) { nodes { submittedAt author { login } } }
         commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
       ... on Issue { number labels(first: 20) { nodes { name } } }
@@ -56,7 +55,6 @@ async function createdIn(from, to) {
 
 const pr = (n) => ({
   number: n.number, author: n.author?.login ?? null, createdAt: n.createdAt, mergedAt: n.mergedAt, closedAt: n.closedAt, state: n.state, draft: n.isDraft,
-  labels: (n.labels?.nodes ?? []).map((l) => l.name),
   firstReviewAt: (n.reviews?.nodes ?? []).find((r) => r.author?.login && r.author.login !== n.author?.login)?.submittedAt ?? null,
   ci: n.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
 });
@@ -95,19 +93,19 @@ function refresh() {
 
 export const _test = { fetchAll };
 
-// deps (the dev server's fakes): fetchAll() → { prs, issues, releases, at }, roadmap() → the public roadmap.
+// deps (the dev server's fakes): fetchAll() → { prs, issues, releases, at }.
 export function statsRoutes({ store, deps = {} }) {
   if (deps.fetchAll) fetcher = deps.fetchAll;
-  const roadmapOf = deps.roadmap ?? roadmap;
   if (!statsRoutes.started) { // the first numbers a minute after start, then every hour
     statsRoutes.started = true;
     setTimeout(refresh, deps.fetchAll ? 0 : 60_000).unref?.();
     setInterval(refresh, REFRESH_MS).unref?.();
   }
   return [
-    { method: 'GET', path: 'team/stats', role: 'team', handler: async (ctx) => {
+    { method: 'GET', path: 'team/stats', role: 'team', handler: (ctx) => {
       if (!raw) { refresh(); return { status: 503, body: { error: 'Counting from GitHub: try again in a minute.' } }; }
-      return { body: { ...teamStats({ ...raw, roadmap: await roadmapOf(), data: store.data, now: ctx.now }), githubAt: new Date(raw.at).toISOString() } };
+      // Older dashboards still expect the retired breakdown during the rollout.
+      return { body: { roadmap: [], ...teamStats({ ...raw, data: store.data, now: ctx.now }), githubAt: new Date(raw.at).toISOString() } };
     } },
     { method: 'GET', path: 'mod/stats', role: 'mod', handler: (ctx) => ({ body: modStats({ data: store.data, now: ctx.now }) }) },
   ];

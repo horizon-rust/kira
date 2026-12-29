@@ -1,4 +1,4 @@
-// What people read on the server describes the system as it is (the hub, #updates, the verbs) and stays true:
+// What people read on the server describes the system as it is (#dev-updates, the commands) and stays true:
 // no channel that no longer exists, no dates, only what works in a release, and every text fits where it goes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,15 +44,15 @@ test('no dates, and what is not out yet says "not available yet"', () => {
   for (const [where, text] of Object.entries(READ)) if (where !== 'faq') assert.doesNotMatch(text, /Microsoft (sign-in|account)|CurseForge/, where);
 });
 
-test('the new system is described where people look: the hub, the verbs, #dev-updates, ideas not issues', () => {
-  for (const where of ['about', 'welcome', 'faq', 'help']) assert.match(READ[where], /playhorizon\.dev\/hub|LINKS\.hub/, where);
-  for (const verb of ['/report', '/roadmap', '/claim', '/status', '@Kira']) assert.ok(READ.help.includes(verb), verb);
+test('commands, #dev-updates and ordinary suggestions', () => {
+  for (const [where, text] of Object.entries(READ)) assert.doesNotMatch(text, /playhorizon\.dev\/hub|roadmap|suggestion queue/i, where);
+  for (const verb of ['/report', '/claim', '/status', '@Kira']) assert.ok(READ.help.includes(verb), verb);
   for (const [where, text] of Object.entries(READ)) assert.doesNotMatch(text, /\/suggest|@Kira suggest/, where);
   assert.match(READ.help, /\/report-member/);
   assert.match(READ.faq, /What happens to my idea\?[\s\S]*not GitHub issues/);
   const ideas = specs.find((c) => c.key === 'horizonideas');
   assert.doesNotMatch(ideas.guide, /becomes a GitHub issue/);
-  assert.match(ideas.guide, /suggestion queue/);
+  assert.match(ideas.guide, /vote in the post/);
   assert.match(READ.welcome + READ.faq, /#dev-updates/);
 });
 

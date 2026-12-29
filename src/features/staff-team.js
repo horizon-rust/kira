@@ -1,11 +1,9 @@
 // The Team dashboard's routes (/hub/team): the work board (read-only here: moves stay /move and the MCP tools), the
-// Team kanban, the decisions log and the roadmap with its Team layer. Loaded by src/features/staff.js. What it reads:
-// staff.json, Kira's board snapshot (public GitHub data), the website's roadmap.json, and the Team role's members.
+// private Team kanban and decisions log. Loaded by src/features/staff.js.
 import { GUILD_ID, OWNER_ID } from '../config.js';
 import { client, state } from '../core.js';
 import * as team from '../team-data.js';
 import * as workboard from './workboard.js';
-import { roadmap } from './hub.js';
 
 const TEAM_ROLE = '1564768999655481485';
 
@@ -25,15 +23,17 @@ const boardView = () => {
   return { generatedAt: s.generatedAt, columns: s.columns.map((c) => ({ key: c.key, name: c.name, cards: c.cards.map((k) => ({ id: k.id, kind: k.kind, number: k.number, title: k.title, url: k.url, labels: k.labels, people: k.people, claim: k.claim ? { name: k.claim.name } : null, prs: k.prs, moved: !!k.moved })) })) };
 };
 
-// deps (the dev server's fakes): people() → { id: name }, board() → the board view, roadmap() → the public roadmap.
+// deps (the dev server's fakes): people() → { id: name }, board() → the board view.
 export function teamRoutes({ store, log, deps = {} }) {
   const peopleOf = deps.people ?? people;
   const boardOf = deps.board ?? boardView;
-  const roadmapOf = deps.roadmap ?? roadmap;
-  const publicIds = async () => new Set(((await roadmapOf())?.items ?? []).map((i) => i.id));
   return [
-    { method: 'GET', path: 'team/overview', role: 'team', handler: async (ctx) => ({
-      body: { people: peopleOf(), board: boardOf(), cards: team.cards(store, ctx.now), decisions: team.decisions(store), roadmap: team.roadmapView(store, await roadmapOf(), ctx.now) },
+    { method: 'GET', path: 'team/overview', role: 'team', handler: (ctx) => ({
+      body: {
+        people: peopleOf(), board: boardOf(), cards: team.cards(store, ctx.now), decisions: team.decisions(store),
+        // Older dashboards still read these arrays during the rollout.
+        roadmap: { available: false, areas: [], public: [], team: [] },
+      },
     }) },
     { method: 'POST', path: 'team/decisions', role: 'team', handler: (ctx) => {
       const b = ctx.body;
@@ -46,18 +46,6 @@ export function teamRoutes({ store, log, deps = {} }) {
       if (b.action === 'delete') { team.deleteCard(store, b); return { body: { ok: true } }; }
       const card = b.action === 'move' ? team.moveCard(store, { ...b, by: ctx.user }, ctx.now) : team.saveCard(store, { ...b, by: ctx.user }, ctx.now);
       return { body: { card } };
-    } },
-    { method: 'POST', path: 'team/roadmap', role: 'team', handler: async (ctx) => {
-      const b = ctx.body;
-      const ids = await publicIds();
-      if (b.action === 'delete') { team.deleteItem(store, b); return { body: { ok: true } }; }
-      if (b.action === 'note') return { body: { note: team.saveNote(store, { ...b, by: ctx.user }, { publicIds: ids }, ctx.now) } };
-      if (b.action === 'publish') {
-        const out = team.publishSnippet(store, { id: b.id, by: ctx.user }, ctx.now);
-        log(`📤 <@${ctx.user}> asked to publish the Team roadmap item "${b.id}" (a pull request to roadmap.toml).`);
-        return { body: out };
-      }
-      return { body: { item: team.saveItem(store, { ...b, by: ctx.user }, { publicIds: ids }, ctx.now) } };
     } },
   ];
 }

@@ -1,4 +1,4 @@
-// The hub's org chart (playhorizon.dev/hub#people): who runs Horizon, as the Discord server shows it, top to bottom:
+// Public staff listing (playhorizon.dev/people): who runs Horizon, as the Discord server shows it, top to bottom:
 // 👑 Owner → 🌌 Horizon Team → 🛡️ Chief of Mods → 🛡️ Senior Mod → 🛡️ Mod → 🤝 Support. Served as GET /staff.json (src/bot.js):
 // public and read-only, rebuilt from Kira's member cache at most once every TTL_MS, so a role given on Discord shows on
 // the site within minutes, without a redeploy.

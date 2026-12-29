@@ -172,13 +172,12 @@ const HELP = [
     + '• need help (it won\'t start, it\'s slow, sign-in, multiplayer)? #support · a bug you can make happen again? #bugs · an idea? #suggestions\n'
     + '• talk: #general-chat for Horizon and anything else, your language in Languages · show what you made: #showcase\n'
     + '• what changed: #dev-updates · new versions: #releases · questions: mention me anywhere · the mods: DM me',
-  `**The hub**: ${LINKS.hub} has the roadmap, the kanban, the journal and how to help. I do the same things here, as commands or as \`@Kira <verb>\`:`,
+  '**Commands** (you can also mention me, e.g. `@Kira status #123`)',
   '• Need help? A post in #support: I give a first answer, 🤝 Support helps',
   '• `/report`: a bug, as a form; it becomes a post in #bugs and a GitHub issue, and you are pinged there when it is answered or fixed',
-  '• an idea: a post in #suggestions, with its template; it goes to the suggestion queue the maintainers read',
-  '• `/roadmap` (`area:` for one area in full): the whole roadmap, what is being built, what is next',
-  '• `/claim <issue>` before you start, `/unclaim` · `/status`: your claims and reports, an issue, a roadmap item, or set what you are on',
-  '**Contributing**: `/goodfirst` · `/working` · `/board` · `/mytasks` · `/link-github` (`credit:True` lists you on the hub) · `/verify-github` proves the account is yours, and with a merged PR it gives you 🛠️ Contributor; ranks above it count merged PRs in Horizon core repositories, summed: ⛏️ Iron 10, 🥇 Gold 40, 💎 Diamond 100, 🟪 Netherite 200 (`/rank` yours, `/ranks` the top 10, both private to you) · `/notify dm:on` DMs you when your pull requests and issues change (reviews, comments, merged, CI failing, conflicts; needs `/verify-github`) · `/agent connect` gives your AI coding agent the board. Maintainers: `/move`.',
+  '• an idea: a post in #suggestions, with its template. Discuss and vote in the post',
+  '• `/claim <issue>` before you start, `/unclaim` · `/status`: your claims and reports, an issue or pull request, or set what you are on',
+  '**Contributing**: `/goodfirst` · `/working` · `/board` · `/mytasks` · `/link-github` (`credit:True` makes both names public) · `/verify-github` proves the account is yours, and with a merged PR it gives you 🛠️ Contributor; ranks above it count merged PRs in Horizon core repositories, summed: ⛏️ Iron 10, 🥇 Gold 40, 💎 Diamond 100, 🟪 Netherite 200 (`/rank` yours, `/ranks` the top 10, both private to you) · `/notify dm:on` DMs you when your pull requests and issues change (reviews, comments, merged, CI failing, conflicts; needs `/verify-github`) · `/agent connect` gives your AI coding agent the board. Maintainers: `/move`.',
   '**Horizon**: `/horizon` what it is and where to get it · `/play` the official server · `/links`',
   '**You**: `/rank`, `/leaderboard`, `/remind`, `/userinfo`, `/avatar`, `/room` (your own voice channel: join ➕ ・Create A Room).',
   recruitmentText + ' The 🌌 Horizon Team is decided by its own vote (`/team-vote`, in #horizon-team).',

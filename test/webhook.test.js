@@ -65,25 +65,22 @@ test('site: which deliveries expire which of the site\'s tags', () => {
   const t = (name, p) => site.tagsFor(name, p);
   assert.deepEqual(t('push', { ref: 'refs/heads/main', repository: repo('horizon') }), ['github:horizon:main']);
   assert.deepEqual(t('push', { ref: 'refs/heads/feature', repository: repo('horizon') }), []);
-  assert.deepEqual(t('pull_request', { action: 'closed', repository: repo('horizon') }), ['github:horizon:issues']);
+  assert.deepEqual(t('pull_request', { action: 'closed', repository: repo('horizon') }), []);
   assert.deepEqual(t('pull_request', { action: 'synchronize', repository: repo('horizon') }), []);
-  assert.deepEqual(t('issues', { action: 'labeled', repository: repo('horizon') }), ['github:horizon:issues']);
+  assert.deepEqual(t('issues', { action: 'labeled', repository: repo('horizon') }), []);
   assert.deepEqual(t('release', { action: 'published', repository: repo('horizon') }), ['github:horizon:releases']);
   assert.deepEqual(t('push', { ref: 'refs/heads/main', repository: repo('horizon-mods') }), ['github:horizon-mods:main']);
   assert.deepEqual(t('push', { ref: 'refs/heads/main', repository: repo('horizon-mixins') }), []);
   assert.deepEqual(t('check_run', { action: 'completed', repository: repo('horizon') }), []);
 });
 
-test('site: the call carries the secret and the tags, then loads the pages that show them and tells #updates', async () => {
+test('site: the call carries the secret and the tags, then loads the pages that show them', async () => {
   const calls = [];
   site._test.setFetch(async (url, opts = {}) => { calls.push([url, opts.method ?? 'GET', opts.headers?.Authorization, opts.body]); return { ok: true, status: 200, arrayBuffer: async () => {} }; });
-  let after = null;
-  site.afterRevalidate((tags) => { after = tags; });
   await site._test.revalidate(['github:horizon:releases']);
   assert.deepEqual(calls[0], [`${SITE.url}/api/revalidate`, 'POST', 'Bearer site-secret', '{"tags":["github:horizon:releases"]}']);
-  assert.deepEqual(calls.slice(1).map(([u, m]) => [u.replace(SITE.url, ''), m]), SITE.warm['github:horizon:releases'].map((p) => [p, 'GET']));
+  assert.deepEqual(calls.slice(1).map(([u, m]) => [u.replace(SITE.url, ''), m]), [['/', 'GET'], ['/releases', 'GET']]);
   assert.ok(calls.slice(1).every(([, , auth]) => auth === undefined), 'the secret only goes to the revalidate call');
-  assert.deepEqual(after, ['github:horizon:releases']);
   site._test.setFetch(async () => ({ ok: false, status: 401 }));
   await assert.rejects(site._test.revalidate(['github:horizon:main']), /HTTP 401/);
 });

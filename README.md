@@ -171,12 +171,12 @@ switches (`KIRA_GOVERNANCE`, `KIRA_AGE_DECLARATION`) and secrets are the host's 
 | Forums | Each new post is checked against its template; Kira lists what's missing and closes it after an hour if it's still missing. `/done` closes your post with its tag (solved, taken, found, filled, done) |
 | #support | Help, apart from the bugs (Ludovic, 2026-10-30): can't start, performance, the launcher, sign-in, multiplayer. Everyone opens posts; only the poster, 🤝 **Support** and the staff write in a post (Kira removes other replies, one short note per member every 10 minutes, logged in #mod-log); 🤝 Support has Manage Threads in this forum only (the ✅ solved tag, closing, `/done` on any post). A post that follows the template gets Kira's first answer when her AI is on (from her sources only, nothing posted when they don't settle it) and a note for 🤝 Support, pinging the role at most once every 15 minutes (the next ping names the posts that came in between). Never GitHub issues. `SUPPORT` in `config.js`; [`src/features/support.js`](src/features/support.js) |
 | Community | Role buttons, 👍/👎 on ideas, 🔥 in #showcase, ⭐ hall of fame (5 stars), `/remind` |
-| The hub's verbs | Kira is the front desk of [playhorizon.dev/hub](https://playhorizon.dev/hub) with the same verbs, as slash commands and as `@Kira <verb>`: `report` (a bug form → a post in `#bugs` and a GitHub issue), `roadmap` / `roadmap <area>` (the whole roadmap, or one area in full), `claim`, `status`: see [The hub](#the-hub) |
-| GitHub issues | Posts in `#bugs` that pass their template, and `/report`, become issues in horizon-rust/horizon (a post that reads as a request for help, tagged only install / launch or performance, is pointed to #support instead; the poster's reply **bug** files it); answers on GitHub come back to the post, pinging the poster. `#suggestions` posts go to the suggestion queue instead. `/issue` (staff). Off until its token exists: see below |
+| Discord commands | `/report` opens the bug form. `/claim` takes an issue and `/status` shows claims, reports and individual issues. See [Reports and suggestions](#reports-and-suggestions) for mention commands. |
+| GitHub issues | Posts in `#bugs` that pass their template, and `/report`, become issues in horizon-rust/horizon (a post that reads as a request for help, tagged only install / launch or performance, is pointed to #support instead; the poster's reply **bug** files it); answers on GitHub come back to the post, pinging the poster. `#suggestions` posts stay in Discord unless a mod files one. `/issue` (staff). Off until its token exists: see below |
 | Releases | Releases of horizon-rust/horizon → `#releases`: the game (`vX.Y.Z` tags, a summary of New and Fixed); the launcher (`launcher@X.Y.Z`; before 0.2 `launcher-v…`) goes to `#dev-updates` and never pings (`releaseChannel()`); nothing else (REST API every 3 minutes, newest 200; [`src/releases.js`](src/releases.js)). One channel since 2026-10-23: every release gets one post, once by release id (`state.releases`; ids posted as Alpha before that, `state.nightlies`, are never posted again). No release post pings a role. Launcher releases never ping. No dates in the posts. Drafts never. Hand-written posts: `ONE_OFFS` in `config.js`, each posted once |
-| X | Releases, the weekly summary and announced shipped items, from the same journal, ≤ 240 characters; off without credentials, `X_DRY_RUN=1` prints: see below |
-| `#dev-updates` | One feed generated from the hub's journal: merged work grouped by roadmap item, releases (pointing to `#releases`), shipped items, the weekly summary; the board's summary on top: see below |
-| Work board | The board behind the hub's kanban, `/claim`, `/unclaim`, `/working`, `/board`, `/move`, `/link-github`, `/mytasks`, `/goodfirst`, `/notify`: see below |
+| X | GitHub game and launcher releases, up to 240 characters each. Off without credentials. `X_DRY_RUN=1` prints the posts. |
+| `#dev-updates` | Merged pull requests grouped by label, release links, launcher notes and a pin with starter tasks |
+| Work board | GitHub issues and pull requests in Discord. `/claim`, `/unclaim`, `/working`, `/board`, `/move`, `/link-github`, `/mytasks`, `/goodfirst`, `/notify` |
 | Sponsors | 💚 Sponsor for anyone who supports Horizon on its [Open Collective](https://opencollective.com/horizonrust). The mods give it by hand after checking the page: `/sponsor-grant user: [profile:] [remove:]` (Senior Mods, the Chief of Mods, the Team); each grant and removal is logged in #mod-log, and Kira never takes it back by itself. Until 2026-11-23 `/sponsor` checked GitHub Sponsors; Open Collective is now the only funding channel. `SPONSORS` in `config.js`; [`src/features/sponsors.js`](src/features/sponsors.js) |
 | Team roles | A team's leader gives and takes back their team's role, and only it, with `/team add member:<user>`, `/team remove member:<user>` and `/team list`. Refused: bots, 🔒 Quarantined members, a role Kira can't manage, a role that carries a moderation permission (`DANGEROUS` in the kit); 30 changes an hour per member. Senior Mods, the Chief of Mods and the council may run it on any team (`team:`). In legacy mode the server owner takes the council’s place. Ephemeral replies, one line in #mod-log per change. Teams: `TEAMS` in `config.js` (none today: hexforge-horizons was deleted; with an empty list `/team` is not registered); [`src/features/teamroles.js`](src/features/teamroles.js), rules in [`src/team-roles-kit.js`](src/team-roles-kit.js) |
 | Team votes | `/team-vote propose\|remove member:` (legacy mode, Horizon Team and the configured owner in #horizon-team): a 48-hour poll decides who joins or leaves the Team; Kira posts the result and never changes the role: see [Horizon Team by vote](#horizon-team-by-vote) |
@@ -255,7 +255,7 @@ To work on Kira you need your own bot and a test server: never Horizon's.
        node --env-file=.env src/bot.js
 
 Without Discord at all, `KIRA_DISCORD=off KIRA_HTTP_PORT=8787 node src/bot.js` starts only the work board and the
-MCP server (`GET /health`). Every other feature (GitHub, AI answers, X, the hub, staff dashboards) stays off until
+MCP server (`GET /health`). Every other feature (GitHub, AI answers, X, staff dashboards) stays off until
 its variables are set; they are listed in the sections below and in `.env.example`.
 
 `src/config.js` holds Horizon's own channel and role IDs; on your server, setup creates them by name and Kira keeps
@@ -275,42 +275,31 @@ The bot itself runs on ludothinkpad as the system service `kira` (see **Hosting*
 
 ## #dev-updates
 
-[`src/features/updates.js`](src/features/updates.js) reads the hub's journal (`HUB_JOURNAL_URL`, default
-`https://playhorizon.dev/data/journal.json`, every 10 minutes) and posts each new entry once (`state.updates.seen`),
-silently and with no pings ([`src/journal.js`](src/journal.js)):
+[Kira](src/features/updates.js) checks GitHub for recently merged Horizon pull requests every 10 minutes.
+A merge webhook triggers an earlier check, at most once a minute. It reads up to five pages of recently
+updated closed pull requests, ignoring unmerged changes. Each silent batch groups merges by label or title
+prefix and links to the pull requests. The [formatter](src/dev-updates.js) splits long messages between
+entries and limits each group to 15 entries with a link to the rest on GitHub.
 
-- merged pull requests, **one post per refresh**: "Merged HH:MM–HH:MM UTC", then groups. A pull request with a roadmap
-  item (`roadmap:<id>` label) goes under the item's name, linked to `<hub>#<id>`, listed first. The rest go to the first
-  group whose label they have: `perf` Performance, `parity` Vanilla parity, `bug` Fixes, `feature` Features, `mods` Mods,
-  `tooling` Tooling, else Other (entries without `labels` use the title prefix: `perf(`, `parity(`, `bug(`/`fix(`,
-  `feature(`/`feat(`, `tooling(`). Each line is the number (linked), the title without its `kind(area):` prefix, and
-  a small line "author · merged by name" (plain names, no pings; left out when the journal has no author). 15 lines a
-  group at most; past 2000 characters the post continues in a second message between two entries;
-- each **release**: one line with its link, pointing to `#releases` for the notes (Kira still posts those there);
-- each roadmap item that **shipped**, with its `post` (or `plain`) text and the release;
-- the **weekly summary** (written by the maintainers into the horizon repo's `roadmap/journal/`), as an embed.
+The existing [release poll](src/feeds.js) supplies game release links to `#dev-updates` with notes in
+`#releases`. Launcher notes already go straight to `#dev-updates` and appear only once. The board pin
+links to GitHub and lists up to three starter tasks.
 
-The first look only records what is already there; until setup has made `#dev-updates` nothing is fetched or recorded.
-Kira also keeps its own **pinned copy of the whole roadmap** (what `/roadmap` shows, one or two messages): posted and
-pinned once, then edited in place when `roadmap.json` changes (checked every 10 minutes and at every start; the message
-ids and a hash of what they show are `state.roadmapPin`, a message a moderator deletes is posted again at the next check).
+On a new installation, Kira records existing releases without announcing them. Each development feed
+also starts silently on its first successful read with a channel available.
+`state.updates.merges` and `state.updates.releases` track PR numbers and release IDs separately.
+Kira skips anything older than the baseline or 48 hours and records each batch before sending it.
 
-At the top of the channel, one pinned message is the **board's summary** (the columns' counts, three good first
-tasks, the hub's link), edited in place after every board refresh.
-
-**journal.json** (generated in the horizon repo): `{ "entries": [ { "id", "kind", "date", "title", "plain"?,
-"dev"?, "url"?, "item"?, "item_title"?, "number"?, "tag"?, "shipped_in"?, "post"?, "announce"?, "author"?,
-"merged_by"?, "labels"? } ] }`. `kind` is
-`merge`, `release`, `weekly` or `shipped` (others are skipped); `id` never changes (it is what "posted once" keys
-on); `item` is a roadmap id; links outside github.com and playhorizon.dev are not shown.
+On upgrade Kira unpins and edits only its own recognizable old roadmap posts recorded in
+`state.roadmapPin.ids`. It retries temporary failures. Review `/kira-setup step:texts` for the welcome,
+FAQ and suggestions guide, then check the `#dev-updates` topic and the application's About Me separately.
+Kira leaves historical conversation alone.
 
 ## X (broadcast only)
 
-X only broadcasts: [`src/xposter.js`](src/xposter.js) and [`src/features/x.js`](src/features/x.js) post, from each
-journal fetch of #dev-updates, every new **release**, **weekly summary** and **shipped** item flagged `announce: true`,
-once each (`state.x.seen`; the first look only records), at most 3 a round and 10 a day. Each post is at most 240
-characters: the entry's `post` (or `plain`) cut at a word, then its link (github.com or playhorizon.dev, else the
-hub); `@` names are broken so nobody is mentioned. Nothing is read or answered on X.
+[The X poster](src/features/x.js) uses the same published GitHub releases. It seeds `state.x.github`
+silently on first use and posts at most three releases per round and ten per day. Each [post](src/xposter.js)
+fits in 240 characters including a GitHub link. Kira breaks `@` mentions and never reads or answers posts on X.
 
 - **Off** unless credentials are set: `X_ACCESS_TOKEN` and/or `X_REFRESH_TOKEN` (OAuth 2.0 user context of the
   Horizon account's own X app, scopes `tweet.write users.read tweet.read offline.access`), `X_CLIENT_ID`, and
@@ -318,14 +307,13 @@ hub); `@` names are broken so nobody is mentioned. Nothing is read or answered o
   the new pair (X rotates the refresh token) in `x-tokens.json` next to the state (mode 600), which wins over the
   variables from then on. Errors never include X's answer to a refresh.
 - **`X_DRY_RUN=1`**: every post is printed in the log instead (`x dry-run: "…"`), with or without credentials.
-- **Preview** without Kira: `node scripts/x-preview.mjs [journal.json]` prints every text it would post, with its
-  length.
+- **Preview** without Kira: `node scripts/x-preview.mjs [releases.json]` prints posts and lengths using GitHub or a saved
+  GitHub REST releases array.
 
 ## Work board
 
 The board is built from GitHub every 10 minutes, after each command, and 30 s after someone posts a link to a
-Horizon issue or pull request; people see it as the kanban on the hub (built from the same public GitHub data), and
-on Discord through `/board`, `/working`, `/mytasks` and the summary in `#dev-updates`. Each card is the issue or pull
+Horizon issue or pull request. Use `/board`, `/working` and `/mytasks` in Discord. Each card is the issue or pull
 request (link), who is on it (🔨 = claimed on Discord), its labels, its pull requests and their status (draft, CI,
 review), and when.
 
@@ -340,13 +328,13 @@ review), and when.
   the claim; `/unclaim`. A claim lapses after 14 days without activity (a comment, a commit or a pull request
   mentioning the issue), with a DM 3 days before. `/link-github <username>` shows Discord names on pull requests
   (Ludovic and Cosmic are in `WORK.github`).
-- **One identity per contributor**: `/link-github <username> credit:True` also puts the pair on the hub's contributors
-  page, which reads `GET /contributors.json` on Kira's HTTP server (the MCP host without `/mcp`, public, CORS open,
+- **One identity per contributor**: `/link-github <username> credit:True` makes the pair public
+  through `GET /contributors.json` on Kira's HTTP server (the MCP host without `/mcp`, public, CORS open,
   cached 5 minutes): `{ "contributors": [{ "github", "discord" }] }`, the GitHub login and the Discord display name of
   each member who said yes and is still on the server, nothing else. `credit:False` hides it; a mod linking someone
   else never shows them (they choose by running it themselves).
-- **Org chart**: `GET /staff.json` (same host, public, CORS open, rebuilt at most every 5 minutes) is the hub's
-  People tab: `{ "updated", "tiers": [{ "key", "role", "post", "people": [{ "name", "username", "avatar", "github",
+- **Org chart**: `GET /staff.json` (same host, public, CORS open, rebuilt at most every 5 minutes) supplies the
+  [public staff listing](https://playhorizon.dev/people). Its response looks like `{ "updated", "tiers": [{ "key", "role", "post", "people": [{ "name", "username", "avatar", "github",
   "job" }] }] }`, top to bottom 👑 Founder, 🏛️ Council, 🌌 Horizon Team, 🛡️ Chief of Mods, 🛡️ Senior Mod, 🛡️ Mod, 🤝 Support; each person once,
   in their highest tier ([src/org-chart.js](src/org-chart.js)). `github` is set only when it is confirmed: the
   member's own `credit:True` link, or `WORK.github` / `ORG.github` in config.js; `job` comes from `ORG.jobs`.
@@ -502,14 +490,13 @@ alone send several a minute): if they stop, every poll goes back to its own pace
 the reserve (`KIRA_GITHUB_KEEP`), so the webhook can never push Kira under the rate floor.
 
 **The website** ([`src/features/site.js`](src/features/site.js), `SITE` in `config.js`): playhorizon.dev caches what it
-reads from GitHub for 15 minutes or more. A push to Horizon's main, its issues and pull requests (opened, closed,
-labelled…), its releases and a push to horizon-mods' main make Kira call the site's `POST /api/revalidate` with the
-matching cache tags (`github:horizon:main`, `github:horizon:issues`, `github:horizon:releases`,
+reads from GitHub for 15 minutes or more. A push to Horizon's main, a release or a push to
+horizon-mods' main makes Kira call the site's `POST /api/revalidate` with the
+matching cache tags (`github:horizon:main`, `github:horizon:releases`,
 `github:horizon-mods:main`; horizon-site's `components/github-fresh.ts`), `Authorization: Bearer
 $KIRA_SITE_REVALIDATE_SECRET` (1Password `Site revalidate secret`, sealed on the host; the site's `REVALIDATE_SECRET`).
 At most one call every 30 s per tag; horizon-mods' tag once more 3 minutes later (its registry index is published by a
-Pages build). Then Kira loads the pages that show the data once (`SITE.warm`) so the next visitor gets them fresh, and
-#dev-updates reads the journal again. `KIRA_SITE_DRY_RUN=1` logs the calls instead.
+Pages build). Then Kira loads the pages that show the data once (`SITE.warm`) so the next visitor gets them fresh. `KIRA_SITE_DRY_RUN=1` logs the calls instead.
 
 **The official server's market** ([`src/features/smp.js`](src/features/smp.js), [`src/smp-kit.js`](src/smp-kit.js)):
 the SMP mod writes `world/horizon-smp/web/market.json` and `economy.json` once a minute and POSTs each one that changed
@@ -734,7 +721,7 @@ as before. [`src/governance-kit.js`](src/governance-kit.js) holds the rules, `GO
 
 Kira answers questions herself with the Claude API ([`src/ai.js`](src/ai.js), [`src/ai-kit.js`](src/ai-kit.js), [`src/features/ai.js`](src/features/ai.js)).
 
-- **When:** a message that mentions Kira, or replies to one of her messages, gets one answer. A reply in a `#bugs` or `#suggestions` post counts only with a mention, because those posts get Kira's template notices. `@Kira <verb>` and a bare `@Kira` stay the hub's. `KIRA_AI=all` also answers questions (with a `?`) in `AI.helpChannels`; that list is empty for now.
+- **When:** a message that mentions Kira, or replies to one of her messages, gets one answer. A reply in a `#bugs` or `#suggestions` post counts only with a mention, because those posts get Kira's template notices. `@Kira <verb>` and a bare `@Kira` go to the command handler. `KIRA_AI=all` also answers questions (with a `?`) in `AI.helpChannels`; that list is empty for now.
 - **From what:**
   - the FAQ in `config.js` (both lists, `FAQ` and `FAQ_MORE`);
   - the **server guide**, built from `config.js` by `serverGuideText()` in [`src/texts.js`](src/texts.js) (no GitHub call, always there): the welcome text, every channel by category with its topic and, for forums, the how-to-post guide and template, the roles (`about` in `ROLES`), the rules, `/help` and the official server. So "how does this server work", "where do I ask for help", "how do I become a mod" are answered from the server's own texts; `#channel-name` in a reply becomes a clickable mention;
@@ -868,7 +855,7 @@ Health: `GET /health`. Logs: `journalctl -u kira`.
 - **Variables** (secrets included) are one environment file per service, kept in 1Password (Agents, `Horizon host env
   kira`, field `env`) and written to `/var/lib/horizon/env/kira.env` by `horizon-secrets kira` on the host (it
   restarts the service). Among them: `DISCORD_TOKEN_SEALED`, `GITHUB_TOKEN_SEALED`, `GITHUB_APP_ID` +
-  `GITHUB_APP_PRIVATE_KEY_SEALED` (the GitHub App kira-horizon: Kira's own hour of calls; key in 1Password `GitHub App Kira`, a document: `op document get`), `ROADMAP_SUGGESTIONS_CHANNEL_ID`,
+  `GITHUB_APP_PRIVATE_KEY_SEALED` (the GitHub App kira-horizon: Kira's own hour of calls; key in 1Password `GitHub App Kira`, a document: `op document get`),
   `KIRA_AGENT_ISSUANCE` (`on` opens `/agent connect`), and for tests `KIRA_DISCORD=off` (no Discord: board and MCP
   server only) and `KIRA_GITHUB_DRY_RUN=1`.
 - **A secret changes**: `~/fleet/op read "op://Agents/<item>/credential" | node scripts/seal.mjs https://mcp.playhorizon.dev/seal-key`,
@@ -885,39 +872,19 @@ Health: `GET /health`. Logs: `journalctl -u kira`.
   (`KIRA_STATE=… npm run setup`), put the state back and start it. Setup only touches Discord and its own keys of the
   state, and only adds what is missing unless `--apply-layout --yes` is given.
 
-## The hub
+## Reports and suggestions
 
-One place where the work is written (the horizon repo: `roadmap/roadmap.toml`, issues for bugs only, pull requests
-labelled `roadmap:<id>`, a generated journal), one public entry point (<https://playhorizon.dev/hub>), one intake:
-a bug becomes a GitHub issue wherever it comes from, an idea goes to the suggestion queue (never an issue), and the
-answer goes back where the request came from. Kira is that intake on Discord ([`src/hub.js`](src/hub.js) has no
-Discord, [`src/features/hub.js`](src/features/hub.js) does the talking):
+[Discord commands](src/features/intake.js) share their [mention parser and bug form](src/intake.js).
 
 | Verb | Slash command | `@Kira …` | What happens |
 | --- | --- | --- | --- |
 | report | `/report` (a form: title, steps, what happened and what you expected, version, OS/CPU/GPU) | `@Kira report` (a button that opens the form) | Kira makes a post in `#bugs` in the member's name (staff tag `via /report`, no ping) and sends it to GitHub like any other post: the member owns it, their replies become comments and the answers ping them there. 3 an hour per member, then the GitHub limits |
-| roadmap | `/roadmap [area:]` | `@Kira roadmap [area]` | the whole roadmap: one embed per area in the roadmap's order, its items by Now, Next, Later and Help wanted as titles linked to `<hub>#<id>`, Shipped as a count; several messages (the first answers, the others follow in the same place). With an area: every item of that area in plain words, shipped ones too. No dates |
-| claim | `/claim issue:` | `@Kira claim 123` | the work board's claim (below) |
-| status | `/status [of:] [text:] [clear:]` | `@Kira status [#123 \| item]` | yours (status text, claims, reports and their state), a card of the board, or a roadmap item; `text:` sets what you are on (agents and `/working` show it) |
+| claim | `/claim issue:` | `@Kira claim 123` | [claim an issue](#work-board) |
+| status | `/status [of:] [text:] [clear:]` | `@Kira status [#123]` | yours (status text, claims, reports and their state), or a board card. `text:` sets what you are on (agents and `/working` show it) |
 
-Ideas reach the queue only as `#suggestions` posts (Ludovic, 2026-10-30: `/suggest` and `@Kira suggest` are gone;
-`@Kira suggest` now answers with a pointer to the forum). A post in `#suggestions` that follows its template goes to
-the queue once (`state.suggestions`, an embed with who and a link back), and Kira says so in the post with the
-roadmap's link; ideas sent to GitHub before keep their issue, votes line and answers. A mod's
-`/issue` in an idea post still opens an issue by hand.
-
-**What Kira reads.** The website publishes the roadmap as JSON at `HUB_ROADMAP_URL` (default
-`https://playhorizon.dev/data/roadmap.json`): `{ "areas": [{ "id", "name" }], "items": [{ "id", "title", "status",
-"area", "plain", "dev", "links", "shipped_in"?, "focus"? }] }`, the fields of `roadmap.toml`. Fetched at most every 5
-minutes; a failed fetch keeps the last good one, and with none Kira answers with the hub's link. Item links are
-`<hub>#<id>`.
-
-**Variables**: `ROADMAP_SUGGESTIONS_CHANNEL_ID` (the queue: the ID of the staff-only `#roadmap-suggestions` (archived on 2026-11-23, no longer in `LAYOUT`: set it to a channel you made); unset: `#suggestions` posts stay in the
-forum), `HUB_URL`, `HUB_ROADMAP_URL`, `HUB_JOURNAL_URL`.
-
-**Open idea issues** (the one-off move to the roadmap): `node scripts/idea-issues.mjs [--json]` lists them (number,
-👍 on Discord, age, from Discord or GitHub, title, link). It only reads; each one is moved to the roadmap or closed
-with a link to it by hand.
+Post one idea per thread in `#suggestions`. Kira checks the template and members vote in the thread.
+`@Kira suggest` points there. A mod can still file an issue with `/issue`. Existing GitHub issues
+keep their votes and answers.
 
 ## GitHub issues
 
@@ -1020,19 +987,14 @@ Team) and **playhorizon.dev/hub/mod** (🛡️ Mod); the configured server owner
   Every step goes in the append-only audit log (`audit` in staff.json). Answers are deleted 90 days after the
   decision; a decline keeps only its member, role and date, for the 14-day cooldown.
 - **The Team dashboard's data** ([`src/team-data.js`](src/team-data.js), routes in
-  [`src/features/staff-team.js`](src/features/staff-team.js)): the decisions log (who, what, when, a link, a roadmap
-  item; an edit keeps the previous version, a withdrawn decision stays listed), the Team kanban (To do, Doing, Done:
-  coordination that is not a GitHub issue), and the roadmap's Team layer: notes on public items (owner, priority,
-  note) and **Team-only items**, which stay in staff.json. "Publish" gives the item's `roadmap.toml` entry for a
-  person or an agent to propose in a pull request to horizon; when the website's roadmap.json lists the id, the item
-  is marked public. Kira never writes to the public repo for this. The work board is shown read-only (moves stay
+  [`src/features/staff-team.js`](src/features/staff-team.js)) keeps a private decisions log with edit history and a Team
+  kanban for coordination outside GitHub. The work board is shown read-only (moves stay
   `/move` and the MCP tools).
 - **Statistics** ([`src/team-stats.js`](src/team-stats.js), fetched by
   [`src/features/staff-stats.js`](src/features/staff-stats.js) a minute after start and then every hour, through
   GraphQL's own budget, ~2.5 minutes a round): for the Team, the last 12 weeks of horizon's pull requests (opened and
   merged per week and per person, median hours to the first review by someone else and to merge, the share reviewed),
-  the open ones' CI state, open bugs (by area label, by source, crucial), pull requests per roadmap item (their
-  `roadmap:<id>` label), game and launcher releases per week, and Discord activity from the counters. For the Mods,
+  the open ones' CI state, open bugs (by area label, by source, crucial), game and launcher releases per week, and Discord activity from the counters. For the Mods,
   the moderation counters per week and over 7 and 30 days, and the applications waiting. Only public GitHub data
   and counts; a failed round keeps the last numbers.
 - **Working on the pages**: `node scripts/staff-dev.mjs` serves the staff API with fake members, applications,
