@@ -1,4 +1,4 @@
-// The Team dashboard's routes (/hub/team): the work board (read-only here: moves stay /move and the MCP tools), the
+// The Team dashboard's routes (/staff/team): the work board (read-only here: moves stay /move and the MCP tools), the
 // private Team kanban and decisions log. Loaded by src/features/staff.js.
 import { GUILD_ID, OWNER_ID } from '../config.js';
 import { client, state } from '../core.js';

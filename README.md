@@ -217,7 +217,7 @@ everything lives in `state.modcases`.
   should be lifted or shortened, anything else) in a Discord pop-up: the **Open appeal** button in Kira's pinned message in `#appeal` (quarantined members)
   and in the DM Kira sends with every timeout and quarantine (a timed-out member can't use `/appeal` everywhere, the DM
   button always works), and `/appeal` (`minecraft_name:` for a ban of the official Minecraft server). Banned users can't see
-  the server: Kira DMs them a link to **playhorizon.dev/hub/appeal** before `/ban` bans (30 days, only its SHA-256 kept), and
+  the server: Kira DMs them a link to **playhorizon.dev/appeal** before `/ban` bans (30 days, only its SHA-256 kept), and
   the page has a Discord sign-in (below). One open appeal per member, and one new appeal per member every 7 days; 30 days
   after the action at most.
 - **Where it goes.** Each appeal is a thread in `#mod-mail` (a text channel: it has no forum tags, so the name carries the
@@ -231,7 +231,7 @@ everything lives in `state.modcases`.
   game (Kira can't reach the server, and can't read `banned-players.json`: the op adds the ban reason with Add evidence).
   Kira DMs the outcome (if DMs are closed: in `#appeal` while quarantined; banned users read it on the website), logs it in
   `#mod-actions` under the case number, updates the case, and locks and archives the thread.
-- **The website** (horizon-site's `/hub/appeal`, through the staff API's proxy): `POST /staff/api/appeal/config`,
+- **The website** (horizon-site's `/appeal`, through the staff API's proxy): `POST /staff/api/appeal/config`,
   `appeal/peek` and `appeal/submit` (public: the link is the proof; 20 failures a minute per address), `GET appeal/login` and
   `appeal/callback` (Discord sign-in, scope `identify`). The sign-in is **off** until `DISCORD_OAUTH_CLIENT_SECRET` (sealed,
   1Password `Discord bot Kira` → a new `oauth_client_secret` field) is set and the redirect
@@ -950,8 +950,8 @@ discord.com/developers/applications › Kira › *Bot* (the running bot also app
 
 ## Staff dashboards
 
-Two dashboards on the website, each behind a password its member sets: **playhorizon.dev/hub/team** (🌌 Horizon
-Team) and **playhorizon.dev/hub/mod** (🛡️ Mod); the configured server owner sees both. Servers that enable applications can accept Mod and Support applications through the website form. Who owns what between the dashboards and the Discord side:
+Two dashboards on the website, each behind a password its member sets: **playhorizon.dev/staff/team** (🌌 Horizon
+Team) and **playhorizon.dev/staff/mod** (🛡️ Mod); the configured server owner sees both. Servers that enable applications can accept Mod and Support applications through the website form. Who owns what between the dashboards and the Discord side:
 [`docs/staff-api.md`](docs/staff-api.md).
 
 - **Passwords and sessions** ([`src/staff-auth.js`](src/staff-auth.js)): scrypt hashes; one-time links (30 minutes to
@@ -965,7 +965,7 @@ Team) and **playhorizon.dev/hub/mod** (🛡️ Mod); the configured server owner
   `sudo systemctl restart kira`. Everything since that copy is lost (sessions,
   decisions, applications), and members whose password was set later need a new link.
 - **Getting in**: `/staff password` (Team and Mods; `member:` sends it to another of them) DMs a one-time link
-  `playhorizon.dev/hub/setup#…`; the username is the Discord username. Losing the role, or leaving, removes the
+  `playhorizon.dev/staff/setup#…`; the username is the Discord username. Losing the role, or leaving, removes the
   password and ends the sessions at once (and at start, for what happened while Kira was away).
 - **Counters** ([`src/staff-counters.js`](src/staff-counters.js)): per day, counts only (messages, distinct authors,
   joins, leaves, reports, mod-mail threads, warns, timeouts, kicks, bans, AutoMod blocks), 120 days kept.
@@ -977,7 +977,7 @@ Team) and **playhorizon.dev/hub/mod** (🛡️ Mod); the configured server owner
   link `/apply` DMs (24 hours, once, for one role); Kira records the answers and what GitHub says about the member
   (their linked login, whether `/verify-github` proved it, their merged pull requests in Horizon: verified
   contributors are listed first). Then a vote on the dashboards ([`src/application-votes.js`](src/application-votes.js)):
-  Mods vote on Mod and Support applications (shown on /hub/mod), the Team on Team and Support ones (/hub/team);
+  Mods vote on Mod and Support applications (shown on /staff/mod), the Team on Team and Support ones (/staff/team);
   Voters can recuse themselves or vote For, Against (with a comment) or Abstain. Ballots stay hidden until you
   vote or the vote closes. Quorum is at least two ballots and 40% of voters active in the last 30 days.
   Two thirds of the For and Against ballots must be For. The vote closes 72 hours after the first ballot or
